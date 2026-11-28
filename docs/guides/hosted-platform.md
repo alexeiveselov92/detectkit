@@ -128,7 +128,7 @@ to narrow the window or limit.
 and the project names, for liveness and readiness probes:
 
 ```json
-{"status": "ok", "version": "0.68.0", "projects": ["monitoring"]}
+{"status": "ok", "version": "0.67.2", "projects": ["monitoring"]}
 ```
 
 The container image's `HEALTHCHECK` uses it.

@@ -1590,6 +1590,9 @@ Skip the bearer check. This is for a local trial and is refused on any non-loopb
 **`--allow-local-state`**
 Allow a local DuckDB state file. This is for a local trial: the file is single-writer.
 
+**`--enable-writes`** (env `DTK_SERVE_ENABLE_WRITES`)
+Register the write tools (`run_pipeline`, `preview_unlock` / `unlock`, `preview_clean` / `clean`, plus `get_job` / `list_jobs`) and create the `_dtk_jobs` / `_dtk_audit_log` tables. This needs `--identity-header` and a served state database. Roles come from `DTK_SERVE_EDITORS` / `DTK_SERVE_OPERATORS` / `DTK_SERVE_ADMINS`. See [Actions](../guides/hosted-platform.md#actions---enable-writes).
+
 #### Examples
 
 ```bash
@@ -1602,7 +1605,8 @@ dtk serve --insecure-no-auth --allow-local-state   # local trial
 #### Tools
 
 `list_projects` plus the ten `dtk mcp` tools, each with an optional `project`
-argument. All are read-only.
+argument, all read-only. With `--enable-writes`, the write tools listed above
+are added.
 `replay_alerts` reconstructs the alert timeline through the same pure replay
 engine `dtk run --report` uses — it never reads `_dtk_alert_states`
 (last-writer-wins state, not an event log) and never dispatches a

@@ -8,6 +8,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`dtk serve --enable-writes`: agents can act, not only read** (RFC 0001,
+  phase 3a). This is opt-in. Without the flag, the endpoint is the read-only one
+  below.
+  - **New tools:**
+    - `run_pipeline` starts `dtk run`. The default steps are `load,detect`, so no
+      alert is sent.
+    - `get_job` / `list_jobs` show a job's status, exit code and log tail.
+    - `preview_unlock` → `unlock` and `preview_clean` → `clean`.
+
+    Each tool starts the real `dtk` command as a background job, which takes the
+    normal pipeline lock. One pipeline job runs per project at a time.
+  - **Roles inside detectkit,** from email lists in `DTK_SERVE_EDITORS` /
+    `DTK_SERVE_OPERATORS` / `DTK_SERVE_ADMINS`. Each role includes the ones below
+    it. `editor` may run `load,detect`. `operator` may also run the `alert` step
+    and `unlock`. `admin` may also run `clean`. A request without an identity can
+    read but never act, so writes need `--identity-header`.
+  - **Two steps for destructive actions.** A `preview_*` tool changes nothing and
+    returns a signed confirmation token. The token is valid for 5 minutes, for that
+    exact target, project and person, and the action requires it.
+  - **`_dtk_jobs`** keeps each job's state and the last 200 lines of its log, so
+    `get_job` answers from any replica and job history survives a restart.
+    **`_dtk_audit_log`** gets one row per write-tool call: who, via, what, target,
+    params, `ok` / `denied` / `error`, and the job it started. Both tables are
+    created only by `dtk serve --enable-writes`, never by `dtk run`.
+  - Writes need a served state database even with `--allow-local-state`. Spawned
+    commands don't inherit the server's `DTK_SERVE_*` secrets.
 - **`dtk serve` — the hosted platform, read-only MCP over HTTP** (RFC 0001,
   phase 2). One process serves the MCP read tools to a team through a company MCP
   gateway instead of each user running stdio `dtk mcp`:

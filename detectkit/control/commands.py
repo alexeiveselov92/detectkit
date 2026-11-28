@@ -14,7 +14,12 @@ import sys
 
 
 def subprocess_env() -> dict[str, str]:
-    env = dict(os.environ)
+    """The spawned command's environment: ours, minus the hosted platform's own secrets.
+
+    ``DTK_SERVE_*`` (the gateway bearer, the role lists) configure ``dtk serve``
+    itself; a spawned ``dtk run`` never needs them, so they don't leak into it.
+    """
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DTK_SERVE_")}
     env["PYTHONUNBUFFERED"] = "1"
     return env
 

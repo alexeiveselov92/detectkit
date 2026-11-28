@@ -12,7 +12,7 @@ these live. All tables are auto-created on first run (`ensure_tables()`, idempot
 
 > **Database note.** Column types below are shown ClickHouse-flavored, but
 > detectkit runs on ClickHouse, PostgreSQL, MySQL/MariaDB and DuckDB — all six
-> tables exist on all five backends with portable-equivalent types. The primary
+> pipeline tables (and the two platform tables below) exist on all five backends with portable-equivalent types. The primary
 > keys are enforced on every backend; the storage **engines**
 > (`ReplacingMergeTree` / `MergeTree`) are ClickHouse-specific. On ClickHouse,
 > reads of a `ReplacingMergeTree` table need `FINAL` to collapse superseded
@@ -161,6 +161,25 @@ decision log, generated config) is documented in the
 [Auto-tune reference](autotune.md#_dtk_autotune_runs-table).
 
 **Primary key:** `(metric_name, run_id)` · **Engine:** `ReplacingMergeTree(created_at)`
+
+## `_dtk_jobs` and `_dtk_audit_log` — the hosted platform's tables
+
+These two tables are created **only** by [`dtk serve --enable-writes`](../guides/hosted-platform.md#actions---enable-writes),
+never by `dtk run`. A project that never runs the platform's write side has
+neither.
+
+- **`_dtk_jobs`** holds one row per job the server started (`run`, `unlock`,
+  `clean`), rewritten as the job progresses. Columns: `job_id`, `kind`,
+  `label`, `actor`, `via`, `status` (`running` / `done` / `failed` /
+  `stopped`), `exit_code`, `log_tail` (the last 200 lines), `started_at`,
+  `finished_at`, `updated_at`. PK `job_id`, `ReplacingMergeTree(updated_at)`.
+- **`_dtk_audit_log`** is append-only, with one row per write-tool call:
+  `audit_id`, `created_at`, `actor`, `via`, `action`, `target`, `params_json`,
+  `result` (`ok` / `denied` / `error`), `detail`, `job_id`. `MergeTree`,
+  ordered by `created_at`.
+
+Neither table is keyed by metric, so `dtk clean --orphaned-metrics` never
+touches them.
 
 ## Deduplication & idempotency
 

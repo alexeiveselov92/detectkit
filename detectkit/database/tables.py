@@ -298,6 +298,94 @@ def get_autotune_runs_table_model() -> TableModel:
     )
 
 
+def get_jobs_table_model() -> TableModel:
+    """
+    Get TableModel for _dtk_jobs table (hosted platform only).
+
+    One row per job ``dtk serve`` spawned (a ``dtk run`` / ``unlock`` /
+    ``clean`` subprocess), rewritten as the job progresses, so job history
+    survives a restart and any replica can answer ``get_job``. Created only by
+    ``dtk serve`` with writes enabled — never by the pipeline's
+    ``ensure_tables()``. Not metric-keyed, so ``dtk clean`` never touches it.
+
+    Schema:
+        - job_id: Random id returned by the action
+        - kind: "run" | "unlock" | "clean" | …
+        - label: Human-readable command summary
+        - actor / via: Who started it, and through which door
+        - status: "running" | "done" | "failed" | "stopped"
+        - exit_code: Process exit code (nullable while running)
+        - log_tail: The last lines of merged stdout/stderr
+        - started_at / finished_at: UTC, millisecond precision
+        - updated_at: Version column (last writer wins)
+
+    Primary Key: (job_id)
+    Engine: ReplacingMergeTree(updated_at)
+    """
+    return TableModel(
+        columns=[
+            ColumnDefinition("job_id", "String"),
+            ColumnDefinition("kind", "String"),
+            ColumnDefinition("label", "String"),
+            ColumnDefinition("actor", "Nullable(String)", nullable=True),
+            ColumnDefinition("via", "String"),
+            ColumnDefinition("status", "String"),
+            ColumnDefinition("exit_code", "Nullable(Int32)", nullable=True),
+            ColumnDefinition("log_tail", "String"),
+            ColumnDefinition("started_at", "DateTime64(3, 'UTC')"),
+            ColumnDefinition("finished_at", "Nullable(DateTime64(3, 'UTC'))", nullable=True),
+            ColumnDefinition("updated_at", "DateTime64(3, 'UTC')"),
+        ],
+        primary_key=["job_id"],
+        engine="ReplacingMergeTree(updated_at)",
+        order_by=["job_id"],
+        version_column="updated_at",
+    )
+
+
+def get_audit_log_table_model() -> TableModel:
+    """
+    Get TableModel for _dtk_audit_log table (hosted platform only).
+
+    One append-only row per action attempted through ``dtk serve`` — allowed,
+    denied or failed — naming who, through which door, what, on which target,
+    with which parameters. Created only by ``dtk serve`` with writes enabled;
+    never read by the pipeline; never pruned by ``dtk clean``.
+
+    Schema:
+        - audit_id: Random id
+        - created_at: UTC, millisecond precision
+        - actor: The person's identity (nullable: anonymous)
+        - via: "mcp" | "web" | "api"
+        - action: e.g. "run_pipeline", "unlock"
+        - target: Selector / metric / job id (nullable)
+        - params_json: The action's arguments (JSON)
+        - result: "ok" | "denied" | "error"
+        - detail: The refusal or error message, or a short outcome (nullable)
+        - job_id: The spawned job, when there is one (nullable)
+
+    Primary Key: (audit_id)
+    Engine: MergeTree
+    """
+    return TableModel(
+        columns=[
+            ColumnDefinition("audit_id", "String"),
+            ColumnDefinition("created_at", "DateTime64(3, 'UTC')"),
+            ColumnDefinition("actor", "Nullable(String)", nullable=True),
+            ColumnDefinition("via", "String"),
+            ColumnDefinition("action", "String"),
+            ColumnDefinition("target", "Nullable(String)", nullable=True),
+            ColumnDefinition("params_json", "String"),
+            ColumnDefinition("result", "String"),
+            ColumnDefinition("detail", "Nullable(String)", nullable=True),
+            ColumnDefinition("job_id", "Nullable(String)", nullable=True),
+        ],
+        primary_key=["audit_id"],
+        engine="MergeTree",
+        order_by=["created_at", "audit_id"],
+    )
+
+
 # Table names as constants
 TABLE_DATAPOINTS = "_dtk_datapoints"
 TABLE_DETECTIONS = "_dtk_detections"
@@ -305,6 +393,8 @@ TABLE_TASKS = "_dtk_tasks"
 TABLE_METRICS = "_dtk_metrics"
 TABLE_ALERT_STATES = "_dtk_alert_states"
 TABLE_AUTOTUNE_RUNS = "_dtk_autotune_runs"
+TABLE_JOBS = "_dtk_jobs"
+TABLE_AUDIT_LOG = "_dtk_audit_log"
 
 # Map of table names to model factories
 INTERNAL_TABLES = {
@@ -314,4 +404,12 @@ INTERNAL_TABLES = {
     TABLE_METRICS: get_metrics_table_model,
     TABLE_ALERT_STATES: get_alert_states_table_model,
     TABLE_AUTOTUNE_RUNS: get_autotune_runs_table_model,
+}
+
+# The hosted platform's own tables (`dtk serve` with writes enabled). Kept out of
+# INTERNAL_TABLES on purpose: the pipeline's ensure_tables() never creates them, so
+# a project that never runs the platform gets no new tables.
+PLATFORM_TABLES = {
+    TABLE_JOBS: get_jobs_table_model,
+    TABLE_AUDIT_LOG: get_audit_log_table_model,
 }

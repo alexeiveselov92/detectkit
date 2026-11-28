@@ -150,6 +150,7 @@ detectkit/
 ├── control/                     # the control layer: every read + every mutation behind one seam (dtk ui / dtk mcp doors)
 │   ├── project.py               # ProjectHandle (config, in-scope metrics, state manager, lock, on_action) + read-only load_project
 │   ├── registry.py              # ProjectRegistry: several handles by project name (get(None) = the only one) + list_projects
+│   ├── roles.py / confirm.py    # RoleBook (env email lists, cumulative roles) / signed two-step confirmation tokens
 │   ├── queries.py               # agent-facing JSON reads (list_metrics … get_server_info) + cockpit reads (overview, stats, clean_preview …)
 │   ├── actions.py               # mutations, each with an Actor: pipeline jobs (spawn the real CLI) + metric-file create/update/delete
 │   ├── actor.py / errors.py     # who acted (identity + via) / typed ControlError family (http_status per kind)
@@ -175,6 +176,8 @@ detectkit/
 │   ├── projects.py              # open each project read-only into a ProjectRegistry; refuse local DuckDB state
 │   ├── mcp_app.py               # stateless FastMCP: list_projects + the 10 read tools (+ project arg), bounded, identity-logged
 │   ├── app.py                   # ASGI: /health (no auth, no DB) + the bearer gate in front of /mcp
+│   ├── platform.py              # --enable-writes: per-project JobManager, _dtk_jobs persistence loop, _dtk_audit_log
+│   ├── write_tools.py           # run_pipeline / get_job / list_jobs / preview_unlock→unlock / preview_clean→clean
 │   └── server.py / errors.py    # run_serve (Uvicorn) + ServeError / friendly extra-missing error
 └── utils/                       # datetime, json (sorted/orjson), env interpolation, stats
 ```
@@ -1664,6 +1667,27 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
 - **Isolation** — the pipeline and `cli.main` never import `detectkit.serve` or
   Uvicorn (subprocess-probed in `tests/unit/test_serve.py`); the `[serve]` extra
   (`mcp` + `uvicorn`) is imported lazily, with a friendly install hint.
+- **Writes (`--enable-writes`, phase 3a)** — a `Platform` (`serve/platform.py`)
+  per server: one `JobManager` per project (one pipeline job per project; the
+  spawned CLI's own lock also holds across replicas), job state persisted to
+  **`_dtk_jobs`** at spawn / every 3 s / at exit (so `get_job` answers from any
+  replica and survives a restart), and one **`_dtk_audit_log`** row per
+  write-tool call — `ok` / `denied` / `error`, with actor, via, target, params,
+  job id. Both tables come from `tables.PLATFORM_TABLES` via
+  `InternalTablesManager.ensure_platform_tables()` (the `_platform.py` mixin),
+  which **only** this path calls — never `ensure_tables()`. Roles
+  (`control/roles.py`): cumulative `reader < editor < operator < admin` from
+  `DTK_SERVE_EDITORS` / `_OPERATORS` / `_ADMINS`; no identity ⇒ read-only
+  (`ForbiddenError`, HTTP 403); `run_pipeline` needs editor for `load,detect`
+  (the default steps — no alert) and operator once `alert` is in, unlock needs
+  operator, clean admin. Two-step rule (`control/confirm.py`): `preview_*`
+  changes nothing and returns an HMAC token over (action, project, target,
+  actor, expiry) keyed off the bearer secret — stateless across replicas,
+  5-minute TTL — that the action requires. Selectors are checked against the
+  handle's scope before spawning. Writes require `--identity-header` and a
+  served state DB even with `--allow-local-state` (the spawned job must write
+  the same database the server holds); spawned commands get the environment
+  minus `DTK_SERVE_*`.
 - **Image** — the root `Dockerfile` (python:3.12-slim, `serve` + server-backend
   drivers + duckdb, non-root, `ENTRYPOINT ["dtk"]`, `CMD ["serve"]`, host
   `0.0.0.0`) is built from source at each `v*` tag by `.github/workflows/image.yml`

@@ -446,7 +446,18 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
   MotherDuck). A local DuckDB file is refused unless `--allow-local-state` is
   passed (local trial only).
 - `GET /health` takes no auth and touches no database.
-- The scheduler keeps running `dtk run`. `dtk serve` only reads what it writes.
+- The scheduler keeps running `dtk run`. `dtk serve` only reads what it writes,
+  unless `--enable-writes` is on.
+- `--enable-writes` adds tools that start real `dtk` jobs:
+  - `run_pipeline` (default steps `load,detect`, so no alert);
+  - `get_job` / `list_jobs`;
+  - `preview_unlock` → `unlock` and `preview_clean` → `clean`, two steps with a
+    confirmation token.
+
+  Each is checked against the caller's role, from the env email lists
+  `DTK_SERVE_EDITORS` / `_OPERATORS` / `_ADMINS`. A call with no identity is
+  read-only. Every call is audited in `_dtk_audit_log`, and jobs are kept in
+  `_dtk_jobs`. Both tables are created only by this mode.
 
 ## Common workflows
 

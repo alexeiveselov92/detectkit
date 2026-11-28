@@ -23,6 +23,7 @@ def run_serve_command(
     tool_timeout: float,
     insecure_no_auth: bool,
     allow_local_state: bool,
+    enable_writes: bool = False,
 ) -> None:
     from detectkit.serve.errors import ServeError
     from detectkit.serve.server import run_serve
@@ -50,6 +51,7 @@ def run_serve_command(
             insecure_no_auth=insecure_no_auth,
             allow_local_state=allow_local_state,
             tool_timeout=tool_timeout,
+            enable_writes=enable_writes,
         )
         run_serve(settings, echo=click.echo)
     except ServeError as exc:

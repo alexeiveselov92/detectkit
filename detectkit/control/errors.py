@@ -34,6 +34,12 @@ class ConflictError(ControlError):
     """
 
 
+class ForbiddenError(ControlError):
+    """The actor is not allowed to do this: no identity, or a role too low for the action."""
+
+    http_status = 403
+
+
 class NotReadyError(ControlError):
     """The project has no data yet: the state database or the internal tables
     are missing because no ``dtk run`` has executed."""

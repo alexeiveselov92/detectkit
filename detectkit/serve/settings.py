@@ -32,6 +32,7 @@ class ServeSettings:
     insecure_no_auth: bool = False
     allow_local_state: bool = False
     tool_timeout: float = 60.0
+    enable_writes: bool = False
 
     def __post_init__(self) -> None:
         if not self.projects:
@@ -49,6 +50,17 @@ class ServeSettings:
                 f"set {TOKEN_ENV} to the bearer token the MCP gateway sends "
                 "(or pass --insecure-no-auth for a local trial on 127.0.0.1)"
             )
+        if self.enable_writes:
+            if not self.identity_header:
+                raise ServeError(
+                    "--enable-writes needs --identity-header: every action is checked "
+                    "against the person the gateway names"
+                )
+            if self.allow_local_state:
+                raise ServeError(
+                    "--enable-writes can't use a local DuckDB state file: the jobs it "
+                    "starts must write the same file this server holds open"
+                )
 
     @property
     def identity_header_key(self) -> str | None:

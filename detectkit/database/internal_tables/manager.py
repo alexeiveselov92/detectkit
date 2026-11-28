@@ -8,6 +8,7 @@ from detectkit.database.internal_tables._datapoints import _DatapointsMixin
 from detectkit.database.internal_tables._detections import _DetectionsMixin
 from detectkit.database.internal_tables._maintenance import _MaintenanceMixin
 from detectkit.database.internal_tables._metrics import _MetricsMixin
+from detectkit.database.internal_tables._platform import _PlatformMixin
 from detectkit.database.internal_tables._schema import _SchemaMixin
 from detectkit.database.internal_tables._tasks import _TasksMixin
 
@@ -20,6 +21,7 @@ class InternalTablesManager(
     _MetricsMixin,
     _AlertStatesMixin,
     _AutotuneRunsMixin,
+    _PlatformMixin,
     _MaintenanceMixin,
 ):
     """High-level façade over a :class:`BaseDatabaseManager` for ``_dtk_*`` tables.

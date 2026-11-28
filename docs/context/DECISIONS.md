@@ -184,3 +184,21 @@ RFC first. Each phase is a separately releasable PR, off by default: existing co
 behave byte-identically, and new fields join config ids only when set (the
 `anomaly_window` precedent). This narrows the 2026-06-12 entry: breaking changes remain
 acceptable for correctness fixes, not as a side effect of new features.
+
+## 2026-11-28 · The hosted platform comes before anomaly clustering
+
+The next big feature is a hosted control plane, `dtk serve` (RFC 0001). It is a web
+platform per installation plus an MCP that agents use to drive it through a company MCP
+gateway. Anomaly correlation and clustering moves to RFC 0002. The maintainer's choices on
+the RFC's forks:
+- **The external scheduler stays the runtime in v1.** The platform is a control plane.
+  Own runs are decided later against the whole analytics architecture (merge with an
+  existing runs platform, or integrate), not invented in isolation.
+- **Config changes are pull requests,** opened by a bot that names the actor. Nothing is
+  live until a person merges, and manual runs use the default branch only.
+- **Roles are checked inside detectkit** from email lists. Read tools and write tools are
+  separable by name, so a gateway can narrow further.
+- **The platform serves projects, not a project.** Every query and action takes a
+  `project`, even when an installation has one.
+- **Browser sign-in behind the gateway is deferred** to the last phase. The MCP side
+  reads a configured identity header and does not wait for it.

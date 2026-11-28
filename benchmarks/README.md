@@ -186,13 +186,101 @@ Absolute NAB scores in the 0.2-0.3 range are normal for point/threshold
 detectors without per-series tuning — NAB's own scoreboard leaders sit far
 from 1.0. The value here is in the *relative* ordering under one harness.
 
+## Autotune audit (2026-11-28, v0.67.2 + unreleased)
+
+`python -m benchmarks.autotune_audit [--dataset product|nab]`
+(`autotune_audit.py`, series from `product_synth.py`). Unlike the detector sweep
+above, the audit scores **alerts**. Every variant's flags go through one
+alert-rule simulation (consecutive rule, optionally OR-ed with the fraction
+rule, one alert per incident until recovery). Alerts are judged on the held-out
+**last 40 %** of each series; tuning only sees the first 60 %. The question is
+whether today's per-metric search beats a fixed recipe picked from a cheap
+profile of the series.
+
+The `product` set is synthetic, shaped like product metrics: 8 weeks hourly,
+plus two 6-week 10-minute series. It has a daily curve with a night trough and
+a weekend dip, multiplicative noise, growth, a permanent level shift, sparse
+Poisson counts, a clean seasonal series, and a non-seasonal AR(1) control.
+Incidents are 2–6 hour drops or surges. 32 series in total.
+
+**Product-shaped series:**
+
+| variant | recall | precision | F1 | false alerts / week |
+|---|---|---|---|---|
+| `default_mad` (library defaults) | 18% | 26% | 0.21 | 0.43 |
+| `template_mad` (`dtk init`: one-day window) | 19% | 55% | 0.29 | 0.13 |
+| `autotune_unsup` (no labels, `hour`/`day_of_week` declared) | 8% | 88% | 0.15 | 0.01 |
+| `autotune_unsup_nocols` (no labels, no columns) | 8% | 88% | 0.15 | 0.01 |
+| `autotune_sup` (the head's incidents as labels) | 71% | 13% | 0.22 | 4.51 |
+| `recipe_autoreg` (autoreg defaults, threshold 3) | 23% | 90% | 0.37 | 0.02 |
+| `recipe_autoreg_share` (+ fraction rule) | 46% | 73% | 0.56 | 0.14 |
+| `recipe_profile` (period by ACF → seasonal baseline, else autoreg) | 58% | 83% | 0.68 | 0.10 |
+| `recipe_profile_share` (+ fraction rule) | **86%** | **88%** | **0.87** | 0.10 |
+
+**NAB (58 series, the same protocol):**
+
+| variant | recall | precision | F1 | false alerts / week |
+|---|---|---|---|---|
+| `default_mad` | 23% | 10% | 0.14 | 11.05 |
+| `autotune_unsup` | 12% | 26% | 0.16 | 0.75 |
+| `autotune_sup` | 20% | 10% | 0.13 | 15.12 |
+| `recipe_autoreg_share` | 18% | 16% | 0.17 | 2.22 |
+| `recipe_profile_share` | 24% | 18% | **0.21** | 2.46 |
+
+The NAB rows left out stay within 0.13–0.21 F1. Both full tables come out of
+the run.
+
+What it established:
+
+- **Unsupervised autotune is quiet, and it is quiet because it is blind.** Its
+  flag-budget objective drives the threshold up and the band wide. On the
+  product set it caught 8 % of incidents. Declaring the seasonality columns
+  changed nothing. On NAB it raised the fewest false alerts and also caught the
+  fewest incidents.
+- **Seasonality never engages, for a structural reason.** `window_grid` caps
+  every window at `n // (folds + 1)`, which is the cross-validation budget. A
+  seasonal group fills only when the window holds about
+  `min_samples_per_group × cardinality` points: 240 for `hour` and 1 680 for
+  `hour × day_of_week`. On 8 weeks of hourly history the cap is about 134
+  points, so autotune picked a 100-point window on most series and tried
+  `hour` alone at best. `hour × day_of_week` would need about 60 weeks of
+  hourly data before the search could even evaluate it.
+- **Supervised autotune overfits a few labels.** With two labeled incidents in
+  the head it mostly chose `consecutive_anomalies: 1` and a low threshold. That
+  gave 71 % recall and 4.5 false alerts per week on the product set, and 15 per
+  week on NAB.
+- **A profile is enough to find the period.** Autocorrelation at the daily and
+  weekly lags, on the series log-transformed (or square-root-transformed for
+  counts) and detrended by a one-week moving average, recovered the right
+  period on 36 of 36 product series. It reported none on every non-seasonal
+  control.
+- **A seasonal baseline beats the per-group multipliers.** The
+  benchmark-local prototype computes the residual against the median of the
+  same phase over the last 4 periods, with a robust trailing scale and clamp.
+  It reached 78–100 % recall on the seasonal families with no false alerts,
+  where every library variant stayed near 0 %. This is the new evidence the
+  MEDIFF decision below asked for. The multiplier form fails not on the math
+  but on the history it needs.
+- **The fraction rule adds recall wherever flags are intermittent.** It added
+  +23 to +28 points for autoreg and the profile recipe, at a small false-alert
+  cost. This is the Yandex lesson: the alert rule matters as much as the
+  detector.
+
+**Caveat.** The product set and the seasonal-baseline prototype were written
+together, so the product numbers can flatter the recipe. NAB is the
+independent check. There the recipe still leads on F1 (0.21 against 0.16), but
+it raises about three times more false alerts than unsupervised autotune, and
+nothing is good in absolute terms. Real production cases are the deciding
+evidence, and they are pending.
+
 ## MEDIFF: declined without implementation
 
 The same Yandex article that motivated `stabilization: clamp` and the
 `autoreg` detector also describes **MEDIFF** — a detector whose baseline is
 conditioned on seasonal keys (compare against the median of *comparable*
 past points, not all past points). It was declined without even a
-benchmark-local implementation: detectkit's windowed detectors already have
+benchmark-local implementation (reopened by the autotune audit above, which
+measured a benchmark-local seasonal baseline): detectkit's windowed detectors already have
 exactly that mechanism as **per-group seasonality multipliers**
 (`seasonality_components` in `WindowedStatDetector` — per-key center/scale
 corrections on top of the global window statistics), so a MEDIFF port would

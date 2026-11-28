@@ -427,8 +427,12 @@ def keyed_baseline_flags(
     threshold: float = 3.0,
     scale_window: int = 300,
     direction: str = "any",
+    band: dict[str, np.ndarray] | None = None,
 ) -> np.ndarray:
     """ŷ = trailing weekly level + the components' same-combination medians; clamp on.
+
+    Pass an empty dict as ``band`` to receive ``lower`` / ``center`` / ``upper``
+    arrays in value space (NaN where the point isn't scored yet).
 
     ``direction`` (``any`` / ``up`` / ``down``) filters which anomalies are flagged;
     every anomaly is still clamped, so the baseline stays protected either way.
@@ -450,6 +454,7 @@ def keyed_baseline_flags(
     # resid_by[c][i]: point i's deviation left before component c (c = 0: after the level)
     resid_by = [np.full(n, np.nan) for _ in range(len(comps) + 1)]
     flags = np.zeros(n, dtype=bool)
+    lo_z, mid_z, hi_z = (np.full(n, np.nan) for _ in range(3))
     tail: list[float] = []
     for t in range(n):
         if not np.isfinite(z[t]):
@@ -474,6 +479,9 @@ def keyed_baseline_flags(
             if kind == "sqrt":
                 scale = max(scale, 1.0)
             scale = max(scale, 1e-9)
+            lo_z[t] = pred + med - threshold * scale
+            mid_z[t] = pred + med
+            hi_z[t] = pred + med + threshold * scale
             d = (r - med) / scale
             if abs(d) > threshold:
                 flags[t] = direction == "any" or (d < 0) == (direction == "down")
@@ -485,7 +493,21 @@ def keyed_baseline_flags(
             resid_by[c][t] = dev
             if c < len(comps):
                 dev -= ests[c]
+    if band is not None:
+        band.update(
+            lower=_untransform(lo_z, kind),
+            center=_untransform(mid_z, kind),
+            upper=_untransform(hi_z, kind),
+        )
     return flags
+
+
+def _untransform(z: np.ndarray, kind: str) -> np.ndarray:
+    if kind == "log":
+        return np.exp(z) - 1.0
+    if kind == "sqrt":
+        return np.clip(z / 2.0, 0, None) ** 2 - 3.0 / 8.0
+    return z
 
 
 def _recipe_keys(series: ProductSeries) -> tuple[np.ndarray, dict]:

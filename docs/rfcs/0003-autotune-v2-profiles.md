@@ -1,6 +1,6 @@
 # RFC 0003 · Autotune v2: built for no labels — choose keys, size the lookback, stop searching
 
-**Status:** Draft · **Epic:** — · **Cases:** C-002
+**Status:** Accepted (2026-11-28) · **Epic:** — · **Cases:** C-002
 
 ## Problem
 

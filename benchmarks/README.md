@@ -241,6 +241,21 @@ really drive it, so the audit also scores **key selection**.
 | `recipe_acf_share` | 24% | 18% | **0.21** | 2.46 |
 | `recipe_keys_share` | 22% | 18% | 0.20 | 1.87 |
 
+**One real production project (Case C-002's environment, private data).**
+It has 8 seasonal metrics at a 10-minute grid with about 6 weeks of history,
+hand-configured with an hour key. There are no labels, so only key choice and
+alert volume can be compared. The script and the per-metric table live in the
+private repository.
+- **Autotune reproduces the case.** It dropped seasonality on 6 of 8 metrics
+  and chose windows of 17–40 hours.
+- **Label-free selection keeps the hand-chosen hour key on all 8** and adds
+  day of week on 4.
+- **The keyed recipe with the fraction rule is quieter.** It fires 0.8–2.5
+  alerts a week per metric, against 1.2–6.2 for the hand configs, and 75–100 %
+  of its alerts coincide with a hand-config alert.
+- The set is narrow and hand-picked, so it can't stand in for bulk-onboarded
+  metrics.
+
 What it established:
 
 - **Unsupervised autotune is quiet, and it is quiet because it is blind.** It

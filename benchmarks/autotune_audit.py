@@ -426,8 +426,12 @@ def keyed_baseline_flags(
     *,
     threshold: float = 3.0,
     scale_window: int = 300,
+    direction: str = "any",
 ) -> np.ndarray:
     """ŷ = trailing weekly level + the components' same-combination medians; clamp on.
+
+    ``direction`` (``any`` / ``up`` / ``down``) filters which anomalies are flagged;
+    every anomaly is still clamped, so the baseline stays protected either way.
 
     Online and causal: each point's level, component estimates and residuals are
     fixed when the point is processed (from clamped history), exactly as an
@@ -472,7 +476,7 @@ def keyed_baseline_flags(
             scale = max(scale, 1e-9)
             d = (r - med) / scale
             if abs(d) > threshold:
-                flags[t] = True
+                flags[t] = direction == "any" or (d < 0) == (direction == "down")
                 r = med + np.sign(d) * threshold * scale
                 hist[t] = pred + r
         tail.append(r)

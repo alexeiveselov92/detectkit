@@ -55,7 +55,6 @@ from detectkit.core.interval import Interval
 from detectkit.detectors.factory import DetectorFactory
 
 RESULTS_DIR = Path(__file__).parent / "results"
-SEASON_COLS = ["hour", "day_of_week"]
 
 
 # ── alert rule simulation ───────────────────────────────────────────────────
@@ -190,7 +189,7 @@ def _data(series: ProductSeries, *, cols: bool, end: int | None = None) -> dict[
         "seasonality_data": (
             series.seasonality_data[sl] if cols else np.array(["{}"] * n, dtype=object)
         ),
-        "seasonality_columns": list(SEASON_COLS) if cols else [],
+        "seasonality_columns": list(series.keys) if cols else [],
     }
 
 
@@ -288,6 +287,227 @@ def seasonal_baseline_flags(
     return flags
 
 
+# ── label-free key selection + a keyed seasonal baseline ────────────────────
+
+MIN_SAMPLES_PER_COMBO = 8
+ACCEPT_GAIN = 0.05  # a key must cut the held-out residual scale by ≥ 5 %
+
+
+def key_columns(series: ProductSeries) -> dict[str, np.ndarray]:
+    rows = [json.loads(x) for x in series.seasonality_data]
+    return {k: np.array([r.get(k, -1) for r in rows]) for k in series.keys}
+
+
+def _codes(cols: dict[str, np.ndarray], keys: list[str], n: int) -> np.ndarray:
+    if not keys:
+        return np.zeros(n, dtype=np.int64)
+    stacked = np.stack([cols[k] for k in keys], axis=1)
+    _u, inv = np.unique(stacked, axis=0, return_inverse=True)
+    return inv.reshape(-1).astype(np.int64)
+
+
+def _trailing_level(z: np.ndarray, width: int) -> np.ndarray:
+    """Causal median over the previous ``width`` points (seasonal-neutral over a week)."""
+    out = np.full(len(z), np.nan)
+    for t in range(len(z)):
+        lo = max(0, t - width)
+        w = z[lo:t]
+        w = w[np.isfinite(w)]
+        if w.size >= max(8, width // 4):
+            out[t] = float(np.median(w))
+    return out
+
+
+class _ComboIndex:
+    """Past points of the same key combination, within a lookback, in O(log n)."""
+
+    def __init__(self, codes: np.ndarray) -> None:
+        self.codes = codes
+        self.by_code: dict[int, np.ndarray] = {}
+        order = np.argsort(codes, kind="mergesort")
+        sorted_codes = codes[order]
+        bounds = np.flatnonzero(np.diff(sorted_codes)) + 1
+        for chunk in np.split(order, bounds):
+            if chunk.size:
+                self.by_code[int(codes[chunk[0]])] = np.sort(chunk)
+
+    def past(self, t: int, lookback: int) -> np.ndarray:
+        idx = self.by_code[int(self.codes[t])]
+        lo = np.searchsorted(idx, t - lookback, side="left")
+        hi = np.searchsorted(idx, t, side="left")
+        return idx[lo:hi]
+
+
+def _lookback(cardinality: int, per_day: int) -> int:
+    """Long enough for MIN_SAMPLES_PER_COMBO per combination: 2 weeks to 8 weeks."""
+    want = int(MIN_SAMPLES_PER_COMBO * max(1, cardinality) * 1.5)
+    return int(np.clip(want, 14 * per_day, 56 * per_day))
+
+
+def _component_estimates(r: np.ndarray, codes: np.ndarray, lookback: int) -> np.ndarray:
+    """Causal per-point median of *r* over past points sharing the key combination.
+
+    0 (no correction) where fewer than MIN_SAMPLES_PER_COMBO such points exist, so a
+    combination too fine for the history simply falls back to the coarser model.
+    """
+    index = _ComboIndex(codes)
+    est = np.zeros(len(r))
+    for t in range(len(r)):
+        past = index.past(t, lookback)
+        vals = r[past]
+        vals = vals[np.isfinite(vals)]
+        if vals.size >= MIN_SAMPLES_PER_COMBO:
+            est[t] = float(np.median(vals))
+    return est
+
+
+def _decompose(
+    x: np.ndarray, cols: dict[str, np.ndarray], comps: list[list[str]], per_day: int
+) -> np.ndarray:
+    """Residual of *x* after additive components (each a key conjunction), in order."""
+    r = x.copy()
+    n = len(x)
+    for comp in comps:
+        codes = _codes(cols, comp, n)
+        card = len(np.unique(codes))
+        r = r - _component_estimates(r, codes, _lookback(card, per_day))
+    return r
+
+
+def _robust_scale(r: np.ndarray) -> float:
+    r = r[np.isfinite(r)]
+    if r.size < 50:
+        return float("inf")
+    return float(1.4826 * np.median(np.abs(r - np.median(r))))
+
+
+def select_keys(series: ProductSeries, kind: str) -> tuple[list[list[str]], list[str]]:
+    """Greedy, label-free: add a key as a new component or merge it into the last one.
+
+    The head becomes a causal one-week level plus a deviation (log or sqrt space);
+    a model is scored by the robust scale of the deviation left after its
+    components, on the second half of the head only. A move is kept only when it
+    cuts that scale by ACCEPT_GAIN or more.
+    """
+    end = series.split
+    per_day = 86400 // series.step_seconds
+    z = _transform(series.values[:end], kind)
+    x = z - _trailing_level(z, 7 * per_day)
+    cols = {k: v[:end] for k, v in key_columns(series).items()}
+    start = end // 2
+
+    def score(comps: list[list[str]]) -> float:
+        return _robust_scale(_decompose(x, cols, comps, per_day)[start:])
+
+    comps: list[list[str]] = []
+    base = score(comps)
+    log = [f"none: {base:.4f}"]
+    while True:
+        used = {k for c in comps for k in c}
+        moves = [comps + [[k]] for k in series.keys if k not in used]
+        if comps:
+            moves += [comps[:-1] + [comps[-1] + [k]] for k in series.keys if k not in used]
+        best, best_m = base, None
+        for m in moves:
+            sc = score(m)
+            log.append(f"{' · '.join('×'.join(c) for c in m)}: {sc:.4f}")
+            if sc < best:
+                best, best_m = sc, m
+        if best_m is None or best > base * (1 - ACCEPT_GAIN):
+            break
+        comps, base = best_m, best
+    return comps, log
+
+
+def keyed_baseline_flags(
+    series: ProductSeries,
+    comps: list[list[str]],
+    kind: str,
+    *,
+    threshold: float = 3.0,
+    scale_window: int = 300,
+) -> np.ndarray:
+    """ŷ = trailing weekly level + the components' same-combination medians; clamp on.
+
+    Online and causal: each point's level, component estimates and residuals are
+    fixed when the point is processed (from clamped history), exactly as an
+    incremental run would see them.
+    """
+    per_day = 86400 // series.step_seconds
+    week = 7 * per_day
+    z = _transform(series.values, kind)
+    n = len(z)
+    hist = z.copy()
+    cols = key_columns(series)
+    plans = []
+    for comp in comps:
+        codes = _codes(cols, comp, n)
+        plans.append((_ComboIndex(codes), _lookback(len(np.unique(codes)), per_day)))
+    # resid_by[c][i]: point i's deviation left before component c (c = 0: after the level)
+    resid_by = [np.full(n, np.nan) for _ in range(len(comps) + 1)]
+    flags = np.zeros(n, dtype=bool)
+    tail: list[float] = []
+    for t in range(n):
+        if not np.isfinite(z[t]):
+            continue
+        w = hist[max(0, t - week) : t]
+        w = w[np.isfinite(w)]
+        if w.size < max(8, week // 4):
+            continue
+        level = float(np.median(w))
+        ests = []
+        for c, (index, lb) in enumerate(plans):
+            vals = resid_by[c][index.past(t, lb)]
+            vals = vals[np.isfinite(vals)]
+            ests.append(float(np.median(vals)) if vals.size >= MIN_SAMPLES_PER_COMBO else 0.0)
+        pred = level + sum(ests)
+        r = float(z[t] - pred)
+        recent = tail[-scale_window:]
+        if len(recent) >= 48:
+            arr = np.asarray(recent)
+            med = float(np.median(arr))
+            scale = 1.4826 * float(np.median(np.abs(arr - med)))
+            if kind == "sqrt":
+                scale = max(scale, 1.0)
+            scale = max(scale, 1e-9)
+            d = (r - med) / scale
+            if abs(d) > threshold:
+                flags[t] = True
+                r = med + np.sign(d) * threshold * scale
+                hist[t] = pred + r
+        tail.append(r)
+        dev = float(hist[t] - level)
+        for c in range(len(comps) + 1):
+            resid_by[c][t] = dev
+            if c < len(comps):
+                dev -= ests[c]
+    return flags
+
+
+def _recipe_keys(series: ProductSeries) -> tuple[np.ndarray, dict]:
+    prof = profile(series)
+    comps, log = select_keys(series, prof["kind"])
+    keys = sorted({k for c in comps for k in c})
+    info = {"keys": keys, "components": comps, "kind": prof["kind"], "log": log}
+    if comps:
+        flags = keyed_baseline_flags(series, comps, prof["kind"])
+        return flags, {"picked": "keyed_baseline", **info}
+    flags = run_library_detector(series, "autoreg", {"threshold": 3.0}, cols=False)
+    return flags, {"picked": "autoreg", **info}
+
+
+def _v_hand(s: ProductSeries, *, conj: bool = False):
+    """A hand config: MAD, a ~2-month window, the true keys (separate groups, or one conjunction)."""
+    window = 56 * 86400 // s.step_seconds
+    params: dict[str, Any] = {"threshold": 3.0, "window_size": window}
+    if s.true_keys:
+        params["seasonality_components"] = (
+            [list(s.true_keys)] if conj else [[k] for k in s.true_keys]
+        )
+    flags = run_library_detector(s, "mad", params, cols=True)
+    return flags, DEFAULT_RULE, {"keys": list(s.true_keys)}
+
+
 # ── variants ────────────────────────────────────────────────────────────────
 
 DEFAULT_RULE = Rule(consecutive=3)
@@ -299,7 +519,7 @@ def share_rule(series: ProductSeries) -> Rule:
 
 
 def _autotune(
-    series: ProductSeries, *, cols: bool, supervised: bool
+    series: ProductSeries, *, cols: bool, supervised: bool, window: int | None = None
 ) -> tuple[np.ndarray, Rule, dict]:
     head = _data(series, cols=cols, end=series.split)
     labels = IncidentLabels([], [])
@@ -322,26 +542,35 @@ def _autotune(
         data=head,
         labels=labels,
         interval_seconds=series.step_seconds,
-        autotune_cfg=AutoTuneConfig(),
+        autotune_cfg=(
+            AutoTuneConfig(fixed_params={"window_size": window}) if window else AutoTuneConfig()
+        ),
     )
     params = dict(result.chosen_detector_params)
     flags = run_library_detector(series, result.chosen_detector_type, params, cols=cols)
-    window = share = None
+    win = share = None
     if result.anomaly_window and result.min_anomaly_share:
-        window = max(1, Interval(result.anomaly_window).seconds // series.step_seconds)
+        win = max(1, Interval(result.anomaly_window).seconds // series.step_seconds)
         share = float(result.min_anomaly_share)
-    rule = Rule(result.consecutive_anomalies or 3, window, share)
+    rule = Rule(result.consecutive_anomalies or 3, win, share)
     info = {
         "type": result.chosen_detector_type,
         "params": {k: v for k, v in params.items() if k != "seasonality_components"},
         "seasonality": params.get("seasonality_components"),
+        "keys": sorted(
+            {
+                c
+                for comp in (params.get("seasonality_components") or [])
+                for c in ([comp] if isinstance(comp, str) else comp)
+            }
+        ),
         "rule": asdict(rule),
         "mode": result.mode,
     }
     return flags, rule, info
 
 
-def _recipe_profile(series: ProductSeries) -> tuple[np.ndarray, dict]:
+def _recipe_acf(series: ProductSeries) -> tuple[np.ndarray, dict]:
     prof = profile(series)
     if prof["period"]:
         flags = seasonal_baseline_flags(series.values, period=prof["period"], kind=prof["kind"])
@@ -367,14 +596,14 @@ def _v_autoreg(s: ProductSeries):
     return run_library_detector(s, "autoreg", {"threshold": 3.0}, cols=False), DEFAULT_RULE, {}
 
 
-def _v_profile(s: ProductSeries):
-    flags, info = _recipe_profile(s)
+def _v_acf(s: ProductSeries):
+    flags, info = _recipe_acf(s)
     return flags, DEFAULT_RULE, info
 
 
-def _v_profile_share(s: ProductSeries):
-    flags, info = _recipe_profile(s)
-    return flags, share_rule(s), info
+def _v_keys(s: ProductSeries):
+    flags, info = _recipe_keys(s)
+    return flags, DEFAULT_RULE, info
 
 
 def _with_share(v: Variant) -> Variant:
@@ -391,11 +620,18 @@ VARIANTS: dict[str, Variant] = {
     "autotune_unsup": lambda s: _autotune(s, cols=True, supervised=False),
     "autotune_unsup_nocols": lambda s: _autotune(s, cols=False, supervised=False),
     "autotune_sup": lambda s: _autotune(s, cols=True, supervised=True),
+    "autotune_unsup_win2m": lambda s: _autotune(
+        s, cols=True, supervised=False, window=56 * 86400 // s.step_seconds
+    ),
+    "hand_mad_2m": _v_hand,
+    "hand_mad_2m_share": _with_share(_v_hand),
+    "hand_mad_2m_conj": lambda s: _v_hand(s, conj=True),
+    "hand_mad_2m_conj_share": _with_share(lambda s: _v_hand(s, conj=True)),
     "recipe_autoreg": _v_autoreg,
-    "template_mad_share": _with_share(_v_template),
     "recipe_autoreg_share": _with_share(_v_autoreg),
-    "recipe_profile": _v_profile,
-    "recipe_profile_share": _v_profile_share,
+    "recipe_acf_share": _with_share(_v_acf),
+    "recipe_keys": _v_keys,
+    "recipe_keys_share": _with_share(_v_keys),
 }
 
 
@@ -419,6 +655,7 @@ def run(series_list: list[ProductSeries], variants: list[str]) -> list[dict[str,
                 {
                     "series": s.name,
                     "family": s.family,
+                    "true_keys": None if s.family.startswith("nab/") else list(s.true_keys),
                     "variant": name,
                     "seconds": round(secs, 2),
                     "error": err,
@@ -505,6 +742,19 @@ def report(rows: list[dict[str, Any]], variants: list[str]) -> str:
             a = _agg([r for r in by_v[v] if r["family"] == fam])
             cells.append(f"{_fmt(a['recall'], True)} / {_fmt(a['fa_per_week'])}")
         out.append(f"| {v} | " + " | ".join(cells) + " |")
+    keyed = [v for v in variants if any("keys" in r["info"] for r in by_v[v])]
+    if keyed and any(r.get("true_keys") is not None for r in rows):
+        out += ["", "## Seasonal keys chosen (vs the keys that drive the series)", ""]
+        out.append("| variant | exact | missed a real key | took a useless key |")
+        out.append("|---|---|---|---|")
+        for v in keyed:
+            rs = [r for r in by_v[v] if not r["error"] and r.get("true_keys") is not None]
+            if not rs:
+                continue
+            exact = sum(set(r["info"]["keys"]) == set(r["true_keys"]) for r in rs)
+            missed = sum(bool(set(r["true_keys"]) - set(r["info"]["keys"])) for r in rs)
+            extra = sum(bool(set(r["info"]["keys"]) - set(r["true_keys"])) for r in rs)
+            out.append(f"| {v} | {exact}/{len(rs)} | {missed}/{len(rs)} | {extra}/{len(rs)} |")
     errors = [r for r in rows if r["error"]]
     if errors:
         out += ["", "## Errors", ""]

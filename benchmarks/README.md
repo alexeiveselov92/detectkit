@@ -188,34 +188,47 @@ from 1.0. The value here is in the *relative* ordering under one harness.
 
 ## Autotune audit (2026-11-28, v0.67.2 + unreleased)
 
-`python -m benchmarks.autotune_audit [--dataset product|nab]`
+`python -m benchmarks.autotune_audit [--dataset product|nab] [--variants …]`
 (`autotune_audit.py`, series from `product_synth.py`). Unlike the detector sweep
 above, the audit scores **alerts**. Every variant's flags go through one
 alert-rule simulation (consecutive rule, optionally OR-ed with the fraction
 rule, one alert per incident until recovery). Alerts are judged on the held-out
-**last 40 %** of each series; tuning only sees the first 60 %. The question is
-whether today's per-metric search beats a fixed recipe picked from a cheap
-profile of the series.
+**last 40 %** of each series; tuning only ever sees the first 60 %. The question
+is how well a metric can be set up **with no labels**. Labels are rare in
+monitoring with many indicators, so that is the case to build for.
 
-The `product` set is synthetic, shaped like product metrics: 8 weeks hourly,
-plus two 6-week 10-minute series. It has a daily curve with a night trough and
-a weekend dip, multiplicative noise, growth, a permanent level shift, sparse
-Poisson counts, a clean seasonal series, and a non-seasonal AR(1) control.
-Incidents are 2–6 hour drops or surges. 32 series in total.
+**The `product` set** is synthetic, shaped like product metrics. It has 7
+families × 4 hourly series of 14 weeks each, plus two 6-week 10-minute series:
+- a daily curve with a night trough and a weekend dip, multiplicative noise,
+  growth, a permanent level shift, sparse Poisson counts, a clean seasonal
+  series, and a non-seasonal AR(1) control;
+- `custom_cycle`, the synthetic twin of **Case C-002**: an hour-of-day rhythm
+  times a custom 3-valued cycle key from the query, which restarts at random so
+  no calendar lag finds it, plus a decoy key with no effect.
 
-**Product-shaped series:**
+Incidents are 2–6 hour drops or surges. Each series records which keys
+really drive it, so the audit also scores **key selection**.
 
-| variant | recall | precision | F1 | false alerts / week |
-|---|---|---|---|---|
-| `default_mad` (library defaults) | 18% | 26% | 0.21 | 0.43 |
-| `template_mad` (`dtk init`: one-day window) | 19% | 55% | 0.29 | 0.13 |
-| `autotune_unsup` (no labels, `hour`/`day_of_week` declared) | 8% | 88% | 0.15 | 0.01 |
-| `autotune_unsup_nocols` (no labels, no columns) | 8% | 88% | 0.15 | 0.01 |
-| `autotune_sup` (the head's incidents as labels) | 71% | 13% | 0.22 | 4.51 |
-| `recipe_autoreg` (autoreg defaults, threshold 3) | 23% | 90% | 0.37 | 0.02 |
-| `recipe_autoreg_share` (+ fraction rule) | 46% | 73% | 0.56 | 0.14 |
-| `recipe_profile` (period by ACF → seasonal baseline, else autoreg) | 58% | 83% | 0.68 | 0.10 |
-| `recipe_profile_share` (+ fraction rule) | **86%** | **88%** | **0.87** | 0.10 |
+| variant | recall | precision | F1 | false alerts / week | keys exact |
+|---|---|---|---|---|---|
+| `default_mad` (library defaults) | 14% | 19% | 0.16 | 0.30 | — |
+| `template_mad` (`dtk init`: one-day window) | 15% | 34% | 0.21 | 0.14 | — |
+| `autotune_unsup` (no labels, keys declared) | 8% | 100% | 0.14 | 0.00 | 4/30 |
+| `autotune_sup` (the head's incidents as labels) | 42% | 10% | 0.16 | 2.00 | 5/30 |
+| `autotune_unsup_win2m` (window pinned to 2 months) | fails on every series | | | | |
+| `hand_mad_2m` (2-month window, the true keys as separate groups) | 23% | 38% | 0.28 | 0.19 | 30/30 (given) |
+| `hand_mad_2m_conj` (the same, keys as one conjunction) | 27% | 80% | 0.40 | 0.04 | 30/30 (given) |
+| `recipe_autoreg_share` (autoreg, threshold 3, + fraction rule) | 41% | 46% | 0.43 | 0.23 | — |
+| `recipe_acf_share` (calendar period by ACF → same-phase baseline) | 73% | 83% | 0.78 | 0.07 | — |
+| `recipe_keys` (label-free key selection → keyed baseline) | 61% | 93% | 0.73 | 0.02 | 26/30 |
+| `recipe_keys_share` (+ fraction rule) | **87%** | **93%** | **0.90** | 0.03 | 26/30 |
+
+**The C-002 twin (`custom_cycle`) alone,** as recall / false alerts per week:
+- `autotune_unsup`: 0 % / 0.00. It dropped both real keys and chose a 100-point window.
+- `hand_mad_2m` (separate groups): 0 % / 0.00.
+- `hand_mad_2m_conj`: 67 % / 0.00.
+- `recipe_acf_share`: 25 % / 0.18. A calendar period can't see the custom key.
+- `recipe_keys_share`: **100 % / 0.04**. It chose `hour × cycle_day` and rejected the decoy.
 
 **NAB (58 series, the same protocol):**
 
@@ -225,53 +238,61 @@ Incidents are 2–6 hour drops or surges. 32 series in total.
 | `autotune_unsup` | 12% | 26% | 0.16 | 0.75 |
 | `autotune_sup` | 20% | 10% | 0.13 | 15.12 |
 | `recipe_autoreg_share` | 18% | 16% | 0.17 | 2.22 |
-| `recipe_profile_share` | 24% | 18% | **0.21** | 2.46 |
-
-The NAB rows left out stay within 0.13–0.21 F1. Both full tables come out of
-the run.
+| `recipe_acf_share` | 24% | 18% | **0.21** | 2.46 |
+| `recipe_keys_share` | 22% | 18% | 0.20 | 1.87 |
 
 What it established:
 
-- **Unsupervised autotune is quiet, and it is quiet because it is blind.** Its
-  flag-budget objective drives the threshold up and the band wide. On the
-  product set it caught 8 % of incidents. Declaring the seasonality columns
-  changed nothing. On NAB it raised the fewest false alerts and also caught the
-  fewest incidents.
-- **Seasonality never engages, for a structural reason.** `window_grid` caps
-  every window at `n // (folds + 1)`, which is the cross-validation budget. A
-  seasonal group fills only when the window holds about
-  `min_samples_per_group × cardinality` points: 240 for `hour` and 1 680 for
-  `hour × day_of_week`. On 8 weeks of hourly history the cap is about 134
-  points, so autotune picked a 100-point window on most series and tried
-  `hour` alone at best. `hour × day_of_week` would need about 60 weeks of
-  hourly data before the search could even evaluate it.
-- **Supervised autotune overfits a few labels.** With two labeled incidents in
-  the head it mostly chose `consecutive_anomalies: 1` and a low threshold. That
-  gave 71 % recall and 4.5 false alerts per week on the product set, and 15 per
-  week on NAB.
-- **A profile is enough to find the period.** Autocorrelation at the daily and
-  weekly lags, on the series log-transformed (or square-root-transformed for
-  counts) and detrended by a one-week moving average, recovered the right
-  period on 36 of 36 product series. It reported none on every non-seasonal
-  control.
-- **A seasonal baseline beats the per-group multipliers.** The
-  benchmark-local prototype computes the residual against the median of the
-  same phase over the last 4 periods, with a robust trailing scale and clamp.
-  It reached 78–100 % recall on the seasonal families with no false alerts,
-  where every library variant stayed near 0 %. This is the new evidence the
-  MEDIFF decision below asked for. The multiplier form fails not on the math
-  but on the history it needs.
+- **Unsupervised autotune is quiet, and it is quiet because it is blind.** It
+  caught 8 % of the product incidents and chose the right keys on 4 of 30
+  series. On 26 it dropped a key that drives the series. Declaring the columns
+  made no difference. This is Case C-002: important keys rejected, then a
+  window too short for any group.
+- **The cause is structural.** `window_grid` caps every window at
+  `n // (folds + 1)`, the cross-validation budget. That is about 235 points on
+  14 weeks of hourly history. A seasonal group fills only at
+  `min_samples_per_group × cardinality` points: 240 for `hour`, 720 for
+  `hour × cycle_day`, 1 680 for `hour × day_of_week`. So the seasonality search
+  scores every grouping on a window where it falls back to the global band, and
+  rejects it.
+- **Pinning the production window doesn't rescue it.** With
+  `fixed_params: {window_size: <2 months>}`, autotune fails on every series: 5
+  folds can't fit the context the window needs.
+- **Supervised autotune overfits a few labels.** It mostly chose
+  `consecutive_anomalies: 1`, which gave 2 false alerts a week on the product
+  set and 15 on NAB.
+- **Separate seasonality groups hardly correct a strong multiplicative rhythm.**
+  With the right keys and a 2-month window, `[[hour], [cycle_day]]` left the
+  MAD band about 2.7× the value wide on the C-002 twin, with zero flags. The
+  same keys as one conjunction, `[[hour, cycle_day]]`, gave a 0.4× band. Hand
+  configs written with separate groups are much blunter than they look.
+- **Keys can be chosen without labels.** The series is decomposed into a
+  causal one-week level plus a deviation, in log space (square-root for
+  counts). A greedy search then adds a key as a new additive component, or
+  merges it into the last one. A move is kept only if the median of the same
+  combination over a sample-sufficient lookback cuts the held-out residual
+  scale by at least 5 %.
+  - It was exact on 26 of 30 series and never took the decoy.
+  - The 4 misses are all `low_volume`: a weekend dip lost in Poisson noise.
+  - The lookback it needs is 2–8 weeks, set by sample sufficiency, not by
+    search. That matches the roughly 2-month windows used in production.
+- **A keyed baseline beats the windowed multipliers.** The prediction is the
+  trailing weekly level plus each component's median over past points of the
+  same combination, with clamp, online and causal. It reached 94–100 % recall
+  on the seasonal families at ≤ 0.1 false alerts a week. The best hand-written
+  windowed config with the true keys reached 0.40 F1. This is the new evidence
+  the MEDIFF decision below asked for.
 - **The fraction rule adds recall wherever flags are intermittent.** It added
-  +23 to +28 points for autoreg and the profile recipe, at a small false-alert
+  +26 points for the keyed recipe and +27 for autoreg, at a small false-alert
   cost. This is the Yandex lesson: the alert rule matters as much as the
   detector.
 
-**Caveat.** The product set and the seasonal-baseline prototype were written
-together, so the product numbers can flatter the recipe. NAB is the
-independent check. There the recipe still leads on F1 (0.21 against 0.16), but
-it raises about three times more false alerts than unsupervised autotune, and
-nothing is good in absolute terms. Real production cases are the deciding
-evidence, and they are pending.
+**Caveat.** The product set and both recipes were written together, so the
+product numbers can flatter the recipes. The C-002 twin follows the
+maintainer's description of a real case, not its data. NAB is the independent
+check: there the recipes lead on F1 (0.20–0.21 against 0.16) but raise 2–3×
+more false alerts than unsupervised autotune, and nothing is good in absolute
+terms. Real series exported from production are the deciding evidence.
 
 ## MEDIFF: declined without implementation
 

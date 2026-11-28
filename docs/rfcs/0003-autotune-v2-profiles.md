@@ -1,152 +1,170 @@
-# RFC 0003 · Autotune v2: profile the series, pick a recipe, stop searching
+# RFC 0003 · Autotune v2: built for no labels — choose keys, size the lookback, stop searching
 
-**Status:** Draft · **Epic:** — · **Cases:** pending (the maintainer is collecting 2–3)
+**Status:** Draft · **Epic:** — · **Cases:** C-002
 
 ## Problem
 
 The goal is to treat a product's metrics the way engineers treat tests. Every
 key metric carries a monitor that is right out of the box, so the alert channel
 shows the product's state, and later the anomaly clusters do too (RFC 0002).
-That needs setup to be automatic and good. Today `dtk autotune` is neither.
+Batches of metrics will be set up on autopilot. They will have **no labels**: in
+monitoring with many indicators, metrics only correlate with product processes,
+and nothing about them is proven without an experiment. Today's autotune was
+built from the other end, around labels, and on the no-label path it fails.
 
-The audit in `benchmarks/README.md` ("Autotune audit") ran today's engine on 32
-product-shaped synthetic series and on 58 NAB series. It scores alerts on a
-held-out tail. What it found:
+**Case C-002** (generic form): an hourly metric with a strong hour-of-day rhythm
+and a custom 3-valued cycle key from the query, sometimes with day of week too.
+Hand configs use a window of about 2 months. On it, autotune rejected the keys
+that matter and then picked a window too short for any seasonal group to fill.
 
-1. **Without labels, autotune is quiet because it is blind.** The unsupervised
-   objective (flag budget, band sharpness, separation) pushes the threshold up
-   and the band wide. On product-shaped series it caught 8 % of incidents. Most
-   metrics have no labels, so this is the common path.
-2. **Seasonality never engages.** The windowed detectors model seasonality as
-   per-group multipliers inside a trailing window. A group fills only when the
-   window holds `min_samples_per_group × cardinality` points: 240 for `hour`
-   and 1 680 for `hour × day_of_week`. The window search, however, is capped at
-   `n // (folds + 1)` by the cross-validation budget. On 8 weeks of hourly data
-   the cap is about 134 points. Autotune therefore lands on a 100-point window,
-   and the seasonality search can never be right. `hour × day_of_week` needs
-   about 60 weeks of history before it can even be evaluated. This is where the
-   window and seasonality problems people see come from.
-3. **Seasonality must be declared.** The search only chooses among
-   `seasonality_columns` the author listed. It never finds a period in the
-   data.
-4. **With labels, it overfits.** Given two or three labeled incidents, it picks
-   `consecutive_anomalies: 1` and a low threshold. That gave 71 % recall at
-   4.5 false alerts a week on the product set, and 15 a week on NAB.
-5. **The detector-type vote is weakly grounded.** On NAB the detector types
-   differ by only a few points. Clamp and the alert rule matter more than the
-   type.
+The audit in `benchmarks/README.md` ("Autotune audit") scores alerts on a
+held-out tail. It reproduces C-002 and measures the rest:
+
+1. **No-label autotune is quiet because it is blind.** It caught 8 % of
+   incidents on product-shaped series and chose the right keys on 4 of 30. On
+   the C-002 twin it dropped both real keys and caught nothing.
+2. **The window cap makes seasonality impossible.** `window_grid` caps every
+   window at `n // (folds + 1)`, about 235 points on 14 weeks of hourly data. A
+   group needs `min_samples_per_group × cardinality` points: 240 for `hour`, 720
+   for `hour × cycle_day`, 1 680 for `hour × day_of_week`. The seasonality
+   search therefore scores every grouping on a window where it can't engage, and
+   rejects it.
+3. **Pinning the production window doesn't help.** With a 2-month
+   `fixed_params.window_size`, autotune errors out: cross-validation can't fit
+   the context.
+4. **Labels make it overfit.** A few labeled incidents push it to
+   `consecutive_anomalies: 1`, which gave 2 false alerts a week on the product
+   set and 15 on NAB.
+5. **Separate seasonality groups are weak, even when written by hand.** With the
+   right keys and a 2-month window, `[[hour], [cycle_day]]` left the MAD band
+   about 2.7× the value wide on the C-002 twin, with zero flags. One conjunction
+   of the same keys gave a 0.4× band. The multiplier form corrects each group
+   against global statistics that a strong rhythm has already inflated.
 
 ## Prior art
 
 - **Yandex Go** (Monium/Taxi, [habr 1035520](https://habr.com/ru/companies/yandex/articles/1035520/),
-  where `autoreg` and `clamp` came from) runs anomaly detection at scale
-  **without per-metric tuning**:
-  - `autoreg_stable` for metrics without a clear rhythm, and a whole-history
-    seasonal method (MEDIFF) for seasonal ones;
+  where `autoreg` and `clamp` came from) runs at scale **with no per-metric
+  tuning**:
+  - `autoreg_stable` for metrics without a rhythm, and a seasonal method (MEDIFF:
+    compare against comparable past points) for seasonal ones;
   - threshold fixed at 3σ;
-  - a 300-point window for the local variance;
-  - an alert rule of "at least X % of points anomalous over the last N
-    minutes" (their example: 30 min, 30 %);
+  - a 300-point local-variance window;
+  - an alert rule of "≥ X % of points anomalous over N minutes";
   - direction set by hand.
 
-  Only 3 of 184 alerts were hand-tuned, and those settings went unrevisited for
-  six months. They do not describe how they pick the period or the window.
-- The audit's prototype of that design is `recipe_profile_share`. On
-  product-shaped series it reached 86 % recall, 88 % precision and 0.10 false
-  alerts a week, against autotune's 8 % / 88 % / 0.01. On NAB its F1 was 0.21
-  against autotune's 0.16, but with about three times more false alerts.
+  Only 3 of 184 alerts were hand-tuned. They don't say how keys or periods are
+  chosen, and that is the gap C-002 falls into.
 - The MEDIFF decision of 2026-07-10 ("our multipliers already do this") is
-  reopened on that evidence. The multiplier form is fine as math. It fails on
-  the history it needs.
+  **reopened**. The audit shows the multiplier form fails on the history it
+  needs and on strong multiplicative rhythms, even with the right keys.
 
 ## Design
 
-Autotune stops being a search problem and becomes **profile → recipe →
-calibrate**. Every step is deterministic, cheap (well under a second per
-metric) and explained in the decision log.
+Autotune becomes **profile → choose keys → recipe → calibrate**. Every step is
+label-free, deterministic, fast (well under a second per metric in the audit) and
+written to the decision log. Labels, when they exist, only adjust sensitivity at
+the end.
 
-1. **Profile** the history the metric already has in `_dtk_datapoints`:
+1. **Profile:**
    - **value type:** counts (non-negative integers, small median) get a
      square-root (Anscombe) transform; positive continuous values get a log;
      anything else stays raw;
-   - **period:** autocorrelation at the daily and weekly lag after a one-week
-     moving-average detrend. The weekly period is preferred when it is about as
-     strong as the daily one and there are at least 3 weeks of history. The
-     declared `seasonality_columns` are not needed;
-   - **trend and level shifts:** the existing `trend_present` and
-     `detect_level_shift` checks;
-   - **coverage:** gaps, how much history there is, and the interval.
-2. **Recipe** from the profile:
-   - **A period was found → a new `seasonal` detector.** It computes the
-     residual against the median of the same phase over the last *K* periods
-     (default 4), in the transformed space. The scale is a robust trailing MAD
-     of the residuals over about 300 points, with a Poisson floor for counts.
-     `clamp` is on by default. It needs `K × period` history and no window
-     search.
-   - **No period → `autoreg`** with its defaults (clamp on), threshold 3.
-   - **Too little history** for either → `autoreg`, with a note to rerun
-     autotune once enough history has accumulated.
-3. **Alert rule by default:** `consecutive_anomalies: 3` OR-ed with the fraction
-   rule over about 4 hours at 50 %, scaled to the interval. In the audit the
-   fraction rule added 23–28 points of recall at a small false-alert cost.
-4. **Calibrate only sensitivity.**
-   - **Without labels:** pick the threshold that meets a stated **false-alert
-     budget**, for example at most one alert a week replayed over the history,
-     instead of a sharpness heuristic.
-   - **With labels:** the labels may lower the threshold or the rule, but only
-     within that budget. Overfitting a few incidents to `consecutive: 1` is
-     ruled out by construction.
-5. **Backtest as the metric's status.** The run reports what the chosen config
-   would have done over the history: alerts a week, the incidents it caught
-   when labels exist, and the longest silence. That makes "every metric is a
-   test" visible in `dtk ui`, the platform and the MCP, before anything is
-   applied.
+   - trend, level shifts (the existing checks), gaps, history length.
+2. **Choose the seasonal keys, label-free.**
+   - **Candidates:** the calendar keys derived from the timestamp (`hour`,
+     `day_of_week`, …) **plus every custom key** the query provides
+     (`query_columns.seasonality`). Declaring keys is no longer required for the
+     calendar ones.
+   - **Decomposition:** the history becomes a causal one-week level plus a
+     deviation, in transformed space.
+   - **Greedy search:** add a key as a new **additive component**, or merge it
+     into the last component (a conjunction). This is today's move set, with a
+     different score.
+   - **Score:** the robust scale of the deviation left after the components, on
+     held-out points. Each component's estimate at a point is the median over
+     past points of the same key combination, within a lookback sized for
+     sample sufficiency. A move is kept only when it cuts the scale by ≥ 5 %. A
+     combination too fine for the history falls back to the coarser model by
+     construction, so the search can't pick something it can't fill.
+   - **Audit result:** exact keys on 26 of 30 product series; the decoy was
+     never taken; the C-002 twin got `hour × cycle_day`.
+3. **Recipe:**
+   - **Keys were chosen → a new `seasonal` detector.** The prediction is the
+     trailing weekly level plus each component's same-combination median over
+     its lookback. The scale is a robust trailing MAD of the residuals (about
+     300 points), with a Poisson floor for counts. `clamp` is on by default.
+     Calendar periods and custom keys are the same mechanism. The **lookback is
+     derived, not searched**: about 8 samples per combination, between 2 and 8
+     weeks. That matches the roughly 2-month hand windows.
+   - **No keys → `autoreg`** with its defaults (clamp on), threshold 3.
+   - **Too little history** → `autoreg` now, with a note to rerun once enough
+     history has accumulated.
+4. **Default alert rule:** `consecutive_anomalies: 3` OR-ed with the fraction
+   rule over about 4 hours at 50 %, scaled to the interval. In the audit it
+   added about 26 points of recall at a small false-alert cost.
+5. **Calibrate only sensitivity.**
+   - **No labels:** pick the threshold that meets a stated **false-alert
+     budget** replayed over the history (for example ≤ 1 a week).
+   - **With labels:** they may lower the threshold, but only within that
+     budget, so overfitting to `consecutive: 1` is impossible.
+6. **Backtest as the metric's status:** what the chosen config would have done
+   over the history. That is alerts a week, the longest quiet stretch, and the
+   incidents caught when labels exist. It shows in `dtk ui`, the platform and
+   the MCP before anything is applied, so "every metric is a test" becomes
+   visible.
 
 ### Contracts
 
-- **The `seasonal` detector is a new type.** It gets its own `detector_id` only
+- **`seasonal` is a new detector type.** It gets its own `detector_id` only
   where it is used. No existing config changes.
-- **The new engine is opt-in at first:** `dtk autotune --engine profile` or
-  `autotune: {engine: profile}`. Autotune already writes a *new* file
-  (`__tuned_<id>.yml`) and never edits the metric, so the engine changes only
-  what is recommended, never what runs. The default switches to the new engine
-  only once the real cases agree, and with a changelog note.
+- **The new engine is opt-in first:** `dtk autotune --engine profile` /
+  `autotune: {engine: profile}`. Autotune writes a *new* `__tuned_<id>.yml` and
+  never edits the metric, so the engine changes recommendations, never what
+  runs. The default switches only once real exported series agree, with a
+  changelog note.
 - `dtk tune`'s Autotune mode and the platform's `run_autotune` share
-  `autotune/runner.py`, so they get the new engine through the same seam. The
-  cockpit needs a TS port of the `seasonal` detector, parity-checked against
-  the golden vectors, like the other detectors.
+  `autotune/runner.py`, so they get the engine through the same seam. The
+  cockpit needs a TS port of `seasonal`, parity-checked like the others.
+- **Independent of the engine:** the cockpit and the docs should warn that
+  separate groups correct a strong multiplicative rhythm poorly, and suggest a
+  conjunction (finding 5). This could ship before everything else.
 
 ## Alternatives considered
 
-- **Fix the search** by lifting the fold cap on the window and adding a period
-  search. Worth doing for the old engine, and the search could survive as an
-  optional "explore" mode. But it keeps an expensive objective that still
-  overfits labels and has no grounding without them.
-- **Heavier models** (Prophet, TimesFM, transformers). These were declined on
-  2026-07-10: cost, opacity, and no benchmark evidence. Still declined.
-- **Spectral residual.** Measured weaker on both synthetic data and NAB. Still
-  declined.
+- **Fix today's search** by lifting the fold cap and adding a period search.
+  The objective stays ungrounded without labels, it still overfits with them,
+  and the multiplier form stays weak. It could survive as an "explore" mode.
+- **Heavier models** (Prophet, TimesFM, transformers), declined on 2026-07-10:
+  cost, opacity, no evidence. Still declined.
+- **Spectral residual:** measured weaker. Still declined.
+- **Calendar-period detection by ACF alone:** it was the first prototype
+  (`recipe_acf_share`). It is good on calendar rhythms but blind to custom keys:
+  25 % recall on the C-002 twin against 100 %.
 
 ## Open questions
 
-1. **Real cases.** The maintainer has 2–3 metrics where autotune failed. They
-   go into `detectkit-private/cases/` and get synthetic twins here. This is the
-   deciding evidence: the product set and the prototype were written together.
-2. **Holidays and one-off days.** Should the same-phase median skip days
-   flagged `is_holiday`, or does a larger *K* make that unnecessary?
-3. **Multi-detector metrics.** Should the recipe add a `manual_bounds` floor
-   when the profile shows a hard physical limit (counts can't go below 0)?
-4. **The false-alert budget default.** One a week per metric, or a project-level
-   setting, since the budget is really about the people reading the channel?
-5. **Direction.** Yandex sets direction by hand. Can the profile suggest it, for
-   example "drops matter" for revenue-like metrics, from `ai_context` or tags?
+1. **Real data.** Export 2–3 series (aggregated values plus their key columns)
+   into `detectkit-private/cases/data/`, so the audit runs on them. This is the
+   deciding evidence. The synthetic set and the recipes were written together.
+2. **Weak keys in sparse counts.** The 4 selection misses are a weekend dip
+   lost in Poisson noise. Accept that, or let the threshold adapt to the
+   sample?
+3. **Holidays and one-off days:** skip `is_holiday` points in the
+   same-combination median, or treat holiday as a key?
+4. **The false-alert budget default:** per metric, or project-level, since it
+   is really about the people reading the channel?
+5. **Direction:** can the profile suggest it, from `ai_context`, tags, or the
+   value type?
 
 ## Phases
 
-- [x] Phase 0 — the audit harness and its first numbers (`benchmarks/autotune_audit.py`).
-- [ ] Phase 1 — the `seasonal` detector: Python, TS port + parity, benchmark rows on
-  product, NAB and the case twins. Usable by hand in YAML and in `dtk tune`.
-- [ ] Phase 2 — `autotune --engine profile`: profile, recipe, budget calibration,
-  backtest in the decision log. Opt-in.
+- [x] Phase 0 — the audit harness, the C-002 twin and the first numbers
+  (`benchmarks/autotune_audit.py`).
+- [ ] Phase 1 — the `seasonal` detector: Python, TS port + parity, benchmark rows
+  (product, NAB, exported cases). Usable by hand in YAML and in `dtk tune`. Plus
+  the separate-groups warning.
+- [ ] Phase 2 — `autotune --engine profile`: profile, label-free key selection,
+  recipe, budget calibration, backtest in the decision log. Opt-in.
 - [ ] Phase 3 — the backtest as a metric status in `dtk ui`, the platform and the MCP.
-- [ ] Phase 4 — switch the default engine, once the cases agree.
+- [ ] Phase 4 — switch the default engine once the exported cases agree.

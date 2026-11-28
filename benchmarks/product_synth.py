@@ -31,8 +31,10 @@ class ProductSeries:
     timestamps: np.ndarray  # datetime64[ms]
     values: np.ndarray  # float64
     y_true: np.ndarray  # bool
-    seasonality_data: np.ndarray  # object array of JSON strings (hour, day_of_week)
+    seasonality_data: np.ndarray  # object array of JSON strings, one key per `keys`
     has_rhythm: bool  # ground truth: does the series have a daily/weekly rhythm
+    keys: list[str] = field(default_factory=lambda: ["hour", "day_of_week"])
+    true_keys: list[str] = field(default_factory=list)  # the keys that really drive it
     notes: dict = field(default_factory=dict)
 
     @property
@@ -48,15 +50,23 @@ def _grid(weeks: int, step_seconds: int) -> np.ndarray:
     return _START + np.arange(n, dtype=np.int64) * np.int64(step_seconds * 1000)
 
 
+def _encode(keys: dict[str, np.ndarray]) -> np.ndarray:
+    names = list(keys)
+    cols = [keys[k] for k in names]
+    return np.array(
+        [
+            json.dumps({k: int(v[i]) for k, v in zip(names, cols, strict=True)})
+            for i in range(len(cols[0]))
+        ],
+        dtype=object,
+    )
+
+
 def _season_keys(ts: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     secs = (ts - np.datetime64("1970-01-01T00:00:00", "ms")).astype(np.int64) // 1000
     hour = (secs // 3600) % 24
     dow = ((secs // 86400) + 3) % 7  # 1970-01-01 was a Thursday → Monday = 0
-    data = np.array(
-        [json.dumps({"hour": int(h), "day_of_week": int(d)}) for h, d in zip(hour, dow, strict=True)],
-        dtype=object,
-    )
-    return hour, dow, data
+    return hour, dow, _encode({"hour": hour, "day_of_week": dow})
 
 
 def _rhythm(hour: np.ndarray, dow: np.ndarray, ts: np.ndarray, weekend: float) -> np.ndarray:
@@ -125,11 +135,34 @@ def _make(
     rhythm = _rhythm(hour, dow, ts, weekend=float(rng.uniform(0.55, 0.85)))
     noise = float(rng.uniform(0.04, 0.09))
 
-    if family == "clean_seasonal":
+    keys = ["hour", "day_of_week"]
+    true_keys = ["hour", "day_of_week"]
+    if family == "custom_cycle":
+        # Case C-002's shape: hour of day + a custom 3-valued cycle key from the query
+        # (rotates 1→2→3 but restarts at random, so no calendar lag finds it), no
+        # weekend effect, plus a decoy key with no effect at all.
+        days = n // (24 * per_hour) + 1
+        cyc, cur = [], 0
+        for _ in range(days):
+            cur = 1 if (cur == 0 or cur == 3 or rng.random() < 0.15) else cur + 1
+            cyc.append(cur)
+        day_idx = np.arange(n) // (24 * per_hour)
+        cycle_day = np.asarray(cyc)[day_idx]
+        decoy = rng.integers(0, 4, size=days)[day_idx]
+        effect = np.array([0.0, 1.0, 1.45, 0.65])[cycle_day]
+        daily_only = _rhythm(hour, dow, ts, weekend=1.0)
+        base = level * daily_only * effect * np.exp(rng.normal(0, noise, n))
+        spans = _place(rng, n, per_hour, 2, 3, (2, 5))
+        values = _apply(base, spans, [float(rng.choice([0.6, 1.5])) for _ in spans])
+        keys = ["hour", "day_of_week", "cycle_day", "decoy"]
+        true_keys = ["hour", "cycle_day"]
+        sdata = _encode({"hour": hour, "day_of_week": dow, "cycle_day": cycle_day, "decoy": decoy})
+    elif family == "clean_seasonal":
         values = level * rhythm * np.exp(rng.normal(0, noise, n))
         spans: list[tuple[int, int]] = []
     elif family == "ar_nonseasonal":
         has_rhythm = False
+        true_keys = []
         x = np.zeros(n)
         phi = float(rng.uniform(0.5, 0.85))
         for i in range(1, n):
@@ -168,11 +201,14 @@ def _make(
         y_true=y,
         seasonality_data=sdata,
         has_rhythm=has_rhythm,
+        keys=keys,
+        true_keys=true_keys,
         notes={"incidents": len(spans)},
     )
 
 
 FAMILIES = (
+    "custom_cycle",
     "seasonal",
     "trend_seasonal",
     "level_shift",
@@ -183,7 +219,7 @@ FAMILIES = (
 
 
 def load_product(
-    seed: int = 11, per_family: int = 3, weeks: int = 8, include_10min: bool = True
+    seed: int = 11, per_family: int = 3, weeks: int = 14, include_10min: bool = True
 ) -> list[ProductSeries]:
     """``per_family`` hourly series per family, plus one 10-minute seasonal series each."""
     rng = np.random.default_rng(seed)

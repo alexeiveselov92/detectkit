@@ -127,6 +127,31 @@ public documentation):
 - **Health.** `GET /health` takes no auth, touches no database, and reports the version
   and the configured projects.
 
+### Packaging: the same library, an optional extra
+
+The platform ships inside the detectkit wheel, like `dtk ui` and `dtk mcp` do today.
+There is no second package and no separate frontend to deploy.
+
+- **Code.** A new `detectkit/serve/` package holds the HTTP app, the MCP endpoint and the
+  auth middleware, over `detectkit/control/`. It is isolated like `mcp/` and `semantic/`:
+  the pipeline never imports it (an isolation test guards this), so a scheduler running
+  `dtk run` is unaffected by its presence.
+- **Dependencies.** An optional extra, `detectkit[serve]`: the MCP SDK (already the `[mcp]`
+  extra) and the ASGI server it brings (Starlette, Uvicorn). The core install stays as
+  light as today. Without the extra, `dtk serve` prints an install hint, the way `dtk mcp`
+  does.
+- **The web.** The frontend is a committed, prebuilt JS bundle in the wheel, the same
+  discipline as `ui.js` / `tune.js` / `report.js`. Installing needs no Node, and the
+  `website` CI job fails on a stale bundle.
+- **The image.** This repository publishes a generic container image built from the
+  released wheel with the `serve` extra and the server-backend drivers. A team's own
+  image layers its projects (the metric YAML, `profiles.yml` with secrets from the
+  environment) on top, or mounts them. The same image can run `dtk run` for a scheduler,
+  so one version covers both.
+
+Versioning follows: the platform, the CLI and the pipeline release together under one
+`vX.Y.Z`, so the control layer can't drift from the code it drives.
+
 ### Identity and roles
 
 - **Trusted-gateway mode (first).**
@@ -257,6 +282,10 @@ detail, not a redesign.
   repository's YAML, and git review, history and CI are the reason detectkit is dbt-like.
 - **Direct commits or pushes to the default branch.** Rejected for hosted mode: an agent's
   change would go live with no review. A PR keeps a person in the loop.
+- **A separate `detectkit-platform` package** (the Dagster webserver shape). Rejected
+  for now: the control layer is the library's own code, so two packages would need
+  version pinning between them for no user benefit. An extra gives the same light core
+  install.
 - **Grow `dtk ui` in place (a `--host` flag).** Rejected: the localhost tool's safe
   defaults (bind 127.0.0.1, token in the URL, in-memory jobs) would become conditional
   everywhere. A separate command keeps them unconditional.

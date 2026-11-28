@@ -1,4 +1,4 @@
-"""Unit tests for detectkit.ui.overview (the ``GET /api/overview`` payload builder).
+"""Unit tests for detectkit.control.overview (the ``GET /api/overview`` payload builder).
 
 Mirrors the fake-manager style of ``tests/unit/test_report.py`` / the
 ``_StubManager`` in ``tests/unit/test_tune_server.py``: a small in-memory stand-in
@@ -19,11 +19,11 @@ from datetime import datetime, timedelta
 import numpy as np
 import pytest
 
-import detectkit.ui.overview as overview_mod
+import detectkit.control.overview as overview_mod
 from detectkit.config.metric_config import AlertConfig, DetectorConfig, MetricConfig
 from detectkit.config.project_config import ProjectConfig
 from detectkit.detectors.factory import DetectorFactory
-from detectkit.ui.overview import build_overview_payload
+from detectkit.control.overview import build_overview_payload
 
 
 def _detector_id_for(dtype: str, params: dict | None = None) -> str:

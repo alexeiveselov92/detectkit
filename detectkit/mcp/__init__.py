@@ -19,12 +19,11 @@ Module map:
   :class:`McpDependencyMissing`.
 - ``context.py`` — project resolution (``--project-dir`` ->
   ``$DETECTKIT_PROJECT_DIR`` -> cwd search) and the long-lived
-  :class:`McpContext` (mirrors ``dtk run``'s build order, minus
-  ``ensure_tables()`` — read-only never runs DDL).
-- ``serialize.py`` — ISO-8601 / numpy-free JSON conversion helpers shared by
-  every tool.
-- ``tools.py`` — the 10 read-only tool implementations, as plain functions
-  (no SDK dependency; directly unit-testable).
+  :class:`McpContext` — the control layer's read-only ``ProjectHandle``
+  (opened by ``detectkit.control.load_project``: no ``ensure_tables()``, no DDL).
+- ``tools.py`` — the 10 read-only tools: thin wrappers over
+  ``detectkit.control.queries`` that map a ``ControlError`` to
+  :class:`McpProjectError` (no SDK dependency; directly unit-testable).
 - ``server.py`` — the guarded ``FastMCP`` wiring + ``dtk mcp``'s entry point
   (:func:`~detectkit.mcp.server.run_server`).
 

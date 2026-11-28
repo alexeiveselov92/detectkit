@@ -16,8 +16,8 @@ import click
 from detectkit.cli.commands.run import find_project_root, select_metrics
 from detectkit.config.profile import ProfilesConfig
 from detectkit.config.project_config import ProjectConfig
+from detectkit.control.overview import ALL_WINDOW_PRESETS
 from detectkit.database.internal_tables import InternalTablesManager
-from detectkit.ui.overview import ALL_WINDOW_PRESETS
 from detectkit.ui.server import build_form_meta, serve_ui
 
 
@@ -95,6 +95,7 @@ def run_ui(
             echo=click.echo,
             open_browser=not no_open,
             form_meta=form_meta,
+            profiles_config=profiles_config,
         )
     except KeyboardInterrupt:
         pass

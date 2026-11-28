@@ -116,7 +116,7 @@ export function postStopJob(id: string): Promise<OkResponse> {
   return apiPost<OkResponse>(`/api/job/${encodeURIComponent(id)}/stop`, {});
 }
 
-// ---- metric CRUD (see detectkit/ui/metric_files.py + server.py's metric_entries) ----
+// ---- metric CRUD (see detectkit/control/actions.py + queries.metric_entries) ----
 
 /** The refreshed session metric list (used to re-sync after a create/update/delete elsewhere). */
 export function fetchMetricsList(): Promise<MetricsListResponse> {
@@ -143,7 +143,7 @@ export function postMetricDelete(name: string): Promise<MetricMutationResponse> 
   });
 }
 
-// ---- metric-builder helpers: raw-text validation + OSI import (see metric_files.py / detectkit/semantic/) ----
+// ---- metric-builder helpers: raw-text validation + OSI import (see detectkit/control/drafts.py / detectkit/semantic/) ----
 
 /** Validate raw metric YAML text and get back its parsed mapping (the Builder tab's seed). */
 export function postMetricParse(text: string): Promise<MetricParseResponse> {

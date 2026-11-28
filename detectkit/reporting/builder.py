@@ -231,7 +231,7 @@ def replay_alert_events(
     """Replay every *enabled* alerting config over ``[start, end]``.
 
     The per-alert-config replay loop of :func:`build_report_payload`, extracted
-    so ``detectkit/ui/overview.py`` can reuse the exact same code path — the
+    so ``detectkit/control/overview.py`` can reuse the exact same code path — the
     alert numbers on both the report and the overview cockpit come from an
     identical replay, not two implementations that could drift.
 

@@ -1,0 +1,695 @@
+"""Read queries over one project: the single seam every door reads through.
+
+Each function takes a :class:`~detectkit.control.project.ProjectHandle` plus
+its own arguments and returns a JSON-serializable ``dict``. There are two
+families:
+
+- **The agent-facing reads** (``list_metrics`` … ``get_server_info``): every
+  timestamp an ISO-8601 UTC string and every number a plain ``float``/``int``/
+  ``None`` (see :mod:`detectkit.control.serialize`). ``dtk mcp`` exposes them
+  one-to-one as tools; the hosted platform's ``/api/v1`` and ``/mcp`` will too.
+- **The cockpit reads** (``overview`` … ``clean_preview``): the payload shapes
+  the ``dtk ui`` page renders (ms-epoch timestamps, the report HTML).
+
+**Scope.** Agent-facing reads resolve metrics through
+``ProjectHandle.require_metric`` — a name outside the handle's selector is
+refused, not widened; ``list_metrics`` / ``get_project_status`` intersect their
+own selector with that scope. Cockpit reads look metrics up in the same handle
+and answer "unknown metric" for anything else.
+
+Nothing here writes: no filesystem writes, no DDL, only ``SELECT``s, each under
+the handle's lock (the manager holds one connection).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from typing import Any
+
+import numpy as np
+
+from detectkit import __version__
+from detectkit.autotune.labels import incidents_to_display, newest_labels_file, parse_labels_file
+from detectkit.cli.commands.run import select_metrics
+from detectkit.config.metric_config import resolve_loading_delay_seconds, resolve_source_profile
+from detectkit.control.errors import ConflictError, InvalidRequestError, NotFoundError
+from detectkit.control.jobs import JobManager
+from detectkit.control.metric_files import text_digest
+from detectkit.control.overview import (
+    ALL_WINDOW_PRESETS,
+    WINDOW_PRESETS,
+    _alert_rule_summary,
+    build_metric_row,
+    build_overview_payload,
+    resolve_metric_location,
+)
+from detectkit.control.project import MetricEntry, ProjectHandle
+from detectkit.control.serialize import clamp_limit, ms_to_iso, num_or_none, parse_iso, to_iso
+from detectkit.detectors.factory import DetectorFactory
+from detectkit.orchestration.task_manager._types import make_alert_config_id
+from detectkit.reporting import build_report_payload, render_report_html
+from detectkit.reporting.builder import _ms, record_from_row, replay_alert_events, resolve_window
+from detectkit.utils.datetime_utils import now_utc_naive
+from detectkit.utils.json_utils import json_loads
+
+_DATAPOINTS_DEFAULT_LIMIT = 1000
+_DATAPOINTS_HARD_CAP = 5000
+_DETECTIONS_DEFAULT_LIMIT = 1000
+_DETECTIONS_HARD_CAP = 5000
+_PROJECT_STATUS_DEFAULT_LIMIT = 50
+_PROJECT_STATUS_HARD_CAP = 200
+_AUTOTUNE_DEFAULT_LIMIT = 5
+_AUTOTUNE_HARD_CAP = 50
+
+
+def _safe_json(value: Any) -> Any:
+    """Parse a stored JSON-string column, or ``None`` on absence/corruption."""
+    if value is None:
+        return None
+    try:
+        return json_loads(value)
+    except (ValueError, TypeError):
+        return None
+
+
+def _require_window(window: str) -> None:
+    if window not in ALL_WINDOW_PRESETS:
+        allowed = ", ".join(sorted(ALL_WINDOW_PRESETS))
+        raise InvalidRequestError(f"Unknown window {window!r}. Choose one of: {allowed}.")
+
+
+def _status_row_public(row: dict[str, Any]) -> dict[str, Any]:
+    """Project a ``build_metric_row`` row to the tool contract (ms-epoch -> ISO strings)."""
+    out = dict(row)
+    out["last_point"] = ms_to_iso(row.get("last_point"))
+    out["first_point_in_window"] = ms_to_iso(row.get("first_point_in_window"))
+    alerts = dict(row.get("alerts") or {})
+    alerts["last_ts"] = ms_to_iso(alerts.get("last_ts"))
+    out["alerts"] = alerts
+    out["spark"] = [[ms_to_iso(t), v] for t, v in (row.get("spark") or [])]
+    out["spark_anoms"] = [ms_to_iso(t) for t in (row.get("spark_anoms") or [])]
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 1. list_metrics
+# ---------------------------------------------------------------------------
+def list_metrics(project: ProjectHandle, selector: str = "*") -> dict[str, Any]:
+    try:
+        matched = select_metrics(selector, project.project_root)
+    except ValueError as exc:
+        raise InvalidRequestError(f"Error in selector {selector!r}: {exc}") from exc
+
+    metrics_dir = project.project_root / "metrics"
+    rows: list[dict[str, Any]] = []
+    for path, config in matched:
+        if config.name not in project.metric_names:
+            continue  # outside this server's --select session scope
+        dir_str, file_str = resolve_metric_location(path, project.project_root, metrics_dir)
+        rows.append(
+            {
+                "name": config.name,
+                "dir": dir_str,
+                "file": file_str,
+                "tags": list(config.tags) if config.tags else [],
+                "enabled": config.enabled,
+                "interval_seconds": config.get_interval().seconds,
+                "detector_types": [d.type for d in config.detectors],
+                "alert_summary": _alert_rule_summary(config.alerting),
+            }
+        )
+    rows.sort(key=lambda r: str(r["name"]))
+    return {
+        "selector": selector,
+        "scope_selector": project.selector,
+        "count": len(rows),
+        "metrics": rows,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 2. get_metric
+# ---------------------------------------------------------------------------
+def get_metric(project: ProjectHandle, name: str) -> dict[str, Any]:
+    path, config = project.require_metric(name)
+
+    sql_text: str | None
+    sql_error: str | None
+    try:
+        sql_text = config.get_query_text(project.project_root)
+        sql_error = None
+    except Exception as exc:  # noqa: BLE001 - surfaced as a field, not a raised error
+        sql_text = None
+        sql_error = str(exc)
+
+    try:
+        file_rel = str(path.relative_to(project.project_root))
+    except ValueError:
+        file_rel = str(path)
+
+    return {
+        "name": config.name,
+        "file": file_rel,
+        "description": config.description,
+        "enabled": config.enabled,
+        "tags": list(config.tags) if config.tags else [],
+        "interval_seconds": config.get_interval().seconds,
+        "loading": {
+            "loading_start_time": config.loading_start_time,
+            "loading_batch_size": config.loading_batch_size,
+            "loading_delay_seconds": resolve_loading_delay_seconds(
+                config.loading_delay, project.project_config.loading_delay
+            ),
+            # Hybrid-mode source profile NAME only (never connection details —
+            # those live in profiles.yml, which this tool never reads).
+            "source_profile": resolve_source_profile(
+                config.source_profile, project.project_config.source_profile
+            ),
+        },
+        "seasonality_columns": list(config.seasonality_columns or []),
+        "detectors": [{"type": d.type, "params": dict(d.params)} for d in config.detectors],
+        # AlertConfig carries channel NAMES only (`channels: list[str]`) — the
+        # actual channel configs/secrets live in profiles.yml's alert_channels,
+        # which this tool never touches.
+        "alerting": [a.model_dump(mode="json") for a in (config.alerting or [])],
+        "ai_context": config.ai_context.model_dump() if config.ai_context else None,
+        "false_alert_budget": config.false_alert_budget,
+        "sql_source": "inline" if config.query is not None else "file",
+        "query_file": str(config.query_file) if config.query_file else None,
+        "sql": sql_text,
+        "sql_error": sql_error,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 3. get_metric_status
+# ---------------------------------------------------------------------------
+def get_metric_status(project: ProjectHandle, name: str, window: str = "7d") -> dict[str, Any]:
+    path, config = project.require_metric(name)
+    internal = project.require_internal()
+    _require_window(window)
+    with project.lock:
+        row = build_metric_row(
+            project_config=project.project_config,
+            project_root=project.project_root,
+            metric_path=path,
+            config=config,
+            internal=internal,
+            window_preset=window,
+        )
+    return _status_row_public(row)
+
+
+# ---------------------------------------------------------------------------
+# 4. get_project_status
+# ---------------------------------------------------------------------------
+def get_project_status(
+    project: ProjectHandle, window: str = "7d", selector: str = "*", limit: int = 50
+) -> dict[str, Any]:
+    internal = project.require_internal()
+    _require_window(window)
+    try:
+        matched = select_metrics(selector, project.project_root)
+    except ValueError as exc:
+        raise InvalidRequestError(f"Error in selector {selector!r}: {exc}") from exc
+
+    in_scope = [(p, c) for p, c in matched if c.name in project.metric_names]
+    in_scope.sort(key=lambda pc: pc[1].name)
+    effective_limit = clamp_limit(
+        limit, default=_PROJECT_STATUS_DEFAULT_LIMIT, hard_cap=_PROJECT_STATUS_HARD_CAP
+    )
+
+    rows: list[dict[str, Any]] = []
+    with project.lock:
+        for path, config in in_scope[:effective_limit]:
+            row = build_metric_row(
+                project_config=project.project_config,
+                project_root=project.project_root,
+                metric_path=path,
+                config=config,
+                internal=internal,
+                window_preset=window,
+            )
+            rows.append(_status_row_public(row))
+
+    return {
+        "window": window,
+        "selector": selector,
+        "scope_selector": project.selector,
+        "total_metrics": len(in_scope),
+        "returned": len(rows),
+        "metrics": rows,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 5. query_datapoints
+# ---------------------------------------------------------------------------
+def query_datapoints(
+    project: ProjectHandle,
+    metric: str,
+    from_ts: str | None = None,
+    to_ts: str | None = None,
+    limit: int = 1000,
+) -> dict[str, Any]:
+    _path, config = project.require_metric(metric)
+    internal = project.require_internal()
+    effective_limit = clamp_limit(
+        limit, default=_DATAPOINTS_DEFAULT_LIMIT, hard_cap=_DATAPOINTS_HARD_CAP
+    )
+    interval_seconds = config.get_interval().seconds
+    from_dt = parse_iso(from_ts) if from_ts else None
+    to_dt = parse_iso(to_ts) if to_ts else None
+
+    with project.lock:
+        end = to_dt if to_dt is not None else internal.get_last_datapoint_timestamp(metric)
+        if end is None:
+            return {"metric": metric, "count": 0, "points": []}
+        # FINDING C: clamp the fetch start to the newest `effective_limit`
+        # grid points even when `from_ts` reaches further back — the result
+        # is capped to the same newest `effective_limit` points below
+        # regardless, so a wide `from_ts` would otherwise materialize a span
+        # only to throw almost all of it away.
+        window_start = end - timedelta(seconds=interval_seconds * effective_limit)
+        start = max(from_dt, window_start) if from_dt is not None else window_start
+        to_exclusive = end + timedelta(seconds=interval_seconds)
+        dp = internal.load_datapoints(metric, start, to_exclusive)
+
+    ts_arr = dp["timestamp"]
+    val_arr = dp["value"]
+    points = [
+        {"timestamp": to_iso(ts_arr[i]), "value": num_or_none(val_arr[i])}
+        for i in range(len(ts_arr))
+    ]
+    points.reverse()  # newest first
+    points = points[:effective_limit]
+    return {"metric": metric, "count": len(points), "points": points}
+
+
+# ---------------------------------------------------------------------------
+# 6. query_detections
+# ---------------------------------------------------------------------------
+def query_detections(
+    project: ProjectHandle,
+    metric: str,
+    detector_id: str | None = None,
+    from_ts: str | None = None,
+    to_ts: str | None = None,
+    anomalies_only: bool = False,
+    limit: int = 1000,
+) -> dict[str, Any]:
+    _path, config = project.require_metric(metric)
+    internal = project.require_internal()
+    effective_limit = clamp_limit(
+        limit, default=_DETECTIONS_DEFAULT_LIMIT, hard_cap=_DETECTIONS_HARD_CAP
+    )
+    interval_seconds = config.get_interval().seconds
+    from_dt = parse_iso(from_ts) if from_ts else None
+    to_dt = parse_iso(to_ts) if to_ts else None
+
+    with project.lock:
+        end = to_dt if to_dt is not None else internal.get_last_datapoint_timestamp(metric)
+        if end is None:
+            return {"metric": metric, "detector_id": detector_id, "count": 0, "detections": []}
+        # FINDING C: same clamp as query_datapoints, EXCEPT when
+        # anomalies_only=True — there the post-filter can thin out the fetched
+        # rows a lot, so clamping the fetch to the newest `effective_limit`
+        # grid points first could silently miss anomalies further back that
+        # a wide `from_ts` was deliberately asking for. Keep that one path's
+        # fetch wide (see the tool docstring in server.py).
+        window_start = end - timedelta(seconds=interval_seconds * effective_limit)
+        if from_dt is None:
+            start = window_start
+        elif anomalies_only:
+            start = from_dt
+        else:
+            start = max(from_dt, window_start)
+        to_exclusive = end + timedelta(seconds=interval_seconds)
+        rows = internal.load_detections(metric, detector_id, start, to_exclusive)
+
+    if anomalies_only:
+        rows = [r for r in rows if bool(r["is_anomaly"])]
+
+    out = [
+        {
+            "timestamp": to_iso(r["timestamp"]),
+            "detector_id": r["detector_id"],
+            "detector_name": r["detector_name"],
+            "is_anomaly": bool(r["is_anomaly"]),
+            "value": num_or_none(r.get("value")),
+            "processed_value": num_or_none(r.get("processed_value")),
+            "confidence_lower": num_or_none(r.get("confidence_lower")),
+            "confidence_upper": num_or_none(r.get("confidence_upper")),
+        }
+        for r in rows
+    ]
+    out.reverse()  # newest first
+    out = out[:effective_limit]
+    return {"metric": metric, "detector_id": detector_id, "count": len(out), "detections": out}
+
+
+# ---------------------------------------------------------------------------
+# 7. replay_alerts
+# ---------------------------------------------------------------------------
+def replay_alerts(
+    project: ProjectHandle,
+    metric: str,
+    from_ts: str | None = None,
+    to_ts: str | None = None,
+) -> dict[str, Any]:
+    _path, config = project.require_metric(metric)
+    internal = project.require_internal()
+    interval_seconds = config.get_interval().seconds
+    from_dt = parse_iso(from_ts) if from_ts else None
+    to_dt = parse_iso(to_ts) if to_ts else None
+
+    with project.lock:
+        start, end = resolve_window(internal, metric, interval_seconds, from_dt, to_dt)
+        if start is None or end is None:
+            return {"metric": metric, "period": None, "count": 0, "events": []}
+        to_exclusive = end + timedelta(seconds=interval_seconds)
+
+        dp = internal.load_datapoints(metric, start, to_exclusive)
+        ts_arr, val_arr = dp["timestamp"], dp["value"]
+        value_at = {
+            np.datetime64(ts, "ms"): num_or_none(v) for ts, v in zip(ts_arr, val_arr, strict=False)
+        }
+
+        end_ms = _ms(end)
+        det_rows = internal.load_detections(metric, None, start, to_exclusive)
+        det_rows = [r for r in det_rows if _ms(r["timestamp"]) <= end_ms]
+        records = [record_from_row(r) for r in det_rows]
+
+        loading_delay = resolve_loading_delay_seconds(
+            config.loading_delay, project.project_config.loading_delay
+        )
+        pairs = replay_alert_events(
+            config,
+            internal,
+            records,
+            value_at,
+            start,
+            end,
+            project.project_config.name,
+            loading_delay_seconds=loading_delay,
+        )
+
+    events: list[dict[str, Any]] = []
+    for config_id, event in sorted(pairs, key=lambda pair: _ms(pair[1].timestamp)):
+        ad = event.alert_data
+        events.append(
+            {
+                "kind": event.kind,  # "anomaly" | "recovery" | "no_data"
+                "timestamp": to_iso(event.timestamp),
+                "direction": ad.direction or "none",
+                "value": num_or_none(ad.value),
+                "confidence_lower": num_or_none(ad.confidence_lower),
+                "confidence_upper": num_or_none(ad.confidence_upper),
+                "severity": float(ad.severity or 0.0),
+                "consecutive_count": int(ad.consecutive_count or 0),
+                "detector_name": ad.detector_name,
+                "onset": to_iso(ad.onset_timestamp) if ad.onset_timestamp is not None else None,
+                "streak_capped": bool(ad.streak_capped),
+                "alert_config_id": config_id,
+            }
+        )
+    return {
+        "metric": metric,
+        "period": {"start": to_iso(start), "end": to_iso(end)},
+        "count": len(events),
+        "events": events,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 8. get_autotune_history
+# ---------------------------------------------------------------------------
+def get_autotune_history(
+    project: ProjectHandle, metric: str, limit: int = 5, include_decision_log: bool = False
+) -> dict[str, Any]:
+    project.require_metric(metric)
+    internal = project.require_internal()
+    effective_limit = clamp_limit(
+        limit, default=_AUTOTUNE_DEFAULT_LIMIT, hard_cap=_AUTOTUNE_HARD_CAP
+    )
+
+    with project.lock:
+        rows = internal.get_autotune_runs(metric)  # newest first already
+
+    runs: list[dict[str, Any]] = []
+    for r in rows[:effective_limit]:
+        entry: dict[str, Any] = {
+            "run_id": r.get("run_id"),
+            "created_at": to_iso(r.get("created_at")),
+            "status": r.get("status"),
+            "mode": r.get("mode"),
+            "scoring_metric": r.get("scoring_metric"),
+            "score": num_or_none(r.get("score")),
+            "training_period_start": to_iso(r.get("training_period_start")),
+            "training_period_end": to_iso(r.get("training_period_end")),
+            "chosen_detector_type": r.get("chosen_detector_type"),
+            "chosen_detector_params": _safe_json(r.get("chosen_detector_params_json")),
+            "chosen_seasonality": _safe_json(r.get("chosen_seasonality_json")),
+            "winning_detector_id": r.get("winning_detector_id"),
+            "error_message": r.get("error_message"),
+        }
+        if include_decision_log:
+            entry["decision_log"] = _safe_json(r.get("decision_log_json"))
+        runs.append(entry)
+    return {"metric": metric, "count": len(runs), "runs": runs}
+
+
+# ---------------------------------------------------------------------------
+# 9. get_incidents
+# ---------------------------------------------------------------------------
+def get_incidents(project: ProjectHandle, metric: str) -> dict[str, Any]:
+    config = project.require_metric(metric)[1]
+    incidents_dir = project.project_root / "incidents" / metric
+    labels_path = newest_labels_file(incidents_dir)
+    if labels_path is None:
+        return {"metric": metric, "labels_file": None, "count": 0, "incidents": []}
+
+    interval_seconds = config.get_interval().seconds
+    try:
+        labels = parse_labels_file(
+            labels_path, interval_seconds=interval_seconds, metric_name=metric
+        )
+    except Exception as exc:
+        raise InvalidRequestError(f"Could not parse labels file {labels_path}: {exc}") from exc
+
+    try:
+        labels_rel = str(labels_path.relative_to(project.project_root))
+    except ValueError:
+        labels_rel = str(labels_path)
+
+    display = incidents_to_display(labels)
+    return {
+        "metric": metric,
+        "labels_file": labels_rel,
+        "count": len(display),
+        "incidents": display,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 10. get_server_info
+# ---------------------------------------------------------------------------
+def get_server_info(project: ProjectHandle) -> dict[str, Any]:
+    profiles = project.profiles_config
+    profile = profiles.get_profile(project.profile_name) if profiles is not None else None
+    return {
+        "detectkit_version": __version__,
+        "project_name": project.project_config.name,
+        "project_root": str(project.project_root),
+        "profile_name": project.profile_name
+        or (profiles.default_profile if profiles is not None else None),
+        "backend_type": profile.type if profile is not None else None,
+        "selector": project.selector,
+        "metric_count": len(project.metric_names),
+        "tables_ready": project.tables_ready,
+        "read_only": True,
+    }
+
+
+# ===========================================================================
+# Cockpit reads (the ``dtk ui`` page shapes)
+# ===========================================================================
+
+
+def _unknown_metric(name: str) -> NotFoundError:
+    return NotFoundError(f"unknown metric: {name}")
+
+
+def _find_or_404(project: ProjectHandle, name: str) -> MetricEntry:
+    entry = project.find_metric(name)
+    if entry is None:
+        raise _unknown_metric(name)
+    return entry
+
+
+def metric_entries(project: ProjectHandle) -> list[dict[str, Any]]:
+    """The cockpit's metric list: one entry per in-scope metric, in stored order.
+
+    Shared by the page's boot payload, ``GET /api/metrics`` and every metric-file
+    action's reply, so the page re-syncs its list in the same round trip.
+    """
+    metrics_dir = project.project_root / "metrics"
+    entries = []
+    for path, config in project.metrics:
+        dir_str, file_str = resolve_metric_location(path, project.project_root, metrics_dir)
+        entries.append(
+            {
+                "name": config.name,
+                "dir": dir_str,
+                "file": file_str,
+                "tags": list(config.tags) if config.tags else [],
+                "interval_seconds": config.get_interval().seconds,
+                "enabled": config.enabled,
+            }
+        )
+    return entries
+
+
+def overview(project: ProjectHandle, window: str) -> dict[str, Any]:
+    """Every in-scope metric's overview row in one payload (kept for programmatic use)."""
+    if window not in ALL_WINDOW_PRESETS:
+        raise InvalidRequestError(f"unknown window preset: {window!r}")
+    internal = project.require_internal()
+    with project.lock:
+        return build_overview_payload(
+            project_config=project.project_config,
+            project_root=project.project_root,
+            metrics=project.metrics,
+            internal=internal,
+            window_preset=window,
+        )
+
+
+def metric_stats(project: ProjectHandle, name: str, window: str) -> dict[str, Any]:
+    """One metric's overview row — the unit the cockpit page loads incrementally.
+
+    Small per-metric requests keep every exchange short, and a failing metric
+    degrades to its row's ``error`` field without sinking the rest.
+    """
+    metric_path, config = _find_or_404(project, name)
+    internal = project.require_internal()
+    with project.lock:
+        return build_metric_row(
+            project_config=project.project_config,
+            project_root=project.project_root,
+            metric_path=metric_path,
+            config=config,
+            internal=internal,
+            window_preset=window,
+        )
+
+
+def report_window(window: str) -> tuple[datetime | None, datetime | None]:
+    """Map a window preset to ``build_report_payload``'s ``(start, end)``.
+
+    ``end`` is always ``None`` (the builder resolves it to the last datapoint);
+    ``"all"`` also leaves ``start`` at ``None`` so the builder falls back to its
+    own default recent-points window (the report is a detail view, not the
+    overview's bounded-history stats).
+    """
+    if window == "all":
+        return None, None
+    days = WINDOW_PRESETS.get(window)
+    if days is None:
+        raise InvalidRequestError(f"unknown window preset: {window!r}")
+    return now_utc_naive() - timedelta(days=days), None
+
+
+def metric_report_html(project: ProjectHandle, name: str, window: str) -> str:
+    """The metric's self-contained HTML report — the same one ``dtk run --report`` writes."""
+    _path, config = _find_or_404(project, name)
+    start, end = report_window(window)
+    internal = project.require_internal()
+    with project.lock:
+        payload = build_report_payload(
+            metric_config=config,
+            internal=internal,
+            start=start,
+            end=end,
+            project_name=project.project_config.name,
+            generated_at=now_utc_naive().strftime("%Y-%m-%d %H:%M UTC"),
+            project_loading_delay=project.project_config.loading_delay,
+        )
+    return render_report_html(payload)
+
+
+def metric_source(project: ProjectHandle, name: str) -> dict[str, Any]:
+    """The raw YAML text of one metric's file, for the editor, plus its Builder seed.
+
+    Read under the handle's lock like the metric-file actions: an update
+    overwrites the same file in place (truncate-and-write), so an unserialized
+    read could return a torn file. ``digest`` is the optimistic-concurrency token
+    the editor echoes back on save. ``data`` / ``parse_error`` seed the Builder
+    tab: a live metric normally validates (``data`` = its parsed mapping); a
+    file hand-edited into a broken state gets ``data: None`` plus the message,
+    so the editor opens on the YAML tab instead of failing.
+    """
+    from detectkit.control.drafts import parse_metric_source
+
+    with project.lock:
+        entry = _find_or_404(project, name)
+        mpath = project.abs_path(entry[0])
+        text = mpath.read_text(encoding="utf-8")
+    dir_str, file_str = resolve_metric_location(
+        mpath, project.project_root, project.project_root / "metrics"
+    )
+    data, parse_error = parse_metric_source(text)
+    return {
+        "name": name,
+        "dir": dir_str,
+        "file": file_str,
+        "text": text,
+        "digest": text_digest(text),
+        "data": data,
+        "parse_error": parse_error,
+    }
+
+
+def clean_preview(project: ProjectHandle, jobs: JobManager, name: str) -> dict[str, Any]:
+    """What ``dtk clean --select <name>`` would delete — the dry-run, as JSON.
+
+    Diffs the stored ``detector_id``s / ``alert_config_id``s against the ids the
+    CURRENT config produces (the derivation the detect step and ``dtk clean``
+    use), so a confirm step can show exact counts. The delete itself is the
+    ``clean`` action, which runs the real CLI.
+    """
+    _path, config = _find_or_404(project, name)
+    # A live tuner can Apply mid-flow (rewriting the YAML on disk while the
+    # handle keeps its startup snapshot), so the preview would diff against a
+    # config the executed `dtk clean` — which re-reads disk — no longer sees.
+    if jobs.running_tune_for(name) is not None:
+        raise ConflictError(f"a tuner for {name} is running — close it before cleaning")
+    internal = project.require_internal()
+    # Derive STRICTLY (no fall-back-to-[] like the overview): presenting an
+    # underivable config as "every stored row is stale" would offer a full
+    # wipe by mistake — the factory's error is the safe answer.
+    valid_ids = {DetectorFactory.detector_id_for_config(dc) for dc in config.detectors or []}
+    valid_alerts = {make_alert_config_id(c) for c in (config.alerting or [])}
+    with project.lock:
+        stored_ids = internal.list_detector_ids(name)
+        stored_alerts = internal.list_alert_config_ids(name)
+    stale_detectors = [
+        {"detector_id": det_id, "rows": count}
+        for det_id, count in sorted(stored_ids.items())
+        if det_id not in valid_ids
+    ]
+    stale_alerts = sorted(a for a in stored_alerts if a not in valid_alerts)
+    # Mirror the CLI dry-run's loud flag: an empty valid set usually means a
+    # config mid-edit, not an intent to wipe the metric's whole history.
+    warnings = []
+    if stale_detectors and not valid_ids:
+        warnings.append("config defines no detectors — ALL stored detections would be removed")
+    if stale_alerts and not valid_alerts:
+        warnings.append("config defines no alerting — ALL alert states would be removed")
+    return {
+        "name": name,
+        "stale_detectors": stale_detectors,
+        "stale_alert_states": stale_alerts,
+        "configured_detectors": len(valid_ids),
+        "warnings": warnings,
+    }

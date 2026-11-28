@@ -1,4 +1,4 @@
-"""Tests for the `dtk ui` metric-file CRUD seam (detectkit/ui/metric_files.py).
+"""Tests for the `dtk ui` metric-file CRUD seam (detectkit/control/metric_files.py).
 
 Style mirrors ``tests/unit/test_tune_config_writer.py`` — a pure filesystem +
 validation module, exercised with real ``tmp_path`` projects (no server, no DB).
@@ -10,8 +10,8 @@ import pytest
 
 from detectkit.config import metric_io
 from detectkit.config.metric_config import MetricConfig
-from detectkit.ui import metric_files
-from detectkit.ui.metric_files import (
+from detectkit.control import metric_files
+from detectkit.control.metric_files import (
     create_metric_file,
     delete_metric_file,
     parse_metric_text,

@@ -7,7 +7,7 @@
 // switching away from a dirty YAML tab first parses it server-side
 // (POST /api/metric-parse) and blocks the switch on error, so the two views can
 // never hold diverging state. Saving posts through the same
-// create/update seam as before (detectkit/ui/metric_files.py) — the Builder
+// create/update seam as before (detectkit/control/metric_files.py) — the Builder
 // only changes *what text* is posted (a deterministic re-emit, comments
 // dropped; the previous file is archived to metrics/.history/ exactly like a
 // dtk tune Apply), while a YAML-tab save still writes the text verbatim.

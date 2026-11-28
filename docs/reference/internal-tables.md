@@ -169,9 +169,10 @@ never by `dtk run`. A project that never runs the platform's write side has
 neither.
 
 - **`_dtk_jobs`** holds one row per job the server started (`run`, `unlock`,
-  `clean`), rewritten as the job progresses. Columns: `job_id`, `kind`,
-  `label`, `actor`, `via`, `status` (`running` / `done` / `failed` /
-  `stopped`), `exit_code`, `log_tail` (the last 200 lines), `started_at`,
+  `clean`, `autotune_advisory`), rewritten as the job progresses. Columns:
+  `job_id`, `kind`, `label`, `actor`, `via`, `status` (`running` / `done` /
+  `failed` / `stopped`), `exit_code`, `log_tail` (the last 200 lines),
+  `result_json` (an advisory autotune's winner; null otherwise), `started_at`,
   `finished_at`, `updated_at`. PK `job_id`, `ReplacingMergeTree(updated_at)`.
 - **`_dtk_audit_log`** is append-only, with one row per write-tool call:
   `audit_id`, `created_at`, `actor`, `via`, `action`, `target`, `params_json`,

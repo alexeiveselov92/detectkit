@@ -103,7 +103,7 @@ def build_hosted_mcp(
             "and labeled incidents. Start with `list_projects`; pass its `name` "
             "as `project` to every other tool."
             + (
-                " Write tools (run_pipeline, unlock, clean) start real `dtk` jobs and "
+                " Write tools (run_pipeline, run_autotune, unlock, clean) start jobs and "
                 "need a role; unlock and clean take two steps (preview_* first). Poll "
                 "get_job for a job's outcome. No tool sends an alert itself."
                 + (
@@ -333,6 +333,31 @@ def _register_write_tools(
             ),
         )
 
+    @server.tool(description=WRITE_DESCRIPTIONS["run_autotune"], annotations=starts)
+    async def run_autotune(
+        ctx: Context,
+        metric: str,
+        from_ts: str | None = None,
+        to_ts: str | None = None,
+        labels_yaml: str | None = None,
+        scoring: str | None = None,
+        project: str | None = None,
+    ) -> dict[str, Any]:
+        return await act(
+            "run_autotune",
+            ctx,
+            lambda a: w.run_autotune(
+                platform,
+                a,
+                project=project,
+                metric=metric,
+                from_ts=from_ts,
+                to_ts=to_ts,
+                labels_yaml=labels_yaml,
+                scoring=scoring,
+            ),
+        )
+
     @server.tool(description=WRITE_DESCRIPTIONS["get_job"], annotations=reads)
     async def get_job(
         ctx: Context, job_id: str, tail: int = 50, project: str | None = None
@@ -503,6 +528,16 @@ def _register_proposal_tools(
             ),
         )
 
+    @server.tool(description=WRITE_DESCRIPTIONS["propose_autotune_result"], annotations=proposes)
+    async def propose_autotune_result(
+        ctx: Context, job_id: str, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "propose_autotune_result",
+            ctx,
+            lambda a: w.propose_autotune_result(platform, a, project=project, job_id=job_id),
+        )
+
     @server.tool(description=WRITE_DESCRIPTIONS["save_incident_labels"], annotations=proposes)
     async def save_incident_labels(
         ctx: Context, metric: str, labels_yaml: str, name: str = "", project: str | None = None
@@ -529,11 +564,32 @@ WRITE_DESCRIPTIONS: dict[str, str] = {
         the spawned run takes the normal pipeline lock. Every call is audited.
         ``project`` as in the read tools.
         """,
+    "run_autotune": """Start an advisory autotune for one metric, as a background job.
+
+        Searches seasonality, detector type, threshold, window and the alert rule
+        over the metric's already-loaded datapoints (the `dtk autotune` engine),
+        scored against labeled incidents when there are any. Advisory: nothing is
+        persisted and no config changes. Returns a ``job_id`` at once; poll
+        ``get_job`` — when ``done``, its ``result`` holds the winner (detector,
+        params, alert rule, score, decision log) and, with config writes on, its
+        ``proposal`` the merged metric YAML, which ``propose_autotune_result``
+        turns into a change. Labels: ``labels_yaml`` (the incident-labels format
+        ``save_incident_labels`` takes) if given, else the metric's own (the
+        newest ``incidents/<metric>/`` file), else unsupervised. ``from_ts`` /
+        ``to_ts`` (``YYYY-MM-DD[ HH:MM:SS]``) bound the history; ``scoring``
+        overrides the metric's scoring metric (``mcc``, ``f_beta``, ``event_f1``
+        …). One advisory autotune per project runs at a time; it takes no
+        pipeline lock and never blocks a run. Needs the ``editor`` role. Audited.
+        ``project`` as in the read tools.
+        """,
     "get_job": """Get one job's state: status, exit code and the last ``tail`` log lines.
 
         ``status`` is ``running``, ``done``, ``failed`` or ``stopped``. ``tail``
-        defaults to 50 lines (cap 200). Answers from any replica of the server.
-        ``project`` as in the read tools.
+        defaults to 50 lines (cap 200). A job that reports a structured outcome
+        (an advisory autotune) carries it as ``result``; a finished advisory
+        autotune also carries ``proposal`` — the metric YAML with the winner merged
+        in, against the current source of truth (or why it can't be built).
+        Answers from any replica of the server. ``project`` as in the read tools.
         """,
     "list_jobs": """List the project's most recent jobs, newest first (no log lines).
 
@@ -638,6 +694,19 @@ WRITE_DESCRIPTIONS: dict[str, str] = {
         a pull request — the suppression starts only once it is merged and deployed,
         so it is not an instant mute. In ``local`` mode the file is written and the
         next run honors it. Needs the ``operator`` role. Audited. ``project`` as in
+        the read tools.
+        """,
+    "propose_autotune_result": """Turn a finished advisory autotune into a config change.
+
+        Takes the ``job_id`` of a ``done`` ``run_autotune`` job. Merges the winner
+        into the metric's CURRENT YAML in the source of truth: it replaces the
+        detector the search tuned and keeps every other detector verbatim, and
+        sets the alert rule on the first alerting block. Then it validates the
+        result and submits it like ``propose_metric_change``: a pull request in
+        ``pr`` mode (nothing is live until merged), an in-place write with an
+        archive in ``local`` mode. The file is re-emitted, so hand-written
+        comments are dropped (the diff shows everything). Review ``get_job``'s
+        ``proposal`` first. Needs the ``editor`` role. Audited. ``project`` as in
         the read tools.
         """,
     "save_incident_labels": """Save ground-truth incidents for a metric, as a new labels file.

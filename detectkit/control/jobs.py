@@ -10,6 +10,7 @@ line buffer the page polls, and reporting status/return code.
 
 from __future__ import annotations
 
+import json
 import secrets
 import subprocess
 import threading
@@ -27,6 +28,12 @@ _MAX_LINES = 5000
 _MAX_JOBS = 20
 # Grace period between SIGTERM and SIGKILL when stopping a job.
 _STOP_GRACE_SECONDS = 5.0
+# A job reports a structured result by printing one line with this prefix followed
+# by JSON (the advisory autotune's winner). The pump keeps it out of the log lines.
+RESULT_PREFIX = "::dtk-result::"
+# Job kinds that take no pipeline lock and write no pipeline state, so they don't
+# hold the one-pipeline-job-at-a-time gate: tuners, and the advisory autotune.
+NON_PIPELINE_KINDS = frozenset({"tune", "autotune_advisory"})
 
 
 def _now_ms() -> int:
@@ -62,6 +69,7 @@ class Job:
     url: str | None = None
     finished_at: int | None = None
     stop_requested: bool = False
+    result: Any = None  # parsed from a RESULT_PREFIX line, when the job prints one
 
 
 def _pump(job: Job) -> None:
@@ -70,6 +78,15 @@ def _pump(job: Job) -> None:
     try:
         for raw_line in job.proc.stdout:
             line = raw_line.rstrip("\n")
+            if line.startswith(RESULT_PREFIX):
+                try:
+                    parsed = json.loads(line[len(RESULT_PREFIX) :])
+                except ValueError:
+                    parsed = None
+                if parsed is not None:
+                    with job.lock:
+                        job.result = parsed
+                    continue
             with job.lock:
                 job.lines.append(line)
                 if len(job.lines) > _MAX_LINES:
@@ -118,6 +135,8 @@ class JobManager:
             argv,
             cwd=str(cwd),
             env=env,
+            # never inherit a terminal: a spawned command must not stop to prompt
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -177,6 +196,7 @@ class JobManager:
             status = job.status
             returncode = job.returncode
             url = job.url
+            result = job.result
         total = dropped + len(lines)
         start = max(dropped, min(offset, total))
         return {
@@ -186,6 +206,7 @@ class JobManager:
             "status": status,
             "returncode": returncode,
             "url": url,
+            "result": result,
             "next_offset": total,
             "lines": lines[start - dropped :],
         }
@@ -232,6 +253,26 @@ class JobManager:
                 return None
             return self.spawn(kind, label, argv, cwd=cwd, env=env)
 
+    def spawn_single(
+        self,
+        kind: str,
+        label: str,
+        argv: list[str],
+        *,
+        cwd: Path,
+        env: dict[str, str],
+        metric: str | None = None,
+    ) -> Job | None:
+        """Atomically spawn a job unless one of the same *kind* is still running."""
+        with self._gate:
+            with self._lock:
+                jobs = list(self._jobs)
+            for job in jobs:
+                with job.lock:
+                    if job.kind == kind and job.status == "running":
+                        return None
+            return self.spawn(kind, label, argv, cwd=cwd, env=env, metric=metric)
+
     def running_tune_for(self, metric: str) -> Job | None:
         """The still-running tune job for *metric*, if any (dedup for /api/tune)."""
         with self._lock:
@@ -243,9 +284,9 @@ class JobManager:
         return None
 
     def pipeline_active(self) -> bool:
-        """True when a non-``tune`` job (run/autotune/unlock/clean) is still running.
+        """True when a pipeline job (run/autotune/unlock/clean) is still running.
 
-        Tune jobs are excluded: multiple concurrent tuners are fine (each
+        :data:`NON_PIPELINE_KINDS` are excluded: multiple concurrent tuners are fine (each
         tunes a different metric, no pipeline lock involved), but Run/Autotune/
         Unlock/Clean all mutate the same DB-level state, so the panel only
         ever lets one of those run at a time.
@@ -254,7 +295,7 @@ class JobManager:
             jobs = list(self._jobs)
         for job in jobs:
             with job.lock:
-                if job.kind != "tune" and job.status == "running":
+                if job.kind not in NON_PIPELINE_KINDS and job.status == "running":
                     return True
         return False
 

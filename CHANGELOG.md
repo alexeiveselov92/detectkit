@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`dtk serve`: advisory autotune** (RFC 0001, phase 3d). Needs `--enable-writes`.
+  - **`run_autotune`** (role `editor`) runs the `dtk autotune` search for one
+    metric as a background job.
+    - The search runs in its own process, so it never stalls the server.
+    - It takes no pipeline lock, never blocks a run, and persists nothing: no
+      `_dtk_autotune_runs` row, no `__tuned_<id>.yml`, no detections.
+    - Labels come from `labels_yaml` if passed, else the metric's own, else the
+      search runs unsupervised.
+    - One advisory autotune runs per project at a time.
+  - **`get_job`** returns the job's `result`: the winner, the alert rule, the
+    score and the decision log. With `--config-writes`, it also returns a
+    `proposal`, the metric YAML with the winner merged in. The winner replaces
+    the tuned detector, and every other detector is kept.
+  - **`propose_autotune_result`** (role `editor`) submits that proposal: a pull
+    request in `pr` mode, an in-place write with an archive in `local` mode.
+  - `_dtk_jobs` gains a `result_json` column.
 - **`dtk serve`: alert suppression and incident labels as proposals** (RFC 0001,
   phase 3c). Both need `--config-writes`.
   - **`preview_suppress_alerts` → `suppress_alerts`** (role `operator`, two
@@ -112,6 +128,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   likewise `jobs` and `metric_files`, and `detectkit.mcp.serialize` →
   `detectkit.control.serialize`).
 
+
+### Fixed
+- **Jobs spawned by `dtk ui` (and `dtk serve`) no longer inherit the terminal's
+  stdin.** A `dtk autotune` started from the `dtk ui` pipeline panel, with no
+  labels configured, could stop at the interactive "enter incidents now?"
+  prompt when `dtk ui` itself ran in a terminal. Spawned commands now read an
+  empty stdin, so they never prompt.
 ## [0.67.2] - 2026-08-21
 
 ### Fixed

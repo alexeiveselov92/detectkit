@@ -303,7 +303,7 @@ def get_jobs_table_model() -> TableModel:
     Get TableModel for _dtk_jobs table (hosted platform only).
 
     One row per job ``dtk serve`` spawned (a ``dtk run`` / ``unlock`` /
-    ``clean`` subprocess), rewritten as the job progresses, so job history
+    ``clean`` subprocess, or an advisory autotune), rewritten as the job progresses, so job history
     survives a restart and any replica can answer ``get_job``. Created only by
     ``dtk serve`` with writes enabled — never by the pipeline's
     ``ensure_tables()``. Not metric-keyed, so ``dtk clean`` never touches it.
@@ -316,6 +316,8 @@ def get_jobs_table_model() -> TableModel:
         - status: "running" | "done" | "failed" | "stopped"
         - exit_code: Process exit code (nullable while running)
         - log_tail: The last lines of merged stdout/stderr
+        - result_json: The job's structured result (an advisory autotune's
+          winner), JSON; null for jobs that report none
         - started_at / finished_at: UTC, millisecond precision
         - updated_at: Version column (last writer wins)
 
@@ -332,6 +334,7 @@ def get_jobs_table_model() -> TableModel:
             ColumnDefinition("status", "String"),
             ColumnDefinition("exit_code", "Nullable(Int32)", nullable=True),
             ColumnDefinition("log_tail", "String"),
+            ColumnDefinition("result_json", "Nullable(String)", nullable=True),
             ColumnDefinition("started_at", "DateTime64(3, 'UTC')"),
             ColumnDefinition("finished_at", "Nullable(DateTime64(3, 'UTC'))", nullable=True),
             ColumnDefinition("updated_at", "DateTime64(3, 'UTC')"),

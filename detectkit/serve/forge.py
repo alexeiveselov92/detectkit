@@ -34,7 +34,7 @@ from detectkit.control.proposals import ConfigChange
 
 BRANCH_PREFIX = "dtk/"
 # A readable branch kind for the changes whose ConfigChange.kind is generic.
-_BRANCH_KIND = {"suppress": "suppress", "label": "labels"}
+_BRANCH_KIND = {"suppress": "suppress", "label": "labels", "apply": "autotune"}
 _API_VERSION = "2022-11-28"
 _TIMEOUT = 20.0
 

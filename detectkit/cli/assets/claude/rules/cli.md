@@ -472,6 +472,11 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
     `pr` mode the suppression starts only after the PR is merged and deployed.
   - It also has `save_incident_labels`, open to anyone identified. It adds a new
     versioned `incidents/<metric>/` labels file.
+- `run_autotune` (editor, with `--enable-writes`) runs an **advisory** autotune of
+  one metric as a background job. It takes no lock and persists nothing. Poll
+  `get_job`: when `done`, `result` holds the winner, and with `--config-writes`
+  on, `proposal` holds the merged YAML. `propose_autotune_result` with the
+  `job_id` then opens the change, as a PR in `pr` mode.
 
 ## Common workflows
 

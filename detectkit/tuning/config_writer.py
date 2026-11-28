@@ -183,6 +183,77 @@ def _merge_detector(existing: list[Any], td: TunedDetector) -> tuple[dict[str, A
     return {"type": dtype, "params": params}, slot, dtype
 
 
+@dataclass(frozen=True)
+class MergedConfig:
+    """A metric document with tuned detectors merged in, validated, not yet written."""
+
+    raw: dict[str, Any]  # the whole document (nested ``metric:`` form kept)
+    config: MetricConfig
+    updated: tuple[str, ...]
+    preserved: tuple[str, ...]
+
+
+def merge_tuned_config(
+    original_text: str,
+    *,
+    detectors: list[TunedDetector],
+    consecutive_anomalies: int | None = None,
+    anomaly_window_update: tuple[str | None, float | None] | None = None,
+    source: str = "metric config",
+) -> MergedConfig:
+    """Merge tuned detector(s) + alert-rule changes into a metric's YAML text.
+
+    Pure: validates every tuned detector and the whole body, touches no file.
+    The write-back (:func:`apply_tuned_config`) and the hosted platform's autotune
+    proposal share it, so both produce the same merged config.
+    """
+    if not detectors:
+        raise ValueError("no detector to apply")
+
+    if consecutive_anomalies is not None and consecutive_anomalies < 1:
+        raise ValueError("consecutive_anomalies must be at least 1")
+
+    raw = yaml.safe_load(original_text)
+    if not isinstance(raw, dict):
+        raise ValueError(f"metric config is empty or malformed: {source}")
+
+    # Support the nested `metric: { ... }` form (shared unwrap; the body is a
+    # reference into `raw`, so edits below land inside the original document).
+    body: dict[str, Any] = unwrap_metric_mapping(raw)
+
+    existing = body.get("detectors")
+    merged: list[Any] = list(existing) if isinstance(existing, list) else []
+
+    # Validate + merge each tuned detector. In-range indices replace their slot;
+    # out-of-range/None indices append (preserving all existing detectors either way).
+    updated_slots: set[int] = set()
+    updated_types: list[str] = []
+    for td in detectors:
+        new_det, slot, dtype = _merge_detector(merged, td)
+        if slot < len(merged):
+            merged[slot] = new_det
+        else:
+            merged.append(new_det)
+        updated_slots.add(slot)
+        updated_types.append(dtype)
+
+    body["detectors"] = merged
+    preserved_types = [
+        str(d.get("type"))
+        for i, d in enumerate(merged)
+        if i not in updated_slots and isinstance(d, dict)
+    ]
+
+    if consecutive_anomalies is not None:
+        _apply_consecutive(body, consecutive_anomalies)
+    if anomaly_window_update is not None:
+        _apply_anomaly_window(body, anomaly_window_update[0], anomaly_window_update[1])
+
+    # Validate the whole metric.
+    validated = MetricConfig.model_validate(body)
+    return MergedConfig(raw, validated, tuple(updated_types), tuple(preserved_types))
+
+
 def apply_tuned_config(
     *,
     original_path: Path,
@@ -211,53 +282,16 @@ def apply_tuned_config(
     ``(window, share)`` writes the pair; ``(None, None)`` removes it. The pair
     is always written/removed together — never a half-pair.
     """
-    if not detectors:
-        raise ValueError("no detector to apply")
-
-    if consecutive_anomalies is not None and consecutive_anomalies < 1:
-        raise ValueError("consecutive_anomalies must be at least 1")
-
     original_text = original_path.read_text(encoding="utf-8")
-    raw = yaml.safe_load(original_text)
-    if not isinstance(raw, dict):
-        raise ValueError(f"metric config is empty or malformed: {original_path}")
-
-    # Support the nested `metric: { ... }` form (shared unwrap; the body is a
-    # reference into `raw`, so edits below land inside the original document).
-    body: dict[str, Any] = unwrap_metric_mapping(raw)
-
-    existing = body.get("detectors")
-    merged: list[Any] = list(existing) if isinstance(existing, list) else []
-
-    # Validate + merge each tuned detector before touching the filesystem. In-range
-    # indices replace their slot; out-of-range/None indices append (preserving all
-    # existing detectors either way).
-    updated_slots: set[int] = set()
-    updated_types: list[str] = []
-    for td in detectors:
-        new_det, slot, dtype = _merge_detector(merged, td)
-        if slot < len(merged):
-            merged[slot] = new_det
-        else:
-            merged.append(new_det)
-        updated_slots.add(slot)
-        updated_types.append(dtype)
-
-    body["detectors"] = merged
-    preserved_types = [
-        str(d.get("type"))
-        for i, d in enumerate(merged)
-        if i not in updated_slots and isinstance(d, dict)
-    ]
-
-    if consecutive_anomalies is not None:
-        _apply_consecutive(body, consecutive_anomalies)
-    if anomaly_window_update is not None:
-        _apply_anomaly_window(body, anomaly_window_update[0], anomaly_window_update[1])
-
-    # Validate the whole metric before touching the filesystem.
-    validated = MetricConfig.model_validate(body)
-    metric_name = validated.name
+    merged = merge_tuned_config(
+        original_text,
+        detectors=detectors,
+        consecutive_anomalies=consecutive_anomalies,
+        anomaly_window_update=anomaly_window_update,
+        source=str(original_path),
+    )
+    metric_name = merged.config.name
+    updated_types, preserved_types = list(merged.updated), list(merged.preserved)
 
     stamp = metric_stamp(now)
     # Shared, collision-safe archive seam (config/metric_io.py) — a UI save and
@@ -269,7 +303,9 @@ def apply_tuned_config(
     except ValueError:
         archive_rel = str(archive_path)
 
-    yaml_body = yaml.safe_dump(raw, sort_keys=False, default_flow_style=False, allow_unicode=True)
+    yaml_body = yaml.safe_dump(
+        merged.raw, sort_keys=False, default_flow_style=False, allow_unicode=True
+    )
     new_text = (
         f"{_header(metric_name, archive_rel, stamp, updated_types, preserved_types)}\n{yaml_body}"
     )

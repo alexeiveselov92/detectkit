@@ -249,6 +249,60 @@ def plan_labels(
     )
 
 
+def plan_autotune(
+    project: ProjectHandle, store: ConfigStore, metric: str, result: Any
+) -> ConfigChange:
+    """The metric's YAML with an advisory autotune winner merged in.
+
+    *result* is an advisory autotune job's result (``detectkit.control.advise``).
+    The winner replaces the detector the job tuned (``detector_index``, as the
+    ``dtk tune`` Apply does) and every other detector is kept verbatim; the alert
+    rule (``consecutive_anomalies``, and the fraction pair when the search adopted
+    it) lands on the first alerting block. Merged against the store's **current**
+    text, so the change carries that text's digest. The file is re-emitted, so
+    hand-written comments don't survive (the pull request's diff shows it all).
+    """
+    from detectkit.control.yaml_patch import block_dump  # noqa: PLC0415
+    from detectkit.tuning.config_writer import TunedDetector, merge_tuned_config  # noqa: PLC0415
+
+    if not isinstance(result, dict) or not isinstance(result.get("detector"), dict):
+        raise InvalidRequestError("not an advisory autotune result")
+    if result.get("metric") != metric:
+        raise InvalidRequestError(f"the result is for {result.get('metric')!r}, not {metric!r}")
+    path = metric_rel_path(project, metric)
+    current = store.read(project, path)
+    if current is None:
+        raise NotFoundError(f"{path} is not in the {_source_name(store)}")
+    det = result["detector"]
+    index = result.get("detector_index")
+    window, share = result.get("anomaly_window"), result.get("min_anomaly_share")
+    try:
+        merged = merge_tuned_config(
+            current,
+            detectors=[
+                TunedDetector(
+                    type=str(det.get("type", "")),
+                    params=dict(det.get("params") or {}),
+                    index=index if isinstance(index, int) else None,
+                )
+            ],
+            consecutive_anomalies=result.get("consecutive_anomalies"),
+            anomaly_window_update=(window, share) if window and share else None,
+            source=path,
+        )
+    except ValueError as exc:
+        raise InvalidRequestError(f"the autotune winner doesn't apply to {path}: {exc}") from exc
+    body, _config = _validate(block_dump(merged.raw))
+    if text_digest(_normalized(current)) == text_digest(body):
+        raise InvalidRequestError("the autotune winner matches the current config")
+    params = det.get("params") or {}
+    knobs = ", ".join(
+        f"{k}={params[k]}" for k in ("threshold", "window_size", "lags") if k in params
+    )
+    summary = f"apply autotune to {metric}: {det.get('type')}" + (f" ({knobs})" if knobs else "")
+    return ConfigChange("update", metric, path, body, text_digest(current), summary)
+
+
 class LocalStore:
     """``local`` mode: write in place through the metric-file actions (with archive)."""
 

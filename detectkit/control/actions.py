@@ -136,6 +136,62 @@ def start_run(
     return _spawn_pipeline(project, jobs, actor, "run", sel, argv)
 
 
+def start_advisory_autotune(
+    project: ProjectHandle,
+    jobs: JobManager,
+    actor: Actor,
+    metric: str,
+    *,
+    from_date: Any = None,
+    to_date: Any = None,
+    scoring: Any = None,
+    labels_path: str | None = None,
+) -> dict[str, Any]:
+    """Start an advisory autotune job for one metric (no lock, persists nothing).
+
+    One per project at a time (the search is CPU-bound); it never blocks, and is
+    never blocked by, a pipeline job — it only reads ``_dtk_datapoints``.
+    """
+    _path, config = project.require_metric(metric)
+    if config.autotune is not None and not config.autotune.enabled:
+        raise InvalidRequestError(
+            f"autotune is disabled in {metric}'s config (autotune.enabled: false)"
+        )
+    if scoring is not None and not isinstance(scoring, str):
+        raise InvalidRequestError("'scoring' must be a string")
+    if scoring:
+        from detectkit.autotune.runner import resolve_scoring  # noqa: PLC0415
+        from detectkit.config.metric_config import AutoTuneConfig  # noqa: PLC0415
+
+        try:
+            resolve_scoring(scoring, AutoTuneConfig())
+        except ValueError as exc:
+            raise InvalidRequestError(str(exc)) from exc
+    argv = commands.advise_argv(
+        metric=metric,
+        from_date=_date(from_date, "from"),
+        to_date=_date(to_date, "to"),
+        scoring=scoring or None,
+        labels_path=labels_path,
+        profile=project.profile_name,
+    )
+    job = jobs.spawn_single(
+        "autotune_advisory",
+        f"autotune (advisory) {metric}",
+        argv,
+        cwd=project.project_root,
+        env=commands.subprocess_env(),
+        metric=metric,
+    )
+    if job is None:
+        raise ConflictError(
+            "an advisory autotune is already running for this project; wait for it "
+            "(get_job) or stop it first"
+        )
+    project.emit(ActionEvent("autotune_advisory", project.name, actor, metric, {"job_id": job.id}))
+    return {"job_id": job.id}
+
+
 def start_autotune(
     project: ProjectHandle,
     jobs: JobManager,

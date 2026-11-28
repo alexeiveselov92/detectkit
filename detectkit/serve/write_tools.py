@@ -19,7 +19,10 @@ No tool here sends an alert itself — only a spawned ``dtk run`` with the
 
 from __future__ import annotations
 
+import os
+import tempfile
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from detectkit.cli.commands.run import select_metrics
@@ -155,6 +158,8 @@ def get_job(platform: Platform, *, project: str | None, job_id: str, tail: int) 
     view = platform.job_view(rt, job_id, lines)
     if view is None:
         raise NotFoundError(f"unknown job: {job_id}")
+    if view.get("kind") == ADVISORY_KIND and view.get("status") == "done":
+        view["proposal"] = _autotune_proposal_preview(platform, rt, view.get("result"))
     return view
 
 
@@ -163,6 +168,152 @@ def list_jobs(platform: Platform, *, project: str | None, limit: int) -> dict[st
     n = max(1, min(int(limit), _LIST_JOBS_CAP))
     jobs = platform.list_jobs(rt, n)
     return {"project": rt.handle.name, "count": len(jobs), "jobs": jobs}
+
+
+# ── advisory autotune (phase 3d) ────────────────────────────────────────────
+
+ADVISORY_KIND = "autotune_advisory"
+
+
+def run_autotune(
+    platform: Platform,
+    actor: Actor,
+    *,
+    project: str | None,
+    metric: str,
+    from_ts: str | None,
+    to_ts: str | None,
+    labels_yaml: str | None,
+    scoring: str | None,
+) -> dict[str, Any]:
+    rt = platform.runtime(project)
+    params = {
+        "metric": metric,
+        "from": from_ts,
+        "to": to_ts,
+        "scoring": scoring,
+        "labels_bytes": len(labels_yaml or ""),
+    }
+
+    def run() -> dict[str, Any]:
+        _path, config = rt.handle.require_metric(metric)
+        labels_path = _labels_tempfile(metric, config, labels_yaml) if labels_yaml else None
+        try:
+            result = actions.start_advisory_autotune(
+                rt.handle,
+                rt.jobs,
+                actor,
+                metric,
+                from_date=from_ts,
+                to_date=to_ts,
+                scoring=scoring,
+                labels_path=labels_path,
+            )
+        except Exception:
+            if labels_path:
+                Path(labels_path).unlink(missing_ok=True)
+            raise
+        out = _start_job(platform, rt, actor, result)
+        out["note"] = (
+            "advisory: nothing is persisted. When done, get_job shows the winner and the "
+            "proposed YAML"
+            + (
+                "; propose_autotune_result turns it into a config change"
+                if platform.config_store is not None
+                else " (config writes are off, so it can't become a proposal here)"
+            )
+        )
+        return out
+
+    return _perform(
+        platform, rt, actor, "run_autotune", Role.editor, target=metric, params=params, run=run
+    )
+
+
+def _labels_tempfile(metric: str, config: Any, text: Any) -> str:
+    """Validate request labels, then hand them to the job as a private temp file."""
+    import yaml as _yaml  # noqa: PLC0415
+
+    from detectkit.autotune.labels import parse_incident_labels  # noqa: PLC0415
+
+    if not isinstance(text, str):
+        raise InvalidRequestError("'labels_yaml' must be a string")
+    try:
+        parse_incident_labels(
+            _yaml.safe_load(text),
+            interval_seconds=config.get_interval().seconds,
+            metric_name=metric,
+        )
+    except Exception as exc:  # noqa: BLE001 - every schema failure is the caller's input
+        raise InvalidRequestError(f"invalid incident labels: {exc}") from exc
+    fd, path = tempfile.mkstemp(prefix="dtk-labels-", suffix=".yml")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return path
+
+
+def _autotune_proposal_preview(
+    platform: Platform, rt: ProjectRuntime, result: Any
+) -> dict[str, Any]:
+    if platform.config_store is None:
+        return {"available": False, "reason": "config writes are off on this server"}
+    if not isinstance(result, dict):
+        return {"available": False, "reason": "the job reported no result"}
+    try:
+        change = proposals.plan_autotune(
+            rt.handle, platform.config_store, str(result.get("metric")), result
+        )
+    except ControlError as exc:
+        return {"available": False, "reason": str(exc)}
+    return {
+        "available": True,
+        "summary": change.summary,
+        "path": change.path,
+        "proposed_yaml": change.text,
+        "base_digest": change.base_digest,
+        "next": "propose_autotune_result with this job_id opens the change",
+    }
+
+
+def propose_autotune_result(
+    platform: Platform, actor: Actor, *, project: str | None, job_id: str
+) -> dict[str, Any]:
+    rt = platform.runtime(project)
+    store = _store(platform)
+    params = {"job_id": job_id}
+
+    def run() -> dict[str, Any]:
+        view = platform.job_view(rt, job_id, 0)
+        if view is None:
+            raise NotFoundError(f"unknown job: {job_id}")
+        if view.get("kind") != ADVISORY_KIND:
+            raise InvalidRequestError(f"job {job_id} is not an advisory autotune (run_autotune)")
+        if view.get("status") != "done" or not isinstance(view.get("result"), dict):
+            raise InvalidRequestError(
+                f"job {job_id} has no result to propose (status: {view.get('status')})"
+            )
+        result = view["result"]
+        change = proposals.plan_autotune(rt.handle, store, str(result.get("metric")), result)
+        return {
+            "project": rt.handle.name,
+            "job_id": job_id,
+            "score": result.get("score"),
+            "scoring_metric": result.get("scoring_metric"),
+            "mode": result.get("mode"),
+            **store.submit(rt.handle, change, actor),
+        }
+
+    return _perform(
+        platform,
+        rt,
+        actor,
+        "propose_autotune_result",
+        Role.editor,
+        target=job_id,
+        params=params,
+        run=run,
+        detail_key="pull_request",
+    )
 
 
 # ── unlock (two steps) ──────────────────────────────────────────────────────

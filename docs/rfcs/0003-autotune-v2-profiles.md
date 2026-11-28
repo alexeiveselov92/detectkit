@@ -1,6 +1,6 @@
 # RFC 0003 · Autotune v2: built for no labels — choose keys, size the lookback, stop searching
 
-**Status:** Accepted (2026-11-28) · **Epic:** — · **Cases:** C-002
+**Status:** In progress (phase 1) · **Epic:** — · **Cases:** C-002
 
 ## Problem
 
@@ -90,13 +90,28 @@ the end.
    - **Audit result:** exact keys on 26 of 30 product series; the decoy was
      never taken; the C-002 twin got `hour × cycle_day`.
 3. **Recipe:**
-   - **Keys were chosen → a new `seasonal` detector.** The prediction is the
-     trailing weekly level plus each component's same-combination median over
-     its lookback. The scale is a robust trailing MAD of the residuals (about
-     300 points), with a Poisson floor for counts. `clamp` is on by default.
-     Calendar periods and custom keys are the same mechanism. The **lookback is
-     derived, not searched**: about 8 samples per combination, between 2 and 8
-     weeks. That matches the roughly 2-month hand windows.
+   - **Keys were chosen → a windowed detector (MAD by default) in the new
+     `seasonality_mode: baseline`.** This is not a new detector type. It is a
+     second way the shared `WindowedStatDetector` template uses
+     `seasonality_components`, so MAD, Z-score and IQR all get it.
+     - Each point is reduced, as it is processed, to a residual: the value
+       minus the level (the median of the `window_size` points before it) minus
+       each component's offset. A component's offset is the median residual of
+       past points with the same key combination within `seasonality_lookback`
+       points. Components are additive, so a conjunction is one component.
+     - The band of a point is its level plus its own offsets plus the
+       statistics hook's interval over the window of residuals.
+     - Combinations with fewer than `min_samples_per_group` samples contribute
+       no offset.
+     - The new `transform: log | sqrt` turns a multiplicative rhythm into an
+       additive one. Bounds are reported in the original units.
+
+     `window_size` now sets only the level and the noise scale (a week is
+     typical). `seasonality_lookback` sets how much history the profile reads,
+     derived from sample sufficiency by autotune (2–8 weeks). That decoupling is
+     the fix: under `multiplier` one window had to be both short, for a fresh
+     level, and long, for the groups to fill. The default stays `multiplier`, so
+     existing configs and `detector_id`s are unchanged.
    - **No keys → `autoreg`** with its defaults (clamp on), threshold 3.
    - **Too little history** → `autoreg` now, with a note to rerun once enough
      history has accumulated.
@@ -116,8 +131,12 @@ the end.
 
 ### Contracts
 
-- **`seasonal` is a new detector type.** It gets its own `detector_id` only
-  where it is used. No existing config changes.
+- **`seasonality_mode`, `seasonality_lookback` and `transform` are new
+  windowed-detector params, off by default.** They are hashed into
+  `detector_id` only when set, so no existing config changes. This replaces the
+  earlier draft's separate `seasonal` type (decided 2026-11-28): the difference
+  is how the template uses seasonality, not a new kind of detector, and the
+  project rule is to reuse the template.
 - **The new engine is opt-in first:** `dtk autotune --engine profile` /
   `autotune: {engine: profile}`. Autotune writes a *new* `__tuned_<id>.yml` and
   never edits the metric, so the engine changes recommendations, never what
@@ -125,7 +144,8 @@ the end.
   changelog note.
 - `dtk tune`'s Autotune mode and the platform's `run_autotune` share
   `autotune/runner.py`, so they get the engine through the same seam. The
-  cockpit needs a TS port of `seasonal`, parity-checked like the others.
+  cockpit needs the baseline mode in its TS port of the windowed detector,
+  parity-checked like the rest.
 - **Independent of the engine:** the cockpit and the docs should warn that
   separate groups correct a strong multiplicative rhythm poorly, and suggest a
   conjunction (finding 5). This could ship before everything else.
@@ -161,10 +181,14 @@ the end.
 
 - [x] Phase 0 — the audit harness, the C-002 twin and the first numbers
   (`benchmarks/autotune_audit.py`).
-- [ ] Phase 1 — the `seasonal` detector: Python, TS port + parity, benchmark rows
-  (product, NAB, exported cases). Usable by hand in YAML and in `dtk tune`. Plus
-  the separate-groups warning.
+- [ ] Phase 1 — `seasonality_mode: baseline` + `transform` in the windowed
+  template: Python, then the TS port + parity, plus benchmark rows (product, NAB,
+  the exported cases). Usable by hand in YAML and in `dtk tune`. Plus the
+  separate-groups warning.
 - [ ] Phase 2 — `autotune --engine profile`: profile, label-free key selection,
   recipe, budget calibration, backtest in the decision log. Opt-in.
 - [ ] Phase 3 — the backtest as a metric status in `dtk ui`, the platform and the MCP.
+  This becomes the **headline** of those screens, replacing the label-based recall /
+  false-alert rate that leads today (see RFC 0001 phase 4). Without labels those
+  numbers say nothing, and labels are the rare case.
 - [ ] Phase 4 — switch the default engine once the exported cases agree.

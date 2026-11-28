@@ -353,4 +353,22 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
 - [ ] **Phase 4 · The web on the platform.** `/api/v1`, the `dtk ui` frontend across
   projects, proposals in the editor, the audit view, the tune cockpit mounted under
   `/tune/…`, and the browser identity per open question 1.
+  - **Label-free headline metrics (maintainer, 2026-11-28).** Today's overview and the
+    tune cockpit's HUD lead with recall / false-alert rate / reviewed. Those numbers
+    need incident labels, which production monitoring with many indicators almost
+    never has. So the screens are built well, but for the rare case, and in
+    production their headline numbers say nothing. The headline numbers must
+    become label-free:
+    - alerts a week (actual, and replayed for a proposed config);
+    - the share of time spent in an alert;
+    - the longest quiet stretch;
+    - freshness / lag;
+    - stale detector generations;
+    - the backtest of RFC 0003 phase 3.
+
+    Quality-with-labels stays as a secondary view when labels exist.
+  - **Seamless refresh at scale.** The server keeps a per-metric summary updated
+    incrementally after each run. The page renders the last known state at once and
+    then receives only what changed, so charts are never empty and a refresh never
+    reloads metric by metric. The overview groups and filters by tags and layers.
 - [ ] **Phase 5 · (later) Own runs**, only if open question 2 says so.

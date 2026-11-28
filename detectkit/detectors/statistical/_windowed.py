@@ -39,6 +39,14 @@ from detectkit.detectors.seasonality import (
     create_seasonality_mask,
     parse_seasonality_data,
 )
+from detectkit.detectors.statistical._baseline import (
+    SEASONALITY_MODES,
+    TRANSFORMS,
+    BaselineSeasonalityMixin,
+    apply_transform,
+    combo_codes,
+    invert_transform,
+)
 from detectkit.utils.stats import effective_sample_size, weighted_median
 
 logger = logging.getLogger(__name__)
@@ -51,7 +59,7 @@ _DETREND_METHODS = {None, "linear"}
 _STABILIZATION_METHODS = {None, "clamp"}
 
 
-class WindowedStatDetector(BaseDetector):
+class WindowedStatDetector(BaselineSeasonalityMixin, BaseDetector):
     """Base class for detectors that compare each point against statistics
     of a trailing window, with optional recency weighting, detrending and
     seasonality-group adjustments.
@@ -101,6 +109,18 @@ class WindowedStatDetector(BaseDetector):
             band and cascades into false flags after a long incident.
             The scored/persisted values are unchanged — only the
             statistics windows read the substituted history.
+        seasonality_mode (str): "multiplier" (default) — per-group
+            multipliers on one trailing window's statistics; or "baseline" —
+            a level (median of the window) plus additive per-component
+            same-key profiles read over ``seasonality_lookback``, with the
+            statistics computed on the residuals (see ``_baseline.py``).
+            Needs ``seasonality_components``.
+        seasonality_lookback (int | None): baseline mode only — points of
+            history each component's profile reads (default 4 × window_size).
+        transform (str | None): None (default), "log" (log(1 + x), x >= 0) or
+            "sqrt" (Anscombe, for counts) — applied after preprocessing so a
+            multiplicative rhythm becomes additive. Bounds are reported in the
+            original units; values outside the domain are not scored.
 
     All parameters that change detection output participate in the
     detector ID hash (only non-default values are hashed).
@@ -138,6 +158,9 @@ class WindowedStatDetector(BaseDetector):
         weight_decay: float | None = None,
         detrend: str | None = None,
         stabilization: str | None = None,
+        seasonality_mode: str = "multiplier",
+        seasonality_lookback: int | None = None,
+        transform: str | None = None,
     ):
         super().__init__(
             threshold=self.THRESHOLD_DEFAULT if threshold is None else threshold,
@@ -158,6 +181,9 @@ class WindowedStatDetector(BaseDetector):
             weight_decay=weight_decay,
             detrend=detrend,
             stabilization=stabilization,
+            seasonality_mode=seasonality_mode,
+            seasonality_lookback=seasonality_lookback,
+            transform=transform,
         )
         # Whether the one-time "seasonality groups can't fill this window" check
         # has run for this instance (so the warning fires at most once per run,
@@ -254,6 +280,31 @@ class WindowedStatDetector(BaseDetector):
         if stabilization not in _STABILIZATION_METHODS:
             raise ValueError(f"Unknown stabilization method: {stabilization}. Supported: clamp")
 
+        mode = p.get("seasonality_mode", "multiplier")
+        if mode not in SEASONALITY_MODES:
+            raise ValueError(
+                f"Unknown seasonality_mode: {mode}. Supported: {', '.join(sorted(SEASONALITY_MODES))}"
+            )
+        lookback = p.get("seasonality_lookback")
+        if mode == "baseline":
+            if not p.get("seasonality_components"):
+                raise ValueError("seasonality_mode 'baseline' needs seasonality_components")
+            if lookback is not None and (
+                isinstance(lookback, bool) or not isinstance(lookback, int) or lookback < 1
+            ):
+                raise ValueError("seasonality_lookback must be a positive int (points)")
+        elif lookback is not None:
+            raise ValueError("seasonality_lookback applies only to seasonality_mode 'baseline'")
+
+        transform = p.get("transform")
+        if transform not in TRANSFORMS:
+            raise ValueError(f"Unknown transform: {transform}. Supported: log, sqrt")
+        if transform and input_type in ("changes", "log_changes"):
+            raise ValueError(
+                f"transform '{transform}' needs non-negative input; input_type "
+                f"'{input_type}' produces negative values"
+            )
+
     # ------------------------------------------------------------------
     # Identity
     # ------------------------------------------------------------------
@@ -274,6 +325,9 @@ class WindowedStatDetector(BaseDetector):
             "weight_decay": None,
             "detrend": None,
             "stabilization": None,
+            "seasonality_mode": "multiplier",
+            "seasonality_lookback": None,
+            "transform": None,
         }
 
     def _get_non_default_params(self) -> dict[str, Any]:
@@ -311,16 +365,45 @@ class WindowedStatDetector(BaseDetector):
         if self.params.get("input_type", "values") in _CHANGE_INPUT_TYPES:
             context += 1
 
+        baseline_reach = 0
+        if self.params.get("seasonality_mode") == "baseline":
+            # Every window point's residual reads its own level window and
+            # profile lookback before it.
+            baseline_reach = max(int(self.params["window_size"]), self._lookback_points())
+            context += baseline_reach
+
         if self.params.get("stabilization"):
             # A point's substituted-history state depends on whether its own
             # window points were flagged, which depends on THEIR windows. One
             # extra window of warm-up lets every context point be scored on a
             # full window, so incremental batches reproduce the same
             # substitution history as a continuous run (residual differences
-            # decay geometrically past that).
-            context += int(self.params.get("window_size", 0) or 0)
+            # decay geometrically past that). Baseline mode needs that whole
+            # reach again.
+            context += int(self.params.get("window_size", 0) or 0) + baseline_reach
 
         return context
+
+    @staticmethod
+    def _insufficient(
+        result_cls: type[DetectionResult],
+        ts: Any,
+        value: Any,
+        processed: Any,
+        have: int,
+        min_samples: int,
+    ) -> DetectionResult:
+        return result_cls(
+            timestamp=ts,
+            value=value,
+            processed_value=processed,
+            is_anomaly=False,
+            detection_metadata={
+                "reason": "insufficient_data",
+                "window_size": int(have),
+                "min_samples": min_samples,
+            },
+        )
 
     def _resolve_half_life_points(self, timestamps: np.ndarray) -> float:
         """Resolve the half_life parameter to a number of grid points."""
@@ -428,6 +511,7 @@ class WindowedStatDetector(BaseDetector):
         seasonality_dict: dict[str, np.ndarray],
         window_size: int,
         min_samples_per_group: int,
+        span_name: str = "window_size",
     ) -> None:
         """Warn once if the window is too small to ever fill a seasonality group.
 
@@ -451,24 +535,27 @@ class WindowedStatDetector(BaseDetector):
                 continue
             # Distinct seasonal keys actually present in the data (conjunction of
             # the group's columns) — the per-key recurrence period on the grid.
-            keys = set(zip(*[seasonality_dict[c].tolist() for c in present], strict=False))
-            cardinality = len(keys)
+            cardinality = combo_codes(seasonality_dict, present, len(seasonality_dict[present[0]]))[
+                1
+            ]
             if cardinality <= 0:
                 continue
             needed = min_samples_per_group * cardinality
             if window_size < needed:
                 logger.warning(
-                    "%s: seasonality group %s has %d distinct key(s) but window_size=%d "
+                    "%s: seasonality group %s has %d distinct key(s) but %s=%d "
                     "holds only ~%d same-key point(s) (< min_samples_per_group=%d), so this "
                     "group falls back to global statistics and the seasonality has no effect. "
-                    "Increase window_size to >= %d (min_samples_per_group * distinct keys), "
+                    "Increase %s to >= %d (min_samples_per_group * distinct keys), "
                     "lower min_samples_per_group, or use a coarser grouping.",
                     self.__class__.__name__,
                     cols,
                     cardinality,
+                    span_name,
                     window_size,
                     window_size // cardinality,
                     min_samples_per_group,
+                    span_name,
                     needed,
                 )
 
@@ -505,17 +592,39 @@ class WindowedStatDetector(BaseDetector):
         # or drag the center toward itself. The scored value and the persisted
         # processed_value stay the raw observations; genuinely missing (NaN)
         # points are never substituted.
-        work_values = processed_values.copy() if stabilization else processed_values
+        transform = self.params.get("transform")
+        z_values = apply_transform(processed_values, transform)
+        work_values = z_values.copy() if stabilization else z_values
         replaced = np.zeros(len(processed_values), dtype=bool) if stabilization else None
 
+        baseline = self.params.get("seasonality_mode") == "baseline"
         seasonality_dict = {}
         if seasonality_components and len(seasonality_data) > 0 and seasonality_columns:
             seasonality_dict = parse_seasonality_data(seasonality_data, seasonality_columns)
-            self._warn_if_groups_cannot_fill(
-                seasonality_components, seasonality_dict, window_size, min_samples_per_group
-            )
+            if baseline:
+                self._warn_if_groups_cannot_fill(
+                    seasonality_components,
+                    seasonality_dict,
+                    self._lookback_points(),
+                    min_samples_per_group,
+                    span_name="seasonality_lookback",
+                )
+            else:
+                self._warn_if_groups_cannot_fill(
+                    seasonality_components, seasonality_dict, window_size, min_samples_per_group
+                )
 
         weight_lut = self._build_weight_lut(timestamps)
+
+        if baseline:
+            return self._detect_baseline(
+                timestamps=timestamps,
+                values=values,
+                processed_values=processed_values,
+                smoothed_values=smoothed_values,
+                seasonality_dict=seasonality_dict,
+                weight_lut=weight_lut,
+            )
 
         results: list[DetectionResult] = []
         n_points = len(timestamps)
@@ -523,16 +632,23 @@ class WindowedStatDetector(BaseDetector):
         for i in range(n_points):
             current_val = values[i]
             current_processed = processed_values[i]
+            current_z = z_values[i]
             current_ts = timestamps[i]
 
-            if np.isnan(current_processed):
+            if np.isnan(current_z):
                 results.append(
                     DetectionResult(
                         timestamp=current_ts,
                         value=current_val,
                         processed_value=current_processed,
                         is_anomaly=False,
-                        detection_metadata={"reason": "missing_data"},
+                        detection_metadata={
+                            "reason": (
+                                "missing_data"
+                                if np.isnan(current_processed)
+                                else "outside_transform"
+                            )
+                        },
                     )
                 )
                 continue
@@ -622,16 +738,14 @@ class WindowedStatDetector(BaseDetector):
                 # invert a degenerate band; normalize deterministically.
                 confidence_lower, confidence_upper = confidence_upper, confidence_lower
 
-            # STEP 4: Anomaly check on the PROCESSED value
-            is_anomaly = (current_processed < confidence_lower) or (
-                current_processed > confidence_upper
-            )
+            # STEP 4: Anomaly check on the PROCESSED (and transformed) value
+            is_anomaly = (current_z < confidence_lower) or (current_z > confidence_upper)
 
             # Stabilization write-back: later windows see this point clamped
             # to the bound it violated, not the anomalous observation.
             if stabilization == "clamp" and is_anomaly:
                 work_values[i] = (
-                    confidence_lower if current_processed < confidence_lower else confidence_upper
+                    confidence_lower if current_z < confidence_lower else confidence_upper
                 )
                 replaced[i] = True  # type: ignore[index]
 
@@ -662,20 +776,20 @@ class WindowedStatDetector(BaseDetector):
 
             if seasonality_components and multipliers_applied:
                 metadata["seasonality_groups"] = multipliers_applied
+            if transform:
+                metadata["transform"] = transform
 
             if is_anomaly:
-                if current_processed < confidence_lower:
+                if current_z < confidence_lower:
                     direction = "below"
-                    distance = confidence_lower - current_processed
+                    distance = confidence_lower - current_z
                 else:
                     direction = "above"
-                    distance = current_processed - confidence_upper
+                    distance = current_z - confidence_upper
                 metadata.update(
                     {
                         "direction": direction,
-                        "severity": float(
-                            self._severity(current_processed, adjusted_stats, distance)
-                        ),
+                        "severity": float(self._severity(current_z, adjusted_stats, distance)),
                         "distance": float(distance),
                     }
                 )
@@ -686,8 +800,8 @@ class WindowedStatDetector(BaseDetector):
                     value=current_val,
                     processed_value=current_processed,
                     is_anomaly=is_anomaly,
-                    confidence_lower=float(confidence_lower),
-                    confidence_upper=float(confidence_upper),
+                    confidence_lower=float(invert_transform(confidence_lower, transform)),
+                    confidence_upper=float(invert_transform(confidence_upper, transform)),
                     detection_metadata=metadata,
                 )
             )

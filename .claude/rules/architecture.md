@@ -451,6 +451,30 @@ Subclasses add only class-level defaults plus three hooks — `_compute_stats`,
 - `zscore.py` (`ZScoreDetector`) — mean + std.
 - `iqr.py` (`IQRDetector`) — q1/q3 + IQR.
 
+**`seasonality_mode: baseline`** (opt-in; `_baseline.py`, a mixin on the template)
+is the second way the template uses `seasonality_components` (RFC 0003):
+- each point is reduced, when it is processed, to a fixed residual: z minus the
+  level (the median of the `window_size` stabilized points before it) minus each
+  component's additive offset;
+- an offset is the median residual (before that component) of past points with
+  the same key combination within `seasonality_lookback` points;
+- the subclass hooks compute the interval over the window of residuals, centered
+  on level plus offsets.
+
+`window_size` and `seasonality_lookback` therefore do separate jobs. Under
+`multiplier` one window had to be short for a fresh level and long for the
+groups to fill, and separate groups compounded ratios against a variance the
+rhythm had already inflated. That is the root of Case C-002.
+
+`get_context_size` adds `max(window_size, lookback)`, twice that with clamp, and
+residuals are never rewritten, so incremental batches match a continuous run
+exactly. `transform` (`log` / `sqrt`, `_baseline.apply_transform`) runs after
+preprocessing in both modes; bounds are inverted back to the original units, and
+values outside the domain are not scored (`outside_transform`).
+
+The tune cockpit treats such detectors as read-only (`payload._cockpit_tunable`)
+until the TS port has the mode.
+
 Keep the windowed detectors detector-agnostic: a new statistical detector should
 implement only the three hooks + defaults, never duplicate the pipeline.
 

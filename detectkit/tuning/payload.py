@@ -181,6 +181,21 @@ def seed_detector_params(dtype: str, params: dict[str, Any]) -> dict[str, Any]:
     return seed
 
 
+def _cockpit_tunable(dtype: str, params: dict[str, Any]) -> bool:
+    """Whether the cockpit's detector port can reproduce this detector's band.
+
+    ``seasonality_mode: baseline`` and ``transform`` aren't in the TS port yet
+    (RFC 0003 phase 1, next step), so such a detector rides along read-only and
+    Apply preserves it verbatim instead of recomputing (and rewriting) it under
+    the wrong model.
+    """
+    if dtype not in _TUNABLE_TYPES:
+        return False
+    return params.get("seasonality_mode", "multiplier") == "multiplier" and not params.get(
+        "transform"
+    )
+
+
 def _choose_seed_index(metric_config: MetricConfig) -> int | None:
     """Index (into ``metric_config.detectors``) of the detector to open the cockpit on.
 
@@ -191,10 +206,10 @@ def _choose_seed_index(metric_config: MetricConfig) -> int | None:
     """
     detectors = metric_config.detectors
     for i, d in enumerate(detectors):
-        if d.type in _WINDOWED_TYPES:
+        if d.type in _WINDOWED_TYPES and _cockpit_tunable(d.type, dict(d.params)):
             return i
     for i, d in enumerate(detectors):
-        if d.type in _TUNABLE_TYPES:
+        if _cockpit_tunable(d.type, dict(d.params)):
             return i
     return None
 
@@ -219,7 +234,12 @@ def _detector_summary(dtype: str, params: dict[str, Any]) -> str:
     if dtype in _WINDOWED_TYPES:
         thr = params.get("threshold", _THRESHOLD_DEFAULT.get(dtype, 3.0))
         win = params.get("window_size", 100)
-        return f"{dtype} · threshold={thr} · window={win}"
+        extra = ""
+        if params.get("seasonality_mode") == "baseline":
+            extra += " · baseline seasonality"
+        if params.get("transform"):
+            extra += f" · {params['transform']}"
+        return f"{dtype} · threshold={thr} · window={win}{extra}"
     # prophet / timesfm and any future non-tunable type: name only.
     return dtype
 
@@ -237,8 +257,8 @@ def _detectors_payload(metric_config: MetricConfig) -> tuple[list[dict[str, Any]
     """
     entries: list[dict[str, Any]] = []
     for i, d in enumerate(metric_config.detectors):
-        tunable = d.type in _TUNABLE_TYPES
         params = dict(d.params)
+        tunable = _cockpit_tunable(d.type, params)
         entries.append(
             {
                 "index": i,

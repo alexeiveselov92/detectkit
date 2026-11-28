@@ -128,7 +128,9 @@ machine-local, so it holds only machine-specific setup.
   bot (env-only `DTK_SERVE_GIT_TOKEN`) opens a branch + commit + PR via the GitHub
   REST API only (`serve/forge.py`, no clone, stateless), naming the requester;
   `local` writes in place with the `.history/` archive. Runs never use an unmerged
-  proposal.
+  proposal. Phase 3c: `preview_suppress_alerts`→`suppress_alerts` (operator; a
+  verified comment-preserving `suppress_until` text edit, `control/yaml_patch.py`)
+  and `save_incident_labels` (any identified person; a new versioned labels file).
 - **MCP server:** `dtk mcp` (extra `[mcp]`, SDK pinned `>=1.27,<2`) — a
   strictly read-only MCP stdio server over `_dtk_*` (10 tools: list/get
   metric+status, bounded query_datapoints/detections, replay_alerts via the

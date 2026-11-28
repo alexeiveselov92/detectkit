@@ -36,14 +36,14 @@ from detectkit.control.metric_files import (
 )
 from detectkit.control.project import ProjectHandle
 
-ChangeKind = Literal["update", "create", "delete"]
+ChangeKind = Literal["update", "create", "delete", "add_file"]
 
 
 @dataclass(frozen=True)
 class ConfigChange:
     """One validated, planned change to one metric file."""
 
-    kind: ChangeKind
+    kind: ChangeKind  # add_file: a new non-metric file (an incident-labels version)
     metric: str
     path: str  # project-relative POSIX path
     text: str | None  # the new content; None for a delete
@@ -177,6 +177,78 @@ def plan_delete(project: ProjectHandle, store: ConfigStore, metric: str) -> Conf
     )
 
 
+def plan_suppress(
+    project: ProjectHandle, store: ConfigStore, metric: str, until: Any, base_digest: Any = None
+) -> tuple[ConfigChange, bool]:
+    """Set ``suppress_until`` on every alerting block of *metric*.
+
+    Returns ``(change, kept_layout)``: the file is edited in place where its shape
+    allows (comments kept, a one-line-per-block diff), else re-emitted. While the
+    deadline is in the future the alert step skips the metric entirely
+    (load/detect keep running). *base_digest*, when given, must match.
+    """
+    from detectkit.config.metric_config import parse_suppress_until  # noqa: PLC0415
+    from detectkit.control.yaml_patch import set_suppress_until  # noqa: PLC0415
+
+    if not isinstance(until, str) or not until.strip():
+        raise InvalidRequestError("'until' must be a UTC datetime like '2026-04-11 18:00:00'")
+    try:
+        parse_suppress_until(until)
+    except ValueError as exc:
+        raise InvalidRequestError(str(exc)) from exc
+    path = metric_rel_path(project, metric)
+    current = store.read(project, path)
+    if current is None:
+        raise NotFoundError(f"{path} is not in the {_source_name(store)}")
+    if base_digest is not None:
+        _check_digest(current, base_digest, path, store)
+    try:
+        text, kept = set_suppress_until(current, until.strip())
+    except ValueError as exc:
+        raise InvalidRequestError(f"{metric}: {exc}") from exc
+    body, _config = _validate(text)
+    summary = f"suppress alerts for {metric} until {until.strip()} UTC"
+    return ConfigChange("update", metric, path, body, text_digest(current), summary), kept
+
+
+def plan_labels(
+    project: ProjectHandle, store: ConfigStore, metric: str, text: Any, name: Any = ""
+) -> ConfigChange:
+    """A new versioned ``incidents/<metric>/<metric>[-<name>]-<stamp>.yml`` labels file.
+
+    Validated against the canonical labels schema (the one ``dtk tune``'s Label mode
+    writes and ``dtk autotune`` reads); a ``metric:`` declared in the file must match.
+    Labels are versioned, never overwritten: the newest file is what autotune reads.
+    """
+    from detectkit.autotune.labels import parse_incident_labels, versioned_labels_path  # noqa
+
+    _path, config = project.require_metric(metric)
+    if not isinstance(text, str) or not text.strip():
+        raise InvalidRequestError("'labels_yaml' must be a non-empty string")
+    if name is not None and not isinstance(name, str):
+        raise InvalidRequestError("'name' must be a string")
+    try:
+        import yaml  # noqa: PLC0415
+
+        parsed = parse_incident_labels(
+            yaml.safe_load(text),
+            interval_seconds=config.get_interval().seconds,
+            metric_name=metric,
+        )
+    except Exception as exc:  # noqa: BLE001 - every schema failure is the caller's input
+        raise InvalidRequestError(f"invalid incident labels: {exc}") from exc
+    if not parsed.intervals and not parsed.points:
+        raise InvalidRequestError("the labels contain no incidents")
+    target = versioned_labels_path(Path("incidents") / metric, metric, name or "")
+    path = target.as_posix()
+    if store.read(project, path) is not None:
+        raise ConflictError(f"{path} already exists; retry in a second")
+    count = len(parsed.intervals) + len(parsed.points)
+    return ConfigChange(
+        "add_file", metric, path, _normalized(text), None, f"label {count} incident(s) for {metric}"
+    )
+
+
 class LocalStore:
     """``local`` mode: write in place through the metric-file actions (with archive)."""
 
@@ -195,6 +267,18 @@ class LocalStore:
 
     def submit(self, project: ProjectHandle, change: ConfigChange, actor: Actor) -> dict[str, Any]:
         jobs: JobManager = self._jobs_for(project)
+        if change.kind == "add_file":
+            target = project.project_root / PurePosixPath(change.path)
+            if target.exists():
+                raise ConflictError(f"{change.path} already exists")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(change.text or "", encoding="utf-8")
+            return {
+                "mode": "local",
+                "applied": True,
+                "summary": change.summary,
+                "file": str(target),
+            }
         if change.kind == "create":
             folder = str(PurePosixPath(change.path).parent.relative_to("metrics"))
             result = actions.create_metric(

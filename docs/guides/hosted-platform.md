@@ -189,6 +189,8 @@ dtk serve --enable-writes --identity-header X-User-Email \
 | `propose_metric_change` | a new version of one metric's YAML → a pull request | `editor` |
 | `propose_metric_create` | a new metric → a pull request adding `metrics/[folder/]<name>.yml` | `editor` |
 | `preview_delete_metric` → `propose_metric_delete` | a pull request removing a metric's file, in two steps | `admin` |
+| `preview_suppress_alerts` → `suppress_alerts` | silence a metric's alerts until a UTC time, in two steps | `operator` |
+| `save_incident_labels` | ground-truth incidents as a new `incidents/<metric>/` labels file | anyone identified |
 
 - **Validated first.** A proposal is checked the same way the `dtk ui` editor
   checks a save: the full metric config and every detector's parameters. An
@@ -203,6 +205,19 @@ dtk serve --enable-writes --identity-header X-User-Email \
   body says who asked and that nothing is live until it is merged. It uses only
   the GitHub REST API: no clone, no `git` binary, nothing kept between calls,
   so any replica can serve any request. detectkit never merges.
+- **Suppressing alerts** sets `suppress_until` on every alerting block of the
+  metric. While the deadline is in the future, the alert step skips the metric;
+  loading and detection keep running. The file is edited in place, with comments
+  and layout kept, so the PR changes one line per block. The preview shows the
+  exact YAML. In `pr` mode the silence **starts only once the PR is merged and
+  deployed**, so this is a planned mute, not an instant one. The confirmation
+  token is bound to the deadline, so it can't be reused for a longer silence.
+- **Incident labels** use the format `dtk tune`'s Label mode writes:
+  `incidents:` holds `{start, end}` spans or `{at}` points, each with an
+  optional `label`. They are validated, then saved as a **new** versioned file
+  (`incidents/<metric>/<metric>[-<name>]-<UTC stamp>.yml`). Labels are never
+  overwritten, and `dtk autotune` reads the newest file. Anyone the gateway
+  identifies may label.
 - **Runs use the default branch only.** `run_pipeline` runs the config the
   server was deployed with. It never runs an unmerged proposal.
 - **The bot.** Create a dedicated GitHub account, give it write access to the

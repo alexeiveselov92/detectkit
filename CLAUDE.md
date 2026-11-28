@@ -212,6 +212,11 @@ machine-local, so it holds only machine-specific setup.
   `WindowedStatDetector`; the prediction-based `autoreg` is the one documented
   exception — its own `BaseDetector` subclass) and use the **generic** database
   manager (`insert_batch(table_name=...)`, never hardcoded per-table logic).
+  Seasonality has two template modes. `multiplier` is the default. `baseline`
+  (`_baseline.py`, RFC 0003) is a level plus additive same-key profiles over
+  `seasonality_lookback`, with stats on residuals; it is added together with
+  `transform: log|sqrt`. Both are opt-in and change no existing `detector_id`.
+  Never add a separate "seasonal" detector type.
 - **Auto-tuning** lives in `detectkit/autotune/` (the `dtk autotune` command,
   separate from load/detect/alert), records each run in the `_dtk_autotune_runs`
   internal table, and ships a `dtk-autotune` skill + `autotune.md` rule — keep

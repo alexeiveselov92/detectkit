@@ -522,6 +522,42 @@ def _recipe_keys(series: ProductSeries) -> tuple[np.ndarray, dict]:
     return flags, {"picked": "autoreg", **info}
 
 
+def lib_baseline_params(series: ProductSeries, comps: list[list[str]], kind: str) -> dict:
+    """The library's mad in seasonality_mode 'baseline', sized like the recipe."""
+    per_day = 86400 // series.step_seconds
+    cols = key_columns(series)
+    n = len(series.values)
+    lookback = max(_lookback(len(np.unique(_codes(cols, c, n))), per_day) for c in comps)
+    return {
+        "threshold": 3.0,
+        "window_size": 7 * per_day,
+        "min_samples": 48,
+        "min_samples_per_group": MIN_SAMPLES_PER_COMBO,
+        "seasonality_components": comps,
+        "seasonality_mode": "baseline",
+        "seasonality_lookback": int(lookback),
+        "transform": "sqrt" if kind == "sqrt" else ("log" if kind == "log" else None),
+        "stabilization": "clamp",
+    }
+
+
+def _recipe_keys_lib(series: ProductSeries) -> tuple[np.ndarray, dict]:
+    prof = profile(series)
+    comps, log = select_keys(series, prof["kind"])
+    info = {"keys": sorted({k for c in comps for k in c}), "components": comps, "log": log}
+    if not comps:
+        flags = run_library_detector(series, "autoreg", {"threshold": 3.0}, cols=False)
+        return flags, {"picked": "autoreg", **info}
+    params = lib_baseline_params(series, comps, prof["kind"])
+    flags = run_library_detector(series, "mad", params, cols=True)
+    return flags, {"picked": "mad/baseline", "params": params, **info}
+
+
+def _v_keys_lib(s: ProductSeries):
+    flags, info = _recipe_keys_lib(s)
+    return flags, DEFAULT_RULE, info
+
+
 def _v_hand(s: ProductSeries, *, conj: bool = False):
     """A hand config: MAD, a ~2-month window, the true keys (separate groups, or one conjunction)."""
     window = 56 * 86400 // s.step_seconds
@@ -658,6 +694,7 @@ VARIANTS: dict[str, Variant] = {
     "recipe_acf_share": _with_share(_v_acf),
     "recipe_keys": _v_keys,
     "recipe_keys_share": _with_share(_v_keys),
+    "recipe_keys_lib_share": _with_share(_v_keys_lib),
 }
 
 

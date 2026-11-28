@@ -169,6 +169,40 @@ global band (the detector logs a one-time warning). Raise `window_size`, lower
 `min_samples_per_group`, or use a coarser grouping. `dtk autotune` now offers a
 fill-sized window candidate automatically.
 
+**Separate groups are weak on a strong rhythm.** In the default `multiplier` mode
+each group's statistics only rescale the window's statistics, which the rhythm has
+already inflated. A metric with a strong hour-of-day pattern times a second key
+then keeps a very wide band. Prefer one conjunction (`[["hour", "cycle_day"]]`), or
+the `baseline` mode below.
+
+**`seasonality_mode: baseline`** (opt-in) builds the expected value from parts:
+- a level, the median of the `window_size` points before the current one;
+- plus each component's additive offset, the median deviation of past points with
+  the same key combination over `seasonality_lookback` points (default
+  4 × window_size);
+- the detector's interval is then computed over the window of residuals.
+
+The two windows do different jobs. `window_size` sets the level and the noise
+scale (a week is typical). `seasonality_lookback` must hold about
+`min_samples_per_group × distinct keys` points: 192 for hourly `hour`, 1 344 for
+`hour × day_of_week`. Add `transform: log` (or `sqrt` for counts) for a
+multiplicative rhythm. Bounds stay in the original units.
+
+```yaml
+- type: mad
+  params:
+    window_size: 1008              # 1 week of 10-min points
+    seasonality_components: [["hour"], ["day_of_week"]]
+    seasonality_mode: baseline
+    seasonality_lookback: 8064     # 8 weeks for the profile
+    transform: log
+    stabilization: clamp
+```
+
+Measured on product-shaped series: about 0.9 F1, against about 0.4 for the best
+multiplier config. The `dtk tune` cockpit shows a baseline-mode detector read-only
+for now, preserved on Apply.
+
 ## Preprocessing — `input_type`
 
 Detect on transformed values (applied after smoothing):
@@ -252,6 +286,7 @@ lead-in, so `clamp` no longer blanks the cockpit chart on a short view.
 | `detrend` | Yes | Yes | Yes | No | No (v1) |
 | `stabilization` | Yes | Yes | Yes | No | Yes (default `clamp`) |
 | `seasonality_components` | Yes | Yes | Yes | No | No — rejected (v1) |
+| `seasonality_mode` / `seasonality_lookback` / `transform` | Yes | Yes | Yes | No | No |
 
 `manual_bounds` has no window, so window-based features don't apply.
 `autoreg` fits its own lag-based (AR) model instead, so those features are
@@ -261,7 +296,8 @@ unsupported in v1 rather than N/A.
 
 Every parameter that affects results (threshold, window_size, min_samples,
 seasonality_components, min_samples_per_group, input_type, smoothing*,
-window_weights, half_life, detrend, stabilization) is hashed into the
+window_weights, half_life, detrend, stabilization, seasonality_mode,
+seasonality_lookback, transform) is hashed into the
 `detector_id` — only non-default values participate. Execution params
 (`start_time`, `batch_size`) are **not** hashed.
 

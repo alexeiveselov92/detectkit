@@ -8,6 +8,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`seasonality_mode: baseline` and `transform` for `mad` / `zscore` / `iqr`**
+  (RFC 0003, phase 1). Both are opt-in and hashed into `detector_id` only when
+  set, so existing configs keep their ids.
+  - **`baseline`** builds the expected value from parts. The level is the median
+    of the `window_size` points before the current one. Each seasonality
+    component then adds an offset: the median deviation of past points with the
+    same key combination over `seasonality_lookback` points (default
+    4 × window_size). The detector's interval is computed over the window of
+    residuals.
+  - **The two windows now do separate jobs:** a short one for the level, a long
+    one for the profile. Under the default `multiplier` mode one window had to
+    do both, and separate groups barely corrected a strong multiplicative
+    rhythm.
+  - **Measured on product-shaped series** (`benchmarks/README.md`): 0.91 F1,
+    against 0.40 for the best multiplier config with the right keys and a
+    two-month window.
+  - **`transform: log | sqrt`** stabilizes noise that grows with the level
+    (`sqrt` is for counts). It works in either mode. Bounds stay in the original
+    units.
+  - The `dtk tune` cockpit lists a baseline-mode or transformed detector
+    read-only and preserves it on Apply, until its detector port supports them.
 - **`dtk serve`: advisory autotune** (RFC 0001, phase 3d). Needs `--enable-writes`.
   - **`run_autotune`** (role `editor`) runs the `dtk autotune` search for one
     metric as a background job.

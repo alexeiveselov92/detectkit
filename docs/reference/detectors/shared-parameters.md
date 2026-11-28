@@ -35,6 +35,9 @@ detectors:
       weight_decay: null       # DEPRECATED alias for half_life
       detrend: null            # null | linear
       stabilization: null      # null | clamp
+      seasonality_mode: multiplier   # multiplier | baseline
+      seasonality_lookback: null     # baseline only: points of history for the profile (default 4 × window_size)
+      transform: null          # null | log | sqrt
 ```
 
 All parameters are validated when the detector is constructed at the start
@@ -254,6 +257,75 @@ cockpit's visible band start honors this extra warm-up too (for both the
 windowed detectors and Autoreg), so with `clamp` enabled the band starts one
 window later than it would without it.
 
+## Seasonality Mode: `baseline`
+
+`seasonality_components` can be used in two ways. Set `seasonality_mode` to pick one.
+
+- **`multiplier`** (the default). The statistics of one trailing window are
+  corrected per group by the ratio of the group's statistics to the window's.
+  A group engages only when the window holds `min_samples_per_group` points of
+  its key. So one `window_size` has to be short enough to keep the level fresh
+  and long enough to fill every group. Separate groups, such as
+  `[["hour"], ["day_of_week"]]`, each correct the window's statistics,
+  which a strong rhythm has already inflated. On a metric with a strong
+  multiplicative daily rhythm, the band then stays wide.
+- **`baseline`.** The expected value is built from parts instead.
+  - **Level:** the median of the `window_size` points before the current one.
+  - **Profile:** each component adds an offset, the median deviation of past
+    points that share the current point's key combination, read over
+    `seasonality_lookback` points.
+  - **Band:** the detector's interval is computed over the window of
+    residuals, the values minus level and profile, then centered on level plus
+    profile.
+
+  Components are additive, so `[["hour"], ["day_of_week"]]` means an hour
+  profile plus a day-of-week profile. A conjunction `[["hour", "cycle_day"]]`
+  is one profile per pair. A key combination with fewer than
+  `min_samples_per_group` past samples adds no offset.
+
+```yaml
+detectors:
+  - type: mad
+    params:
+      window_size: 1008              # one week of 10-minute points: level + noise scale
+      seasonality_components: [["hour"], ["day_of_week"]]
+      seasonality_mode: baseline
+      seasonality_lookback: 8064     # eight weeks of history for the profile
+      transform: log                 # a multiplicative rhythm becomes additive
+      stabilization: clamp
+```
+
+Two windows, two jobs:
+- **`window_size` sets the level and the noise scale.** About a week is typical,
+  a whole number of cycles so the level isn't biased toward one part of the day.
+- **`seasonality_lookback` sets how much history each key's profile reads.** It
+  needs about `min_samples_per_group × distinct keys` points: 8 × 24 hourly keys
+  is 192 points, 8 × 168 hour×weekday keys is 1 344. The detector logs a
+  one-time warning when it can't fill.
+
+**Cost:** `get_context_size()` adds `max(window_size, seasonality_lookback)`, and
+twice that with `stabilization: clamp`. Incremental runs therefore reproduce a
+continuous run exactly.
+
+**How it was measured:** on product-shaped synthetic series this mode caught
+89 % of incidents at 0.03 false alerts a week. The best multiplier-mode config
+with the right keys and a two-month window reached about 27 %
+(`benchmarks/README.md`, "Autotune audit"). This mode works in the pipeline,
+`dtk run --report` and the overview. The `dtk tune` cockpit shows such a
+detector read-only for now: it is preserved verbatim on Apply until the
+cockpit's detector port gains the mode.
+
+## Transform
+
+`transform: log` (log(1 + x), for non-negative values) or `transform: sqrt` (the
+Anscombe transform, for counts) is applied after `input_type` and smoothing.
+Statistics, the band and the anomaly check work in the transformed space, so
+noise that grows with the level (a busy hour is noisier than a quiet one) gets
+one scale. Bounds are reported in the original units. A value outside the
+domain (negative for `log`) isn't scored; its reason is `outside_transform`. It
+can't be combined with `input_type: changes` or `log_changes`, which produce
+negative values. It works in both seasonality modes.
+
 ## Handling Metrics with Trends
 
 A metric with a gradual trend (e.g. slowly declining sessions) drifts out of
@@ -368,6 +440,8 @@ alerting:
 | `detrend` | Yes | Yes | Yes | No (N/A) | No (v1) |
 | `stabilization` | Yes | Yes | Yes | No (N/A) | Yes (default `clamp`, unlike the windowed detectors) |
 | `seasonality_components` | Yes | Yes | Yes | No (N/A) | No — rejected at construction (v1) |
+| `seasonality_mode` / `seasonality_lookback` | Yes | Yes | Yes | No (N/A) | No |
+| `transform` | Yes | Yes | Yes | No | No |
 
 **Note**: Manual Bounds uses fixed thresholds with no historical window, so
 window-based features don't apply. Autoreg fits its own lag-based (AR) model
@@ -416,7 +490,7 @@ detectors:
 Every parameter that affects detection results (threshold, window_size,
 min_samples, seasonality_components, min_samples_per_group, input_type,
 smoothing settings, window_weights, half_life/weight_decay, detrend,
-stabilization) is
+stabilization, seasonality_mode, seasonality_lookback, transform) is
 hashed into the `detector_id` — only non-default values participate.
 
 Changing any of these parameters produces a new `detector_id`, and detections

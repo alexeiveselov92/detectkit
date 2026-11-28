@@ -181,6 +181,29 @@ def test_detectors_payload_marks_non_tunable_and_preserves_index():
     assert dets[1]["tunable"] is True
 
 
+def test_baseline_seasonality_detector_rides_along_read_only():
+    """Until the cockpit's TS port has seasonality_mode 'baseline' / transform, such a
+    detector is listed read-only (preserved verbatim on Apply), never re-seeded."""
+    m = _metric(
+        detectors=[
+            {
+                "type": "mad",
+                "params": {
+                    "seasonality_components": [["hour"]],
+                    "seasonality_mode": "baseline",
+                    "transform": "log",
+                },
+            },
+            {"type": "manual_bounds", "params": {"lower_bound": 0}},
+        ]
+    )
+    payload = build_tune_payload(metric_config=m, internal=FakeInternal())
+    dets = payload["detectors"]
+    assert dets[0]["tunable"] is False and dets[0]["seed"] is None
+    assert "baseline seasonality" in dets[0]["summary"] and "log" in dets[0]["summary"]
+    assert payload["detector_index"] == 1  # opens on the floor instead
+
+
 def test_detectors_payload_no_tunable_detector():
     """A metric with only a non-tunable detector → active index None, MAD-default
     seed, and the existing detector is still listed (preserved on Apply)."""

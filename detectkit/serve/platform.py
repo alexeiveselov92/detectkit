@@ -61,8 +61,10 @@ class Platform:
         confirmer: Confirmer,
         log: Callable[[str], None],
         flush_seconds: float = FLUSH_SECONDS,
+        config_store: Any = None,
     ) -> None:
         self.registry = registry
+        self.config_store = config_store  # a control.proposals.ConfigStore, or None
         self.roles = roles
         self.confirmer = confirmer
         self._log = log
@@ -96,6 +98,9 @@ class Platform:
 
     def runtime(self, project: str | None) -> ProjectRuntime:
         return self._runtimes[self.registry.get(project).name]
+
+    def jobs_for(self, handle: ProjectHandle) -> JobManager:
+        return self._runtimes[handle.name].jobs
 
     # ── audit ────────────────────────────────────────────────────────────
 

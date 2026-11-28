@@ -106,6 +106,12 @@ def build_hosted_mcp(
                 " Write tools (run_pipeline, unlock, clean) start real `dtk` jobs and "
                 "need a role; unlock and clean take two steps (preview_* first). Poll "
                 "get_job for a job's outcome. No tool sends an alert itself."
+                + (
+                    " Config changes are proposals: read get_metric_source, then "
+                    "propose_metric_change with its digest."
+                    if platform.config_store is not None
+                    else ""
+                )
                 if platform is not None
                 else " Nothing here writes."
             )
@@ -389,6 +395,90 @@ def _register_write_tools(
             ),
         )
 
+    if platform.config_store is not None:
+        _register_proposal_tools(server, platform, act)
+
+
+def _register_proposal_tools(
+    server: FastMCP,
+    platform: Platform,
+    act: Callable[..., Awaitable[dict[str, Any]]],
+) -> None:
+    from mcp.types import ToolAnnotations  # noqa: PLC0415
+
+    from detectkit.serve import write_tools as w  # noqa: PLC0415
+
+    reads = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+    proposes = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True)
+    previews = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True)
+    deletes = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True)
+
+    @server.tool(description=WRITE_DESCRIPTIONS["get_metric_source"], annotations=reads)
+    async def get_metric_source(
+        ctx: Context, metric: str, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "get_metric_source",
+            ctx,
+            lambda _a: w.get_metric_source(platform, project=project, metric=metric),
+        )
+
+    @server.tool(description=WRITE_DESCRIPTIONS["list_proposals"], annotations=reads)
+    async def list_proposals(
+        ctx: Context, metric: str | None = None, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "list_proposals",
+            ctx,
+            lambda _a: w.list_proposals(platform, project=project, metric=metric),
+        )
+
+    @server.tool(description=WRITE_DESCRIPTIONS["propose_metric_change"], annotations=proposes)
+    async def propose_metric_change(
+        ctx: Context, metric: str, yaml: str, base_digest: str, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "propose_metric_change",
+            ctx,
+            lambda a: w.propose_metric_change(
+                platform, a, project=project, metric=metric, yaml=yaml, base_digest=base_digest
+            ),
+        )
+
+    @server.tool(description=WRITE_DESCRIPTIONS["propose_metric_create"], annotations=proposes)
+    async def propose_metric_create(
+        ctx: Context, yaml: str, folder: str = "", project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "propose_metric_create",
+            ctx,
+            lambda a: w.propose_metric_create(
+                platform, a, project=project, yaml=yaml, folder=folder
+            ),
+        )
+
+    @server.tool(description=WRITE_DESCRIPTIONS["preview_delete_metric"], annotations=previews)
+    async def preview_delete_metric(
+        ctx: Context, metric: str, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "preview_delete_metric",
+            ctx,
+            lambda a: w.preview_delete_metric(platform, a, project=project, metric=metric),
+        )
+
+    @server.tool(description=WRITE_DESCRIPTIONS["propose_metric_delete"], annotations=deletes)
+    async def propose_metric_delete(
+        ctx: Context, metric: str, confirmation: str, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "propose_metric_delete",
+            ctx,
+            lambda a: w.propose_metric_delete(
+                platform, a, project=project, metric=metric, confirmation=confirmation
+            ),
+        )
+
 
 WRITE_DESCRIPTIONS: dict[str, str] = {
     "run_pipeline": """Start `dtk run` for the metrics matching ``select``, as a background job.
@@ -445,5 +535,54 @@ WRITE_DESCRIPTIONS: dict[str, str] = {
         metric, issued to the same person. The deletion can't be undone. Returns a
         ``job_id``; poll ``get_job``. Needs the ``admin`` role. Audited.
         ``project`` as in the read tools.
+        """,
+    "get_metric_source": """Get a metric's YAML file exactly as the source of truth holds it, plus its digest.
+
+        In ``pr`` mode the source of truth is the repository's default branch (what
+        production runs); in ``local`` mode, the project directory. Read this before
+        proposing a change: ``propose_metric_change`` requires the returned
+        ``digest`` as ``base_digest``, so a change can't overwrite a newer version.
+        ``project`` as in the read tools.
+        """,
+    "list_proposals": """List the open pull requests detectkit opened for config changes.
+
+        ``metric`` narrows to one metric's proposals. Each entry: number, title, URL,
+        branch, creation time. In ``local`` mode changes are applied in place, so
+        there are none. ``project`` as in the read tools.
+        """,
+    "propose_metric_change": """Propose a new version of a metric's YAML.
+
+        Pass the WHOLE new file as ``yaml`` and the ``digest`` from
+        ``get_metric_source`` as ``base_digest``. The YAML is validated first (the
+        full metric config and every detector's parameters); an invalid config or a
+        stale digest changes nothing. In ``pr`` mode this opens a pull request on the
+        project repository — nothing is live until a person merges it, and runs keep
+        using the default branch until then. In ``local`` mode the file is written in
+        place (the previous version archived under ``metrics/.history/``). Changing a
+        detector's parameters gives it a new ``detector_id``, so its detections
+        recompute on the next run. Needs the ``editor`` role. Audited. ``project`` as
+        in the read tools.
+        """,
+    "propose_metric_create": """Propose a new metric from its whole YAML.
+
+        The file goes to ``metrics/[<folder>/]<name>.yml``. The YAML is validated
+        first and its ``name`` must be unused in the project. In ``pr`` mode this
+        opens a pull request (nothing is live until it is merged); in ``local`` mode
+        the file is written. Needs the ``editor`` role. Audited. ``project`` as in the
+        read tools.
+        """,
+    "preview_delete_metric": """Step 1 of 2 for deleting a metric: show what would happen.
+
+        Changes nothing. Returns the file that would be removed, what removing it
+        means in this mode, and a ``confirmation`` token valid for a few minutes, for
+        this metric and person only. The metric's stored rows stay until
+        ``dtk clean``. Needs the ``admin`` role. ``project`` as in the read tools.
+        """,
+    "propose_metric_delete": """Step 2 of 2: propose removing a metric's YAML file.
+
+        Requires the ``confirmation`` token from ``preview_delete_metric`` for the
+        same metric, issued to the same person. In ``pr`` mode this opens a pull
+        request removing the file; in ``local`` mode the file is archived and
+        removed. Needs the ``admin`` role. Audited. ``project`` as in the read tools.
         """,
 }

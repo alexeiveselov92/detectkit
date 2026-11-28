@@ -712,6 +712,35 @@ def mcp(project_dir: str | None, select: str, profile: str | None) -> None:
         "tables. Roles come from DTK_SERVE_EDITORS / _OPERATORS / _ADMINS."
     ),
 )
+@click.option(
+    "--config-writes",
+    type=click.Choice(["pr", "local"]),
+    envvar="DTK_SERVE_CONFIG_WRITES",
+    help=(
+        "With --enable-writes, also register the config tools: 'pr' opens a pull "
+        "request per change (bot token in DTK_SERVE_GIT_TOKEN), 'local' writes in place"
+    ),
+)
+@click.option("--git-repo", envvar="DTK_SERVE_GIT_REPO", help="OWNER/NAME of the config repo")
+@click.option(
+    "--git-base",
+    envvar="DTK_SERVE_GIT_BASE",
+    help="Branch proposals target (default: the repo's default branch)",
+)
+@click.option(
+    "--git-path",
+    "git_paths",
+    multiple=True,
+    envvar="DTK_SERVE_GIT_PATHS",
+    help="Repo folder of the project ('folder', or 'project=folder', repeatable)",
+)
+@click.option(
+    "--git-api-url",
+    default="https://api.github.com",
+    show_default=True,
+    envvar="DTK_SERVE_GIT_API_URL",
+    help="GitHub API base URL (GitHub Enterprise Server: https://HOST/api/v3)",
+)
 def serve(
     projects: tuple[Path, ...],
     host: str,
@@ -723,6 +752,11 @@ def serve(
     insecure_no_auth: bool,
     allow_local_state: bool,
     enable_writes: bool,
+    config_writes: str | None,
+    git_repo: str | None,
+    git_base: str | None,
+    git_paths: tuple[str, ...],
+    git_api_url: str,
 ) -> None:
     """
     Serve the hosted platform: an MCP endpoint over HTTP (read-only by default).
@@ -739,6 +773,8 @@ def serve(
 
     --enable-writes adds tools that start real `dtk` jobs (run_pipeline, unlock,
     clean), each checked against the caller's role and written to _dtk_audit_log.
+    --config-writes pr adds config proposals: each change becomes a pull request
+    on --git-repo, opened by a bot (DTK_SERVE_GIT_TOKEN) naming the requester.
 
     Examples:
         DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0
@@ -758,6 +794,11 @@ def serve(
         insecure_no_auth=insecure_no_auth,
         allow_local_state=allow_local_state,
         enable_writes=enable_writes,
+        config_writes=config_writes,
+        git_repo=git_repo,
+        git_base=git_base,
+        git_paths=git_paths,
+        git_api_url=git_api_url,
     )
 
 

@@ -23,7 +23,7 @@ from collections.abc import Callable
 from typing import Any
 
 from detectkit.cli.commands.run import select_metrics
-from detectkit.control import actions, queries
+from detectkit.control import actions, proposals, queries
 from detectkit.control.actor import Actor
 from detectkit.control.errors import ControlError, InvalidRequestError, NotFoundError
 from detectkit.control.overview import _LOCK_DETECTOR_ID, _LOCK_PROCESS_TYPE
@@ -47,6 +47,7 @@ def _perform(
     target: str | None,
     params: dict[str, Any],
     run: Callable[[], dict[str, Any]],
+    detail_key: str | None = None,
 ) -> dict[str, Any]:
     """Authorize → run → audit, with refusals and failures audited too."""
     try:
@@ -70,6 +71,9 @@ def _perform(
         target=target,
         params=params,
         result="ok",
+        detail=(
+            str(result.get(detail_key) or result.get("file") or "") or None if detail_key else None
+        ),
         job_id=result.get("job_id"),
     )
     return result
@@ -276,3 +280,161 @@ def clean(
         return _start_job(platform, rt, actor, result)
 
     return _perform(platform, rt, actor, "clean", Role.admin, target=metric, params=params, run=run)
+
+
+# ── config proposals (phase 3b) ─────────────────────────────────────────────
+
+
+def _store(platform: Platform) -> Any:
+    if platform.config_store is None:
+        raise InvalidRequestError("config writes are off on this server (--config-writes)")
+    return platform.config_store
+
+
+def get_metric_source(platform: Platform, *, project: str | None, metric: str) -> dict[str, Any]:
+    rt = platform.runtime(project)
+    return {
+        "project": rt.handle.name,
+        **proposals.get_metric_source(rt.handle, _store(platform), metric),
+    }
+
+
+def list_proposals(
+    platform: Platform, *, project: str | None, metric: str | None
+) -> dict[str, Any]:
+    rt = platform.runtime(project)
+    store = _store(platform)
+    if store.mode != "pr":
+        return {
+            "project": rt.handle.name,
+            "mode": store.mode,
+            "count": 0,
+            "proposals": [],
+            "note": "local mode writes changes in place; there are no open proposals",
+        }
+    found = store.list_proposals(rt.handle, metric)
+    return {"project": rt.handle.name, "mode": "pr", "count": len(found), "proposals": found}
+
+
+def propose_metric_change(
+    platform: Platform,
+    actor: Actor,
+    *,
+    project: str | None,
+    metric: str,
+    yaml: str,
+    base_digest: str,
+) -> dict[str, Any]:
+    rt = platform.runtime(project)
+    store = _store(platform)
+    params = {"metric": metric, "base_digest": base_digest, "bytes": len(yaml or "")}
+
+    def run() -> dict[str, Any]:
+        change = proposals.plan_update(rt.handle, store, metric, yaml, base_digest)
+        return {"project": rt.handle.name, **store.submit(rt.handle, change, actor)}
+
+    return _perform(
+        platform,
+        rt,
+        actor,
+        "propose_metric_change",
+        Role.editor,
+        target=metric,
+        params=params,
+        run=run,
+        detail_key="pull_request",
+    )
+
+
+def propose_metric_create(
+    platform: Platform, actor: Actor, *, project: str | None, yaml: str, folder: str
+) -> dict[str, Any]:
+    rt = platform.runtime(project)
+    store = _store(platform)
+    params = {"folder": folder, "bytes": len(yaml or "")}
+
+    def run() -> dict[str, Any]:
+        change = proposals.plan_create(rt.handle, store, yaml, folder)
+        return {"project": rt.handle.name, **store.submit(rt.handle, change, actor)}
+
+    return _perform(
+        platform,
+        rt,
+        actor,
+        "propose_metric_create",
+        Role.editor,
+        target=None,
+        params=params,
+        run=run,
+        detail_key="pull_request",
+    )
+
+
+def preview_delete_metric(
+    platform: Platform, actor: Actor, *, project: str | None, metric: str
+) -> dict[str, Any]:
+    rt = platform.runtime(project)
+    store = _store(platform)
+    params = {"metric": metric}
+
+    def run() -> dict[str, Any]:
+        change = proposals.plan_delete(rt.handle, store, metric)
+        token, expires = platform.confirmer.issue(
+            action="delete_metric", project=rt.handle.name, target=metric, actor=actor.identity
+        )
+        return {
+            "project": rt.handle.name,
+            "metric": metric,
+            "path": change.path,
+            "mode": store.mode,
+            "effect": (
+                "opens a pull request removing the file"
+                if store.mode == "pr"
+                else "archives the file to metrics/.history/ and removes it"
+            ),
+            "note": "the metric's rows in the _dtk_* tables stay until `dtk clean` prunes them",
+            "confirmation": token,
+            "confirmation_expires_at": expires,
+        }
+
+    return _perform(
+        platform,
+        rt,
+        actor,
+        "preview_delete_metric",
+        Role.admin,
+        target=metric,
+        params=params,
+        run=run,
+    )
+
+
+def propose_metric_delete(
+    platform: Platform, actor: Actor, *, project: str | None, metric: str, confirmation: str
+) -> dict[str, Any]:
+    rt = platform.runtime(project)
+    store = _store(platform)
+    params = {"metric": metric}
+
+    def run() -> dict[str, Any]:
+        platform.confirmer.check(
+            confirmation,
+            action="delete_metric",
+            project=rt.handle.name,
+            target=metric,
+            actor=actor.identity,
+        )
+        change = proposals.plan_delete(rt.handle, store, metric)
+        return {"project": rt.handle.name, **store.submit(rt.handle, change, actor)}
+
+    return _perform(
+        platform,
+        rt,
+        actor,
+        "propose_metric_delete",
+        Role.admin,
+        target=metric,
+        params=params,
+        run=run,
+        detail_key="pull_request",
+    )

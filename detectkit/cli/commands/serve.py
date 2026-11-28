@@ -24,10 +24,15 @@ def run_serve_command(
     insecure_no_auth: bool,
     allow_local_state: bool,
     enable_writes: bool = False,
+    config_writes: str | None = None,
+    git_repo: str | None = None,
+    git_base: str | None = None,
+    git_paths: tuple[str, ...] = (),
+    git_api_url: str = "https://api.github.com",
 ) -> None:
     from detectkit.serve.errors import ServeError
     from detectkit.serve.server import run_serve
-    from detectkit.serve.settings import ServeSettings, token_from_env
+    from detectkit.serve.settings import GIT_TOKEN_ENV, ServeSettings, token_from_env
 
     if not projects:
         from detectkit.cli.commands.run import find_project_root
@@ -52,6 +57,12 @@ def run_serve_command(
             allow_local_state=allow_local_state,
             tool_timeout=tool_timeout,
             enable_writes=enable_writes,
+            config_writes=config_writes,
+            git_repo=git_repo,
+            git_token=token_from_env(GIT_TOKEN_ENV),
+            git_base=git_base,
+            git_paths=tuple(git_paths),
+            git_api_url=git_api_url,
         )
         run_serve(settings, echo=click.echo)
     except ServeError as exc:

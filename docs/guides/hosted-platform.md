@@ -6,10 +6,11 @@ an HTTP endpoint, so your team's assistants can reach your monitoring through a
 company **MCP gateway** without anyone running detectkit on a laptop.
 
 It is **read-only by default**. With `--enable-writes`, agents can also start
-pipeline runs, unlock and clean through it. Every action is checked against
-the person's role and written to an audit log. See
-[Actions](#actions---enable-writes). Config proposals and a web app come in
-later releases. The design is in
+pipeline runs, unlock and clean. With `--config-writes`, they can also propose
+config changes, each as a pull request on your config repository. Every action
+is checked against the person's role and written to an audit log. See
+[Actions](#actions---enable-writes) and [Config changes](#config-changes---config-writes).
+A web app comes in a later release. The design is in
 [RFC 0001](https://github.com/alexeiveselov92/detectkit/blob/main/docs/rfcs/0001-hosted-control-plane.md).
 
 | | `dtk mcp` | `dtk serve` |
@@ -167,6 +168,61 @@ Write tools never start with `list_`, `get_`, `query_` or `replay_`. A
 gateway that should allow a group to read only can keep the selector
 `^(list|get|query|replay)_` on that group's route.
 
+## Config changes (`--config-writes`)
+
+Metric YAML stays the source of truth, and production runs the YAML on your
+repository's default branch. So `dtk serve` doesn't edit its own copy.
+**Every change becomes a pull request**, opened by a bot account that names
+the person who asked. Nothing is live until someone merges it, and your
+repository's own CI and review decide.
+
+```bash
+export DTK_SERVE_GIT_TOKEN=github_pat_...   # the bot account's token
+dtk serve --enable-writes --identity-header X-User-Email \
+  --config-writes pr --git-repo acme/monitoring-config --git-path monitoring
+```
+
+| Tool | Does | Role |
+|---|---|---|
+| `get_metric_source` | the metric's YAML on the default branch, plus its `digest` | anyone |
+| `list_proposals` | open pull requests detectkit opened (`metric` narrows) | anyone |
+| `propose_metric_change` | a new version of one metric's YAML → a pull request | `editor` |
+| `propose_metric_create` | a new metric → a pull request adding `metrics/[folder/]<name>.yml` | `editor` |
+| `preview_delete_metric` → `propose_metric_delete` | a pull request removing a metric's file, in two steps | `admin` |
+
+- **Validated first.** A proposal is checked the same way the `dtk ui` editor
+  checks a save: the full metric config and every detector's parameters. An
+  invalid config changes nothing.
+- **No silent overwrites.** `propose_metric_change` requires the `digest` that
+  `get_metric_source` returned as `base_digest`. If the file changed on the
+  default branch since it was read, or while the change was being prepared,
+  nothing is proposed.
+- **What lands on GitHub.** detectkit creates a branch `dtk/<kind>-<metric>-<id>`
+  from the default branch's head and commits the file there with a
+  `Requested-by: <person> (via mcp)` trailer. It then opens a pull request whose
+  body says who asked and that nothing is live until it is merged. It uses only
+  the GitHub REST API: no clone, no `git` binary, nothing kept between calls,
+  so any replica can serve any request. detectkit never merges.
+- **Runs use the default branch only.** `run_pipeline` runs the config the
+  server was deployed with. It never runs an unmerged proposal.
+- **The bot.** Create a dedicated GitHub account, give it write access to the
+  config repository only, and put a fine-grained token with *Contents:
+  read & write* and *Pull requests: read & write* on that repository in
+  `DTK_SERVE_GIT_TOKEN`. That variable is read from the environment only. Like
+  every `DTK_SERVE_*` variable, it is never passed to the jobs the server
+  starts. At start-up the server checks the token against the repository, so a
+  bad token fails right away.
+- **Where the project lives in the repository.** Use `--git-path monitoring`
+  for a project in the `monitoring/` folder, or `--git-path name=folder` per
+  project when the server holds several. The default is the repository root.
+  `--git-base` picks another target branch. `--git-api-url` points at GitHub
+  Enterprise Server (`https://HOST/api/v3`).
+
+**`local` mode** (`--config-writes local`) is for a single machine whose
+working copy is what runs. Changes are written in place, the way `dtk ui`'s
+editor saves: the previous version is archived to `metrics/.history/`. There
+are no pull requests in this mode, so `list_proposals` is always empty.
+
 ## Health
 
 `GET /health` takes no auth and touches no database. It returns the version
@@ -197,6 +253,12 @@ Everything comes from flags or environment variables. None of it lives in
 | `--allow-local-state` | — | off | local trial with a DuckDB file |
 | `--enable-writes` | `DTK_SERVE_ENABLE_WRITES` | off | the write tools + job/audit tables |
 | — | `DTK_SERVE_EDITORS` / `_OPERATORS` / `_ADMINS` | empty | role email lists |
+| `--config-writes` | `DTK_SERVE_CONFIG_WRITES` | off | `pr` or `local` (needs `--enable-writes`) |
+| `--git-repo` | `DTK_SERVE_GIT_REPO` | — | `OWNER/NAME` (`pr` mode) |
+| — | `DTK_SERVE_GIT_TOKEN` | **required in `pr` mode** | the bot account's token |
+| `--git-path` | `DTK_SERVE_GIT_PATHS` | repository root | `folder` or `project=folder`, repeatable |
+| `--git-base` | `DTK_SERVE_GIT_BASE` | the repository's default branch | |
+| `--git-api-url` | `DTK_SERVE_GIT_API_URL` | `https://api.github.com` | GitHub Enterprise Server |
 
 ## Container image
 

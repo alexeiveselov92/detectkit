@@ -458,6 +458,15 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
   `DTK_SERVE_EDITORS` / `_OPERATORS` / `_ADMINS`. A call with no identity is
   read-only. Every call is audited in `_dtk_audit_log`, and jobs are kept in
   `_dtk_jobs`. Both tables are created only by this mode.
+- `--config-writes pr` adds config proposals. The flow is `get_metric_source`
+  (returns the YAML plus a `digest`), then `propose_metric_change` with that
+  digest as `base_digest`. There is also `propose_metric_create`, and
+  `preview_delete_metric` → `propose_metric_delete`.
+  - Every change is validated first.
+  - Each one becomes a pull request on `--git-repo`, opened by a bot account
+    (`DTK_SERVE_GIT_TOKEN`) that names the person who asked. Nothing is live
+    until it is merged.
+  - `--config-writes local` writes in place instead.
 
 ## Common workflows
 

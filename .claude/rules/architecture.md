@@ -149,6 +149,7 @@ detectkit/
 │   └── assets/tune.js           # committed renderer bundle (shared detector port; ships in the wheel)
 ├── control/                     # the control layer: every read + every mutation behind one seam (dtk ui / dtk mcp doors)
 │   ├── project.py               # ProjectHandle (config, in-scope metrics, state manager, lock, on_action) + read-only load_project
+│   ├── registry.py              # ProjectRegistry: several handles by project name (get(None) = the only one) + list_projects
 │   ├── queries.py               # agent-facing JSON reads (list_metrics … get_server_info) + cockpit reads (overview, stats, clean_preview …)
 │   ├── actions.py               # mutations, each with an Actor: pipeline jobs (spawn the real CLI) + metric-file create/update/delete
 │   ├── actor.py / errors.py     # who acted (identity + via) / typed ControlError family (http_status per kind)
@@ -169,6 +170,12 @@ detectkit/
 │   ├── context.py               # project discovery + McpContext (= control's read-only ProjectHandle, session --select scope)
 │   ├── tools.py                 # the 10 read-only tools: wrappers over control.queries (ControlError → McpProjectError)
 │   └── server.py / errors.py    # FastMCP wiring (lazy `mcp` SDK import) + friendly extra-missing error
+├── serve/                       # `dtk serve` hosted platform, RFC 0001 (isolated; pipeline never imports it)
+│   ├── settings.py              # ServeSettings: flags + env (bearer from DTK_SERVE_MCP_TOKEN only)
+│   ├── projects.py              # open each project read-only into a ProjectRegistry; refuse local DuckDB state
+│   ├── mcp_app.py               # stateless FastMCP: list_projects + the 10 read tools (+ project arg), bounded, identity-logged
+│   ├── app.py                   # ASGI: /health (no auth, no DB) + the bearer gate in front of /mcp
+│   └── server.py / errors.py    # run_serve (Uvicorn) + ServeError / friendly extra-missing error
 └── utils/                       # datetime, json (sorted/orjson), env interpolation, stats
 ```
 
@@ -1616,6 +1623,52 @@ third over the same calls. The pipeline never imports it
 - `drafts.py` holds the editor's project-free helpers (validate a draft into
   a JSON-safe mapping, OSI inspect/import — the OSI import stays local to the
   function, preserving the semantic layer's isolation).
+
+## Hosted platform (`dtk serve`)
+
+`detectkit/serve/` is the hosted door over the control layer (RFC 0001;
+phase 2 = the read-only MCP endpoint). One process serves **several projects**:
+`--project` (repeatable, or `DTK_SERVE_PROJECTS`) roots are each opened with
+`control.load_project` (read-only — no DDL, connecting creates nothing) into a
+`control.registry.ProjectRegistry` keyed by `detectkit_project.yml` `name`
+(duplicates refused; `get(None)` resolves the only project, else demands one).
+Start-up fails fast on the first project that won't open, and **refuses a local
+DuckDB state file** (single-writer — it would fight the scheduler's `dtk run`;
+`md:` MotherDuck is served and fine; `--allow-local-state` is a trial-only
+escape hatch). Settings are flags + env only (12-factor; `detectkit_project.yml`
+is untouched); the one secret, the gateway's bearer, is **env-only**
+(`DTK_SERVE_MCP_TOKEN`, never a flag).
+
+- **`/mcp`** — a FastMCP server in **stateless Streamable HTTP + JSON-response**
+  mode (no session affinity; JSON-RPC ids echoed as sent), DNS-rebinding
+  protection off (the gateway reaches it under its own host name; the bearer is
+  the guard). Tools: `list_projects` + the 10 `dtk mcp` read tools with an
+  optional trailing `project` argument, the same descriptions
+  (`mcp/descriptions.py`, shared verbatim with stdio `dtk mcp`) plus a project
+  note, all annotated `readOnlyHint` and named by read verbs
+  (`^(list|get|query|replay)_` — phase 3's write tools never use them, so a
+  gateway tool selector can cap a group at reads). Each call runs the
+  `mcp/tools.py` wrapper in a worker thread under `--tool-timeout` (default
+  60 s; `anyio.fail_after` + `abandon_on_cancel`) — a stalled backend would
+  otherwise hold the gateway's whole route. The identity header
+  (`--identity-header`, read per call from the request via FastMCP's `Context`,
+  not a contextvar — the stateless session runs outside the request task) is
+  logged per call (`[serve] <tool> project=<p> actor=<id|anonymous>`); phase 3
+  checks roles against it.
+- **The gate** (`app.py`) is a pure-ASGI wrapper: `/health` answers without
+  auth or DB (version + project names; the image's `HEALTHCHECK`), everything
+  else needs `Authorization: Bearer <token>` (`hmac.compare_digest`; 401 +
+  `WWW-Authenticate` otherwise). `--insecure-no-auth` is refused off loopback.
+  Trusting the identity header is safe only behind a network policy admitting
+  the gateway alone — the docs say so.
+- **Isolation** — the pipeline and `cli.main` never import `detectkit.serve` or
+  Uvicorn (subprocess-probed in `tests/unit/test_serve.py`); the `[serve]` extra
+  (`mcp` + `uvicorn`) is imported lazily, with a friendly install hint.
+- **Image** — the root `Dockerfile` (python:3.12-slim, `serve` + server-backend
+  drivers + duckdb, non-root, `ENTRYPOINT ["dtk"]`, `CMD ["serve"]`, host
+  `0.0.0.0`) is built from source at each `v*` tag by `.github/workflows/image.yml`
+  and pushed to `ghcr.io/alexeiveselov92/detectkit:<version>` + `:latest`
+  (amd64 + arm64). It carries no project — mount one or build `FROM` it.
 
 ## Idempotency & locking
 

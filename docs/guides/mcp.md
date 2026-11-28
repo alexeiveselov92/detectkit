@@ -226,6 +226,8 @@ argument at call time can't widen that later.
 
 ## See also
 
+- [Hosted platform (`dtk serve`)](hosted-platform.md) — the same tools over
+  HTTP for a team, behind a company MCP gateway.
 - [CLI reference](../reference/cli.md#dtk-mcp) — `dtk mcp` flags.
 - [GitHub Action](github-action.md) — the other automation surface: run the
   pipeline itself in CI, rather than reading its results.

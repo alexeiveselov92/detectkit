@@ -217,6 +217,17 @@ stdio server that gives an AI assistant read access to a project's `_dtk_*`
 state — metric configs, datapoints, detections, replayed alert history, and
 autotune runs. See the [MCP guide](../guides/mcp.md) for the full walkthrough.
 
+### Hosted platform
+
+```bash
+pip install detectkit[serve]
+```
+
+`dtk serve` puts the read-only MCP tools on an HTTP endpoint for a company MCP
+gateway, across several projects. It is also published as a container image
+(`ghcr.io/alexeiveselov92/detectkit`). See the
+[Hosted platform guide](../guides/hosted-platform.md).
+
 ### Everything
 
 The `[all]` extra installs **everything** — all five state-backend drivers

@@ -121,6 +121,7 @@ export default defineConfig({
             { label: 'Project UI', link: '/guides/project-ui/' },
             { label: 'Semantic layer (OSI)', link: '/guides/osi/' },
             { label: 'MCP server', link: '/guides/mcp/' },
+            { label: 'Hosted platform', link: '/guides/hosted-platform/' },
             { label: 'GitHub Action', link: '/guides/github-action/' },
             { label: 'Visualizing results', link: '/guides/visualizing-results/' },
           ],

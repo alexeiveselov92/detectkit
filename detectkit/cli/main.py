@@ -6,6 +6,8 @@ Provides dbt-like commands:
 - dtk run --select <selector>
 """
 
+from pathlib import Path
+
 import click
 
 from detectkit import __version__
@@ -646,6 +648,103 @@ def mcp(project_dir: str | None, select: str, profile: str | None) -> None:
     from detectkit.cli.commands.mcp import run_mcp
 
     run_mcp(project_dir=project_dir, select=select, profile=profile)
+
+
+# Hosted platform (`dtk serve`, RFC 0001) — isolated like `dtk mcp`: this module
+# imports only click at load time; detectkit.serve and the optional `[serve]`
+# extra (the MCP SDK + Uvicorn) are imported inside the command body.
+@cli.command()
+@click.option(
+    "--project",
+    "projects",
+    multiple=True,
+    type=click.Path(file_okay=False, path_type=Path),
+    envvar="DTK_SERVE_PROJECTS",
+    help=(
+        "A project directory to serve (repeatable). Env: DTK_SERVE_PROJECTS, "
+        "paths separated by the OS path separator. Default: the current project."
+    ),
+)
+@click.option("--host", default="127.0.0.1", show_default=True, envvar="DTK_SERVE_HOST")
+@click.option("--port", default=8000, show_default=True, type=int, envvar="DTK_SERVE_PORT")
+@click.option(
+    "--profile",
+    envvar="DTK_SERVE_PROFILE",
+    help="State profile for every project (default: each project's default_profile)",
+)
+@click.option(
+    "--select",
+    "-s",
+    default="*",
+    show_default=True,
+    envvar="DTK_SERVE_SELECT",
+    help="Selector scoping which metrics each project exposes",
+)
+@click.option(
+    "--identity-header",
+    envvar="DTK_SERVE_IDENTITY_HEADER",
+    help="Request header carrying the person's identity, set by the gateway",
+)
+@click.option(
+    "--tool-timeout",
+    default=60.0,
+    show_default=True,
+    type=float,
+    envvar="DTK_SERVE_TOOL_TIMEOUT",
+    help="Seconds a single MCP tool call may take before it returns an error",
+)
+@click.option(
+    "--insecure-no-auth",
+    is_flag=True,
+    help="Skip the bearer check (local trial only; refused on a non-loopback host)",
+)
+@click.option(
+    "--allow-local-state",
+    is_flag=True,
+    help="Allow a local DuckDB state file (local trial only; it is single-writer)",
+)
+def serve(
+    projects: tuple[Path, ...],
+    host: str,
+    port: int,
+    profile: str | None,
+    select: str,
+    identity_header: str | None,
+    tool_timeout: float,
+    insecure_no_auth: bool,
+    allow_local_state: bool,
+) -> None:
+    """
+    Serve the hosted platform: a read-only MCP endpoint over HTTP.
+
+    For a company MCP gateway in front: Streamable HTTP at /mcp (stateless, JSON
+    responses), guarded by a static bearer the gateway sends (DTK_SERVE_MCP_TOKEN,
+    environment only), with the person's identity read from --identity-header.
+    Several projects per server; agents call `list_projects` first. GET /health
+    takes no auth. Deploy it where only the gateway can reach it.
+
+    The state database must be served (ClickHouse, PostgreSQL, MySQL/MariaDB,
+    MotherDuck) — a local DuckDB file is refused. Needs the `[serve]` extra:
+    pip install 'detectkit[serve]'.
+
+    Examples:
+        DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0
+
+        dtk serve --insecure-no-auth --allow-local-state   # local trial
+    """
+    from detectkit.cli.commands.serve import run_serve_command
+
+    run_serve_command(
+        projects=projects,
+        host=host,
+        port=port,
+        profile=profile,
+        select=select,
+        identity_header=identity_header,
+        tool_timeout=tool_timeout,
+        insecure_no_auth=insecure_no_auth,
+        allow_local_state=allow_local_state,
+    )
 
 
 if __name__ == "__main__":

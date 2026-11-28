@@ -5,7 +5,37 @@ All notable changes to detectkit will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.68.0] - 2026-11-28
+
+### Added
+- **`dtk serve` — the hosted platform, read-only MCP over HTTP** (RFC 0001,
+  phase 2). One process serves the MCP read tools to a team through a company MCP
+  gateway instead of each user running stdio `dtk mcp`:
+  - **Streamable HTTP at `/mcp`**, stateless with JSON responses (no session
+    affinity, so replicas are interchangeable; JSON-RPC ids echoed as sent).
+  - **Several projects per server** (`--project`, repeatable, or
+    `DTK_SERVE_PROJECTS`). The new `list_projects` tool lists them, and the ten
+    `dtk mcp` tools take an optional `project` argument (omit it when there is
+    one project). Same tool names and descriptions, all `readOnlyHint`, all named
+    by read verbs, so a gateway tool selector `^(list|get|query|replay)_` stays a
+    read cap when write tools arrive.
+  - **Trusted-gateway auth.** `/mcp` requires the bearer in `DTK_SERVE_MCP_TOKEN`
+    (environment only). The person's identity is read from `--identity-header` and
+    logged with every call. `--insecure-no-auth` exists for a local trial and is
+    refused off loopback.
+  - **Bounded calls.** Each call returns an error after `--tool-timeout` seconds
+    (default 60) instead of holding the gateway's route.
+  - **`GET /health`**, unauthenticated and database-free, for probes.
+  - **The state database must be served.** A local DuckDB file is refused
+    (single-writer; `--allow-local-state` for a trial). MotherDuck is fine.
+  - Read-only: projects are opened with no DDL, and there are no write tools yet.
+  - New `[serve]` extra (`mcp` + `uvicorn`). See the new
+    [Hosted platform guide](docs/guides/hosted-platform.md).
+- **Container image** `ghcr.io/alexeiveselov92/detectkit:<version>` (and
+  `:latest`), built from each release tag (amd64 + arm64). It includes the `serve`
+  extra and the ClickHouse, PostgreSQL, MySQL/MariaDB and DuckDB drivers, runs
+  `dtk serve` on port 8000 as a non-root user, and carries no project: mount
+  yours, or build `FROM` it. The same image runs `dtk run` for a scheduler.
 
 ### Changed
 - **Internal: a shared control layer under `dtk ui` and `dtk mcp`** (RFC 0001,

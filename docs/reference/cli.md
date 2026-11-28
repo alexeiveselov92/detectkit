@@ -15,6 +15,7 @@ dtk tune --select <sel>         # Interactively tune a detector, write it back
 dtk ui [--select <sel>]         # Project-wide monitoring cockpit in the browser
 dtk osi import|export|compile   # OSI semantic-model interop
 dtk mcp                         # Read-only MCP server for AI assistants
+dtk serve                       # Hosted platform: the MCP tools over HTTP, many projects
 dtk test-alert <metric>         # Test alert channels
 dtk unlock --select <selector>  # Clear a stuck pipeline lock
 dtk clean --select <selector>   # Prune data that no longer matches configs
@@ -1543,6 +1544,65 @@ dtk mcp --project-dir /opt/monitoring --select "tag:critical"
 Ten read-only tools: `list_metrics`, `get_metric`, `get_metric_status`,
 `get_project_status`, `query_datapoints`, `query_detections`,
 `replay_alerts`, `get_autotune_history`, `get_incidents`, `get_server_info`.
+
+### `dtk serve`
+
+Serve the **hosted platform**: the read-only MCP tools over Streamable HTTP at
+`/mcp`, for a company MCP gateway in front, across several projects. `/mcp`
+requires the bearer in `DTK_SERVE_MCP_TOKEN` (environment only). The person's
+identity is read from `--identity-header`. `GET /health` takes no auth. The
+state database must be served: a local DuckDB file is refused. Needs the
+`[serve]` extra. See the [Hosted platform guide](../guides/hosted-platform.md).
+
+```bash
+pip install 'detectkit[serve]'
+```
+
+#### Syntax
+
+```bash
+dtk serve [OPTIONS]
+```
+
+#### Options
+
+**`--project`** (repeatable; env `DTK_SERVE_PROJECTS`, paths separated by the OS path separator)
+A project directory to serve. Default: the project the current directory is in.
+
+**`--host`** (default `127.0.0.1`; env `DTK_SERVE_HOST`) and **`--port`** (default `8000`; env `DTK_SERVE_PORT`)
+The bind address.
+
+**`--profile`** (env `DTK_SERVE_PROFILE`)
+The state profile for every project. Default: each project's `default_profile`.
+
+**`--select`, `-s`** (default `*`; env `DTK_SERVE_SELECT`)
+The metrics each project exposes, an access scope like `dtk mcp --select`.
+
+**`--identity-header`** (env `DTK_SERVE_IDENTITY_HEADER`)
+The request header the gateway uses for the person's identity. It is logged with each call.
+
+**`--tool-timeout`** (default `60`; env `DTK_SERVE_TOOL_TIMEOUT`)
+The seconds one tool call may take before it returns an error.
+
+**`--insecure-no-auth`**
+Skip the bearer check. This is for a local trial and is refused on any non-loopback host.
+
+**`--allow-local-state`**
+Allow a local DuckDB state file. This is for a local trial: the file is single-writer.
+
+#### Examples
+
+```bash
+DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
+  --identity-header X-User-Email
+
+dtk serve --insecure-no-auth --allow-local-state   # local trial
+```
+
+#### Tools
+
+`list_projects` plus the ten `dtk mcp` tools, each with an optional `project`
+argument. All are read-only.
 `replay_alerts` reconstructs the alert timeline through the same pure replay
 engine `dtk run --report` uses — it never reads `_dtk_alert_states`
 (last-writer-wins state, not an event log) and never dispatches a

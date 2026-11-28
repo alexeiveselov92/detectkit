@@ -1,0 +1,186 @@
+# Decisions
+
+What is decided and why. This file only grows: newest entries go at the bottom, under
+the heading `## YYYY-MM-DD · title`. It is made for grep, so never read it in full.
+Decisions driven by internal or company specifics go to the private
+`detectkit-private/DECISIONS.private.md` instead.
+
+The entries up to 2026-11-28 were carried over from the maintainer's assistant memory
+when the context flow moved into the repository. Their dates are when each decision was
+first made.
+
+## 2026-06-12 · Correctness over backward compatibility
+
+The user base is small: the maintainer's own production use plus early adopters. When a fix
+needs a new `detector_id`, a new default or new stored-data semantics, choose the
+correct design: detections simply recompute under the new id. Note the recompute
+consequence in CHANGELOG's Migration section. Don't build migration tooling unless asked.
+Precedents: v0.7.0 hashed every result-affecting param into `detector_id`, and v0.7.0 scaled
+MAD by ×1.4826. Rejected: compat shims. *Refined 2026-11-28 (below):* new big features
+still ship default-off.
+
+## 2026-06-19 · Messages are alert-centric
+
+The alert is the primary entity in a notification, and the anomaly is supporting
+evidence. The same anomaly means different things under different rules
+(`min_detectors` × direction × `consecutive_anomalies`). Messages lead with the alert
+and the rule it fired on, and keep CONFIGURED and OBSERVED apart: never fuse policy `same`
+with observed `down`. Rejected: the old "Anomaly detected: …" framing.
+
+## 2026-06-24 · `dtk tune` write-back: localhost server, versioned archive, PyYAML re-emit
+
+- Apply goes through a `127.0.0.1:0` server with a one-shot token and
+  validate-before-write.
+- The previous YAML is archived verbatim to `metrics/.history/<metric>/<stamp>.yml`.
+- The metric is re-emitted with `yaml.safe_dump`. Comments are lost, but the archive keeps
+  them.
+
+Rejected: a round-trip YAML dependency, because the repo is PyYAML-only by principle.
+
+## 2026-06-24 · Maintainers build improvements; issues are for bugs and deliberate deferrals
+
+A good in-scope improvement is implemented now: in the same PR if it is small and
+related, or a follow-up PR if it is separable. A separate issue is filed only for a real
+bug found off to the side, or when deferring is the explicit decision. Resolving an
+issue means two things: `Closes #N` in the PR, and a resolution comment on the issue (root
+cause, fix, PR link). The issue/PR timeline is how the maintainer reads the repo's history.
+
+## 2026-06-28 · Autotune and the labeler fold into `dtk tune`
+
+`dtk tune` has four modes: Tune, Review, Label, Autotune.
+- The standalone `dtk autotune --label` labeler was retired (v0.42.0).
+- Autotune-in-tune runs the real engine server-side (v0.43.0, shared
+  `autotune/runner.py`). It is advisory and persists nothing, so the cockpit stays
+  lock-free.
+
+## 2026-07-01 · OSI: convert at the edges, never execute
+
+OSI is an interchange format, not an execution engine, and its spec is an early draft
+(0.1.x). So:
+- `dtk osi import` scaffolds a native metric and compiles only provably additive
+  measures;
+- `export` is a **one-way carrier**: import never reads `custom_extensions[detectkit]`
+  back;
+- `ai_context` is the piece with value today.
+
+Rejected: a runtime OSI→SQL compiler. Deferred: a live `osi_source` binding, until OSI
+1.x and a real Cube pilot exist.
+
+## 2026-07-10 · Declined after the anomaly-window article work
+
+- Declined: MEDIFF (our seasonality multipliers ≈ its conditioned baseline); spectral
+  residual in the library (measured weaker on synthetic and on NAB — `benchmarks/README.md`);
+  transformers and autoencoders.
+- The band before the warm-up stays hidden **by design**, for incremental-run parity.
+- Autoreg v1 has no seasonality, smoothing or weighting, by design.
+
+Don't revisit any of this without new evidence.
+
+## 2026-07-11 · `loading_delay` for late upstream data (Case C-001)
+
+An upstream layer can finish minutes after the interval closes. A bucket loaded early is
+then persisted half-full forever, because resume never re-reads it. Decided:
+- `loading_delay` (metric → project → 0) shifts the load "now" bound and the alert step's
+  last-complete-point.
+- An explicit `--to` bypasses it.
+- No `_dtk_metrics` column was added: there is no schema-migration mechanism, and
+  `ensure_tables` only creates missing tables.
+
+Rejected: SQL-side `WHERE ts < now() - …`. It is gap-filled as NaN and false-fires
+no-data anyway.
+
+## 2026-07-12 · Database breadth is built proactively; source-only seam
+
+With a tiny star count and no published articles, demand signals can't precede
+distribution. "Works with your warehouse" is the adoption filter.
+
+Order:
+1. Snowflake ✓, BigQuery ✓, MotherDuck ✓.
+2. Trino (#144).
+3. Then decide Databricks. It allows mock-only CI: the Free Edition AUP bars automation,
+   and no emulator exists.
+
+Other databases:
+- Redshift = a postgres-wire recipe first.
+- MSSQL and Athena are parked.
+
+Warehouses are **source-only** (hybrid mode), because they punish frequent small
+writes. Every backend PR also updates the landing badges, README, docs, install extras and
+init-claude enumerations.
+
+## 2026-07-12 · Do not build
+
+Rejected as researched anti-patterns:
+- an incoming HTTP run-trigger API (it contradicts `dtk ui`'s subprocess philosophy);
+- a first-party Airflow provider (peers document BashOperator);
+- OpenLineage (premature);
+- an Opsgenie channel (sunset);
+- Grafana OnCall OSS (archived);
+- WhatsApp Business;
+- Oracle, Druid and Pinot backends.
+
+## 2026-07-12 · `dtk mcp` is read-only by enforced design
+
+The MCP server opens managers with `create_manager(ensure_locations=False)`, never calls
+`ensure_tables`, and has no write, DDL or subprocess paths. The startup `--select` is an
+access scope. The pipeline never imports it. *To be revisited by RFC 0002 (MCP control
+plane): read-only stays the default; any write capability is an explicit opt-in.*
+
+## 2026-07-13 · Distribution sequence and analytics
+
+Sequence:
+1. Repo polish, topics and a GIF.
+2. MCP registry and awesome-list PRs.
+3. An English long-form article.
+4. Show HN, DevHunt and Reddit in the same week.
+5. Newsletters and communities.
+6. CFPs.
+
+Repo and landing polish must precede the launch: about 92% of HN conversion happens
+within 48 hours. Analytics: GoatCounter (free for OSS) plus a few events, the GitHub
+Traffic API export (14-day window) and pypistats. Rejected: Plausible (no free tier) and
+the Cloudflare beacon. Avoid claiming "data observability" or enterprise parity.
+
+## 2026-07-15 · The website playground is the `dtk tune` cockpit
+
+`/playground/` is a literal instance of `report/tune.ts` fed a synthetic `TunePayload`
+with the three server hooks nulled. The shared imports are the contract, and the
+`website` CI job fails on stale bundles. Rejected: maintaining a forked demo shell, which
+had drifted badly.
+
+## 2026-11-28 · Docs style
+
+These rules were followed earlier and are recorded here:
+- no decorative emoji in authored docs; keep arrows, monochrome glyphs and literal CLI
+  output;
+- advanced caveats go in `reference/` pages flagged "Advanced", never in intros;
+- the README is for newcomers: no "What's New" blocks and no hardcoded versions (use the
+  PyPI badge); history goes in `CHANGELOG.md`;
+- every behavior change updates all three doc surfaces: the dev rules, the
+  `cli/assets/claude` assets and `docs/`.
+
+## 2026-11-28 · Context lives in the repository; private context in a private sibling repo
+
+The maintainer works from different computers, and assistant memory is tied to one
+machine. Decided:
+- `STATE.md` is rewritten at every `/close`;
+- `/start` and `/close` live in `.claude/commands/` (not `rules/`, which publishes to the
+  docs site);
+- decisions are recorded in this file and big features get RFCs in `docs/rfcs/`;
+- real production cases, environments and company specifics live in the private
+  `detectkit-private` repo, cloned next to this checkout;
+- the public repo cites real cases by ID (`Case C-NNN`) with synthetic shapes only;
+- a denylist leak check (`detectkit-private/scripts/check-leaks.sh`) runs at `/close`.
+
+Rejected:
+- kit-style `PLAN.md` and `BACKLOG.md`, because GitHub issues and RFC phases cover them;
+- one-line-per-date CHANGELOG entries, because CHANGELOG stays Keep a Changelog;
+- a gitignored private folder, which is machine-local and one `git add -f` from a leak.
+
+## 2026-11-28 · Big features ship as opt-in phases behind an RFC
+
+detectkit runs in production. A feature that spans sessions or changes a contract gets an
+RFC first. Each phase is a separately releasable PR, off by default: existing configs
+behave byte-identically, and new fields join config ids only when set (the
+`anomaly_window` precedent). This narrows the 2026-06-12 entry: breaking changes remain
+acceptable for correctness fixes, not as a side effect of new features.

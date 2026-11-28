@@ -128,7 +128,12 @@ def set_suppress_until(text: str, value: str) -> tuple[str, bool]:
                 return (patched if patched.endswith("\n") else patched + "\n"), True
         except yaml.YAMLError:
             pass
-    return yaml.dump(want, Dumper=_BlockDumper, sort_keys=False, allow_unicode=True), False
+    return block_dump(want), False
+
+
+def block_dump(data: Any) -> str:
+    """Re-emit *data* as YAML (key order kept), multi-line strings as ``|`` blocks."""
+    return yaml.dump(data, Dumper=_BlockDumper, sort_keys=False, allow_unicode=True)
 
 
 class _BlockDumper(yaml.SafeDumper):

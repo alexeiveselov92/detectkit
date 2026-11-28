@@ -14,6 +14,7 @@ row is logged and never kills the job or the request.
 
 from __future__ import annotations
 
+import json
 import secrets
 import threading
 from collections.abc import Callable
@@ -150,6 +151,7 @@ class Platform:
             tail = "\n".join(job.lines[-LOG_TAIL_LINES:])
             returncode = job.returncode
             finished = job.finished_at
+            result = job.result
         try:
             internal = rt.handle.require_internal()
             with rt.handle.lock:
@@ -164,6 +166,7 @@ class Platform:
                     log_tail=tail,
                     started_at=_dt(job.started_at) or now_utc_naive(),
                     finished_at=_dt(finished),
+                    result=result,
                 )
         except Exception as exc:  # noqa: BLE001 - the job keeps running; retried next flush
             self._log(f"  [serve] job write failed ({rt.handle.name} {job.id}): {exc}")
@@ -201,6 +204,7 @@ class Platform:
                 "started_at": _iso(_dt(started)),
                 "finished_at": _iso(_dt(finished)),
                 "log_tail": snap["lines"][-tail:] if tail > 0 else [],
+                "result": snap["result"],
             }
         internal = rt.handle.require_internal()
         with rt.handle.lock:
@@ -212,7 +216,12 @@ class Platform:
         internal = rt.handle.require_internal()
         with rt.handle.lock:
             rows = internal.list_job_records(limit)
-        return [_row_view(rt.handle.name, r, 0) for r in rows]
+        out = []
+        for row in rows:
+            view = _row_view(rt.handle.name, row, 0)
+            view["has_result"] = view.pop("result") is not None  # get_job returns it
+            out.append(view)
+        return out
 
 
 def _iso(value: Any) -> str | None:
@@ -236,7 +245,17 @@ def _row_view(project: str, row: dict[str, Any], tail: int) -> dict[str, Any]:
         "started_at": _iso(row.get("started_at")),
         "finished_at": _iso(row.get("finished_at")),
         "log_tail": lines[-tail:] if tail > 0 else [],
+        "result": _parse_result(row.get("result_json")),
     }
+
+
+def _parse_result(raw: Any) -> Any:
+    if raw in (None, ""):
+        return None
+    try:
+        return json.loads(str(raw))
+    except ValueError:
+        return None
 
 
 def new_confirm_secret() -> str:

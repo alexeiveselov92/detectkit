@@ -1726,6 +1726,24 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   one incident) and adds a **new** versioned `incidents/<metric>/…-<stamp>.yml`
   (`ChangeKind` `add_file`; never overwrites). Branch kinds read `dtk/suppress-…`
   / `dtk/labels-…`.
+  Phase 3d: `run_autotune` (editor) — an **advisory** autotune as a job of kind
+  `autotune_advisory`: a subprocess `python -m detectkit.control.advise` (not
+  in-process: the engine is CPU-bound Python and would starve the server's
+  event loop), which opens the project read-only (`load_project`), runs
+  `autotune/runner.autotune_from_data` with the same label precedence as
+  `dtk autotune` (request `labels_yaml` → a temp file the job deletes;
+  else config / newest `incidents/<metric>/`; never prompts — every spawned job
+  gets `stdin=DEVNULL`), persists nothing, and prints one
+  `control.jobs.RESULT_PREFIX` JSON line that `_pump` lifts into `Job.result`
+  (kept out of the log; persisted as `_dtk_jobs.result_json`).
+  `NON_PIPELINE_KINDS` keeps it outside the one-pipeline-job gate;
+  `JobManager.spawn_single` caps it at one per project. `get_job` on a finished
+  advisory job adds a `proposal` built by `proposals.plan_autotune` against the
+  store's **current** text — `tuning/config_writer.merge_tuned_config` (the pure
+  half of the `dtk tune` Apply: replace the `detector_index` slot, keep every
+  other detector, alert rule on the first block), re-emitted with
+  `yaml_patch.block_dump` — and `propose_autotune_result(job_id)` (editor)
+  submits it (branch `dtk/autotune-…`), so no agent retypes a YAML.
 - **Image** — the root `Dockerfile` (python:3.12-slim, `serve` + server-backend
   drivers + duckdb, non-root, `ENTRYPOINT ["dtk"]`, `CMD ["serve"]`, host
   `0.0.0.0`) is built from source at each `v*` tag by `.github/workflows/image.yml`

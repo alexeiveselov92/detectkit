@@ -1,6 +1,6 @@
 # RFC 0001 · Hosted control plane: a web platform and an MCP that drives it
 
-**Status:** Accepted (phases 1–2 shipped) · **Epic:** — (opened when this RFC is accepted) · **Cases:** —
+**Status:** Accepted (phases 1–3 merged; not yet released) · **Epic:** — (opened when this RFC is accepted) · **Cases:** —
 
 ## Problem
 
@@ -170,7 +170,8 @@ Versioning follows: the platform, the CLI and the pipeline release together unde
   - anyone identified may **read** and save **incident labels**;
   - `editors` may change configs (each change becomes a proposal, see below) and run
     `load,detect`;
-  - `operators` may also run alerts, autotune and unlock;
+  - `operators` may also run alerts and unlock (advisory autotune, which changes
+    nothing, is an `editor` action; see 3d);
   - `admins` may also delete metrics and run `clean --execute`.
 
   Per-folder ownership waits for a real need.
@@ -234,7 +235,8 @@ Both tables live in each project's state database. Only `dtk serve` creates them
 - **Write tools,** each mapped to one control-layer action and one role:
   - `run_pipeline` (steps, selector, window) → job id; job state comes back through the
     read tool `get_job`;
-  - `run_autotune` (advisory: the winner plus the YAML diff);
+  - `run_autotune` (advisory: the winner plus the merged YAML) →
+    `propose_autotune_result`;
   - `propose_metric_change` / `propose_metric_create` → PR link;
   - `preview_suppress_alerts` → `suppress_alerts` (a proposal setting `suppress_until`);
   - `save_incident_labels`;
@@ -324,7 +326,7 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
   HTTP (stateless, string ids echoed, bounded), the refusal of a local DuckDB state file,
   and a container image. This is the first deployable piece: agents read through the
   gateway.
-- [ ] **Phase 3 · Actions.** Agents drive the platform. Shipped in three PRs, each behind
+- [x] **Phase 3 · Actions.** Agents drive the platform. Shipped in four PRs, each behind
   the start-up switch `--enable-writes` (off: the endpoint stays exactly phase 2):
   - [x] **3a · Jobs, audit, roles.** `_dtk_jobs` and `_dtk_audit_log` (created only by
     `dtk serve` with writes on), the four role lists, signed two-step confirmation
@@ -340,10 +342,14 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
     `suppress_alerts` (a proposal setting `suppress_until`, edited in place so the
     diff is one line per block) and `save_incident_labels` (a new versioned
     `incidents/<metric>/` file, since the project is a read-only checkout).
-  - [ ] **3d · `run_autotune`.** Advisory autotune as an in-process background
-    computation (a job whose result is the winner + the proposed YAML), followed by
-    `propose_metric_change`. Needs its own job kind: today's jobs are CLI
-    subprocesses, and `dtk autotune` writes files and persists runs.
+  - [x] **3d · `run_autotune`.** Advisory autotune as a background job whose
+    result is the winner plus the merged YAML (`get_job` → `proposal`), turned
+    into a change by `propose_autotune_result`. It runs as its own subprocess
+    (`python -m detectkit.control.advise`) rather than in-process: the engine is
+    CPU-bound Python and would stall every other tool call. It is read-only, takes
+    no lock and sits outside the one-pipeline-job gate. Role `editor`, not
+    `operator`: it changes nothing, and its only outcome is a proposal an editor
+    could open anyway.
 - [ ] **Phase 4 · The web on the platform.** `/api/v1`, the `dtk ui` frontend across
   projects, proposals in the editor, the audit view, the tune cockpit mounted under
   `/tune/…`, and the browser identity per open question 1.

@@ -135,7 +135,8 @@ the same lock your scheduler's runs take.
 | Tool | Does | Role |
 |---|---|---|
 | `run_pipeline` | `dtk run --select …`. `steps` defaults to `load,detect`, which sends no alert | `editor`; `operator` once `alert` is in `steps` |
-| `get_job` / `list_jobs` | a job's status, exit code and log tail | anyone |
+| `run_autotune` | an advisory autotune of one metric: the winner, nothing persisted | `editor` |
+| `get_job` / `list_jobs` | a job's status, exit code, log tail and result | anyone |
 | `preview_unlock` → `unlock` | clear stuck pipeline locks (`dtk unlock`) | `operator` |
 | `preview_clean` → `clean` | delete a metric's superseded rows (`dtk clean --execute`) | `admin` |
 
@@ -158,6 +159,18 @@ the same lock your scheduler's runs take.
 - **Audit.** Every write-tool call is appended to `_dtk_audit_log`: who,
   through which door, what, on which target, with which arguments, whether it
   was allowed, denied or failed, and which job it started.
+- **Advisory autotune.** `run_autotune` runs the `dtk autotune` search
+  (seasonality, detector type, threshold, window, the alert rule) over the
+  metric's loaded datapoints, as its own background process. It is advisory,
+  like the tune cockpit's Autotune mode: it takes no pipeline lock, never
+  blocks a run, and persists nothing — no `_dtk_autotune_runs` row, no
+  `__tuned_<id>.yml`, no detections. When the job is `done`, `get_job` returns
+  its `result`: the winning detector and parameters, the alert rule, the score
+  and the decision log. With `--config-writes` on, it also returns a
+  `proposal`, which is the metric's current YAML with the winner merged in.
+  `propose_autotune_result` submits that proposal. The search scores against `labels_yaml` if you pass it,
+  else against the metric's own labels (the newest `incidents/<metric>/` file),
+  else it runs unsupervised. One advisory autotune runs per project at a time.
 - **No tool sends an alert itself.** Only a spawned `dtk run` with the `alert`
   step does, the same as when your scheduler runs it.
 - **The state database must be served,** even for a trial: a spawned job has
@@ -191,6 +204,7 @@ dtk serve --enable-writes --identity-header X-User-Email \
 | `preview_delete_metric` → `propose_metric_delete` | a pull request removing a metric's file, in two steps | `admin` |
 | `preview_suppress_alerts` → `suppress_alerts` | silence a metric's alerts until a UTC time, in two steps | `operator` |
 | `save_incident_labels` | ground-truth incidents as a new `incidents/<metric>/` labels file | anyone identified |
+| `propose_autotune_result` | a finished `run_autotune` job's winner, merged into the metric → a pull request | `editor` |
 
 - **Validated first.** A proposal is checked the same way the `dtk ui` editor
   checks a save: the full metric config and every detector's parameters. An
@@ -218,6 +232,13 @@ dtk serve --enable-writes --identity-header X-User-Email \
   (`incidents/<metric>/<metric>[-<name>]-<UTC stamp>.yml`). Labels are never
   overwritten, and `dtk autotune` reads the newest file. Anyone the gateway
   identifies may label.
+- **Autotune results** become a change through `propose_autotune_result` with
+  the job's `job_id`. The winner replaces the detector the search tuned: the
+  same one the tune cockpit opens on, which is the first windowed detector.
+  Every other detector is kept verbatim. The alert rule lands on the first
+  alerting block, and the change is merged against the file as the default
+  branch holds it now. The file is re-emitted, so hand-written comments don't
+  survive. The pull request's diff shows every change.
 - **Runs use the default branch only.** `run_pipeline` runs the config the
   server was deployed with. It never runs an unmerged proposal.
 - **The bot.** Create a dedicated GitHub account, give it write access to the

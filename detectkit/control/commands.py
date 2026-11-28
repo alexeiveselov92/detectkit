@@ -89,3 +89,27 @@ def tune_argv(*, metric: str, profile: str | None) -> list[str]:
     if profile:
         argv += ["--profile", profile]
     return argv
+
+
+def advise_argv(
+    *,
+    metric: str,
+    from_date: str | None,
+    to_date: str | None,
+    scoring: str | None,
+    labels_path: str | None,
+    profile: str | None,
+) -> list[str]:
+    """The advisory autotune job (:mod:`detectkit.control.advise`) — persists nothing."""
+    argv = [sys.executable, "-m", "detectkit.control.advise", "--metric", metric]
+    if from_date:
+        argv += ["--from", from_date]
+    if to_date:
+        argv += ["--to", to_date]
+    if scoring:
+        argv += ["--scoring", scoring]
+    if labels_path:
+        argv += ["--labels", labels_path, "--delete-labels"]
+    if profile:
+        argv += ["--profile", profile]
+    return argv

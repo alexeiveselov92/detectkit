@@ -78,6 +78,7 @@ class _PlatformMixin(_InternalTablesBase):
         log_tail: str,
         started_at: datetime,
         finished_at: datetime | None,
+        result: Any = None,
     ) -> int:
         """Write the job's current state (a newer ``updated_at`` supersedes older rows)."""
         full_table_name = self._manager.get_full_table_name(TABLE_JOBS, use_internal=True)
@@ -92,6 +93,9 @@ class _PlatformMixin(_InternalTablesBase):
                 np.array([exit_code], dtype=np.int32) if exit_code is not None else np.array([None])
             ),
             "log_tail": np.array([log_tail], dtype=object),
+            "result_json": np.array(
+                [None if result is None else json_dumps_sorted(result)], dtype=object
+            ),
             "started_at": _ts(started_at),
             "finished_at": _ts(finished_at),
             "updated_at": _ts(now_utc_naive()),

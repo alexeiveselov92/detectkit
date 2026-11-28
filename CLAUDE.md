@@ -131,6 +131,11 @@ machine-local, so it holds only machine-specific setup.
   proposal. Phase 3c: `preview_suppress_alerts`→`suppress_alerts` (operator; a
   verified comment-preserving `suppress_until` text edit, `control/yaml_patch.py`)
   and `save_incident_labels` (any identified person; a new versioned labels file).
+  Phase 3d: `run_autotune` (editor) — an advisory autotune job (a
+  `python -m detectkit.control.advise` subprocess, read-only, persists nothing,
+  outside the pipeline-job gate, one per project) whose winner lands in
+  `_dtk_jobs.result_json`; `get_job` adds the merged-YAML `proposal`, and
+  `propose_autotune_result(job_id)` submits it.
 - **MCP server:** `dtk mcp` (extra `[mcp]`, SDK pinned `>=1.27,<2`) — a
   strictly read-only MCP stdio server over `_dtk_*` (10 tools: list/get
   metric+status, bounded query_datapoints/detections, replay_alerts via the

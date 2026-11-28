@@ -152,6 +152,7 @@ detectkit/
 │   ├── registry.py              # ProjectRegistry: several handles by project name (get(None) = the only one) + list_projects
 │   ├── roles.py / confirm.py    # RoleBook (env email lists, cumulative roles) / signed two-step confirmation tokens
 │   ├── proposals.py             # config changes as proposals: validate → plan (digest) → ConfigStore; LocalStore
+│   ├── yaml_patch.py            # verified in-place text edit (suppress_until) keeping comments; safe re-emit fallback
 │   ├── queries.py               # agent-facing JSON reads (list_metrics … get_server_info) + cockpit reads (overview, stats, clean_preview …)
 │   ├── actions.py               # mutations, each with an Actor: pipeline jobs (spawn the real CLI) + metric-file create/update/delete
 │   ├── actor.py / errors.py     # who acted (identity + via) / typed ControlError family (http_status per kind)
@@ -1711,6 +1712,20 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   `propose_metric_create` (editor), `preview_delete_metric` →
   `propose_metric_delete` (admin, two-step). Runs keep using the deployed
   (default-branch) config — never an unmerged proposal.
+  Phase 3c adds two more planned changes on the same stores:
+  `preview_suppress_alerts` → `suppress_alerts` (operator, token bound to
+  metric **and** deadline) — `plan_suppress` sets `suppress_until` on every
+  alerting block via `control/yaml_patch.py`, which edits the text at PyYAML
+  composer marks (after the last cleanly-ending pair of each block; replaces an
+  existing value) and **verifies** the result parses to exactly the intended data,
+  else falls back to a re-emit with `|` blocks for multi-line strings — so a
+  suppression PR is a one-line-per-block diff with comments intact; in `pr` mode
+  it takes effect only once merged and deployed. `save_incident_labels` (any
+  identified reader) — `plan_labels` validates against
+  `autotune/labels.parse_incident_labels` (declared `metric:` must match; at least
+  one incident) and adds a **new** versioned `incidents/<metric>/…-<stamp>.yml`
+  (`ChangeKind` `add_file`; never overwrites). Branch kinds read `dtk/suppress-…`
+  / `dtk/labels-…`.
 - **Image** — the root `Dockerfile` (python:3.12-slim, `serve` + server-backend
   drivers + duckdb, non-root, `ENTRYPOINT ["dtk"]`, `CMD ["serve"]`, host
   `0.0.0.0`) is built from source at each `v*` tag by `.github/workflows/image.yml`

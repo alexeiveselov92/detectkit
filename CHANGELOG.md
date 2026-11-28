@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`dtk serve`: alert suppression and incident labels as proposals** (RFC 0001,
+  phase 3c). Both need `--config-writes`.
+  - **`preview_suppress_alerts` → `suppress_alerts`** (role `operator`, two
+    steps). The confirmation token is bound to the metric and the deadline.
+    - It sets `suppress_until` on every alerting block of a metric.
+    - It edits the file text in place, so comments and layout are kept and the
+      PR changes one line per block. Every edit is verified against the parsed
+      result. A fallback re-emit keeps multi-line SQL as `|` blocks.
+    - In `pr` mode the suppression starts once the PR is merged and deployed.
+  - **`save_incident_labels`** (anyone identified).
+    - It validates labels in `dtk tune`'s Label-mode format.
+    - It adds them as a new versioned `incidents/<metric>/` file, the store
+      `dtk autotune` reads. Labels are never overwritten.
+    - The file is written in place in `local` mode, or arrives as a PR.
 - **`dtk serve --config-writes`: config changes as pull requests** (RFC 0001,
   phase 3b). This is opt-in and needs `--enable-writes`.
   - **The tools:** `get_metric_source` (the YAML on the default branch plus its

@@ -479,6 +479,42 @@ def _register_proposal_tools(
             ),
         )
 
+    @server.tool(description=WRITE_DESCRIPTIONS["preview_suppress_alerts"], annotations=previews)
+    async def preview_suppress_alerts(
+        ctx: Context, metric: str, until: str, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "preview_suppress_alerts",
+            ctx,
+            lambda a: w.preview_suppress_alerts(
+                platform, a, project=project, metric=metric, until=until
+            ),
+        )
+
+    @server.tool(description=WRITE_DESCRIPTIONS["suppress_alerts"], annotations=proposes)
+    async def suppress_alerts(
+        ctx: Context, metric: str, until: str, confirmation: str, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "suppress_alerts",
+            ctx,
+            lambda a: w.suppress_alerts(
+                platform, a, project=project, metric=metric, until=until, confirmation=confirmation
+            ),
+        )
+
+    @server.tool(description=WRITE_DESCRIPTIONS["save_incident_labels"], annotations=proposes)
+    async def save_incident_labels(
+        ctx: Context, metric: str, labels_yaml: str, name: str = "", project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "save_incident_labels",
+            ctx,
+            lambda a: w.save_incident_labels(
+                platform, a, project=project, metric=metric, labels_yaml=labels_yaml, name=name
+            ),
+        )
+
 
 WRITE_DESCRIPTIONS: dict[str, str] = {
     "run_pipeline": """Start `dtk run` for the metrics matching ``select``, as a background job.
@@ -584,5 +620,35 @@ WRITE_DESCRIPTIONS: dict[str, str] = {
         same metric, issued to the same person. In ``pr`` mode this opens a pull
         request removing the file; in ``local`` mode the file is archived and
         removed. Needs the ``admin`` role. Audited. ``project`` as in the read tools.
+        """,
+    "preview_suppress_alerts": """Step 1 of 2 for silencing a metric's alerts until a time.
+
+        Changes nothing. ``until`` is a UTC datetime (``2026-04-11 18:00:00``) or a
+        date. Shows the YAML with ``suppress_until`` set on every alerting block of the
+        metric (the rest of the file is kept as is where possible), what applying it
+        means in this mode, and a ``confirmation`` token valid for a few minutes, for
+        this metric, deadline and person only. While suppressed, the metric's alert
+        step is skipped; loading and detection keep running. Needs the ``operator``
+        role. ``project`` as in the read tools.
+        """,
+    "suppress_alerts": """Step 2 of 2: propose silencing a metric's alerts until ``until``.
+
+        Requires the ``confirmation`` token from ``preview_suppress_alerts`` for the
+        same metric and deadline, issued to the same person. In ``pr`` mode this opens
+        a pull request — the suppression starts only once it is merged and deployed,
+        so it is not an instant mute. In ``local`` mode the file is written and the
+        next run honors it. Needs the ``operator`` role. Audited. ``project`` as in
+        the read tools.
+        """,
+    "save_incident_labels": """Save ground-truth incidents for a metric, as a new labels file.
+
+        ``labels_yaml`` uses the labels format ``dtk tune``'s Label mode writes: a
+        mapping with ``metric`` (optional, must match), optional ``timezone``, and
+        ``incidents`` — a list of ``{start, end}`` spans or single ``{at}`` points, each
+        with an optional ``label``. It is validated, then written as a new versioned
+        file ``incidents/<metric>/<metric>[-<name>]-<UTC stamp>.yml`` (labels are never
+        overwritten; ``dtk autotune`` reads the newest). In ``pr`` mode that file
+        arrives as a pull request. Anyone identified may label. Audited. ``project``
+        as in the read tools.
         """,
 }

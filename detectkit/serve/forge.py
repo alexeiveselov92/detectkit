@@ -33,6 +33,8 @@ from detectkit.control.project import ProjectHandle
 from detectkit.control.proposals import ConfigChange
 
 BRANCH_PREFIX = "dtk/"
+# A readable branch kind for the changes whose ConfigChange.kind is generic.
+_BRANCH_KIND = {"suppress": "suppress", "label": "labels"}
 _API_VERSION = "2022-11-28"
 _TIMEOUT = 20.0
 
@@ -137,7 +139,7 @@ class GitHubStore:
         base = self.base_branch()
         repo_path = self.repo_path(project, change.path)
         current = self._get_file(repo_path, base)
-        if change.kind == "create":
+        if change.kind in ("create", "add_file"):
             if current is not None:
                 raise ConflictError(f"{repo_path} already exists on {base}")
         else:
@@ -152,7 +154,8 @@ class GitHubStore:
         head_sha = self._request("GET", f"/git/ref/heads/{quote(base)}", ok=(200,)).json()[
             "object"
         ]["sha"]
-        branch = f"{BRANCH_PREFIX}{change.kind}-{_safe_branch_part(change.metric)}-{secrets.token_hex(3)}"
+        kind = _BRANCH_KIND.get(change.summary.split(" ", 1)[0], change.kind)
+        branch = f"{BRANCH_PREFIX}{kind}-{_safe_branch_part(change.metric)}-{secrets.token_hex(3)}"
         self._request(
             "POST", "/git/refs", ok=(201,), json={"ref": f"refs/heads/{branch}", "sha": head_sha}
         )
@@ -242,14 +245,21 @@ class GitHubStore:
 
     @staticmethod
     def _pr_body(project: ProjectHandle, change: ConfigChange, actor: Actor, repo_path: str) -> str:
-        verb = {"update": "Updates", "create": "Creates", "delete": "Deletes"}[change.kind]
+        verb = {"update": "Updates", "create": "Creates", "delete": "Deletes", "add_file": "Adds"}[
+            change.kind
+        ]
         lines = [
-            f"{verb} `{repo_path}` (project `{project.name}`).",
+            f"{verb} `{repo_path}` (project `{project.name}`): {change.summary}.",
             "",
             f"- **Requested by:** {actor.identity or 'anonymous'}, via `{actor.via}` "
             "(detectkit's hosted platform, `dtk serve`)",
         ]
-        if change.kind != "delete":
+        if change.kind == "add_file":
+            lines.append(
+                "- **Validated** before this PR was opened against the incident-labels schema "
+                "(`dtk autotune` reads the newest labels file)."
+            )
+        elif change.kind != "delete":
             lines.append(
                 "- **Validated** before this PR was opened: the full metric config and every "
                 "detector's parameters."

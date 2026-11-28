@@ -336,10 +336,14 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
     App for v1) and `local` mode; `get_metric_source` / `list_proposals`,
     `propose_metric_change` / `propose_metric_create`, `preview_delete_metric` →
     `propose_metric_delete`. Default-branch-only runs.
-  - [ ] **3c · Alert suppression, labels, autotune.** `preview_suppress_alerts` →
-    `suppress_alerts` (a proposal setting `suppress_until`), `save_incident_labels`
-    (as a proposal of `incidents/<metric>/` files, since the project is a read-only
-    checkout), and `run_autotune` (advisory; its winner becomes a proposal).
+  - [x] **3c · Alert suppression and labels.** `preview_suppress_alerts` →
+    `suppress_alerts` (a proposal setting `suppress_until`, edited in place so the
+    diff is one line per block) and `save_incident_labels` (a new versioned
+    `incidents/<metric>/` file, since the project is a read-only checkout).
+  - [ ] **3d · `run_autotune`.** Advisory autotune as an in-process background
+    computation (a job whose result is the winner + the proposed YAML), followed by
+    `propose_metric_change`. Needs its own job kind: today's jobs are CLI
+    subprocesses, and `dtk autotune` writes files and persists runs.
 - [ ] **Phase 4 · The web on the platform.** `/api/v1`, the `dtk ui` frontend across
   projects, proposals in the editor, the audit view, the tune cockpit mounted under
   `/tune/…`, and the browser identity per open question 1.

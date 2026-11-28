@@ -467,6 +467,11 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
     (`DTK_SERVE_GIT_TOKEN`) that names the person who asked. Nothing is live
     until it is merged.
   - `--config-writes local` writes in place instead.
+  - The same mode also has `preview_suppress_alerts` → `suppress_alerts`
+    (operator). They set `suppress_until` on the metric's alerting blocks. In
+    `pr` mode the suppression starts only after the PR is merged and deployed.
+  - It also has `save_incident_labels`, open to anyone identified. It adds a new
+    versioned `incidents/<metric>/` labels file.
 
 ## Common workflows
 

@@ -438,3 +438,117 @@ def propose_metric_delete(
         run=run,
         detail_key="pull_request",
     )
+
+
+# ── alert suppression + incident labels (phase 3c) ──────────────────────────
+
+
+def preview_suppress_alerts(
+    platform: Platform, actor: Actor, *, project: str | None, metric: str, until: str
+) -> dict[str, Any]:
+    rt = platform.runtime(project)
+    store = _store(platform)
+    params = {"metric": metric, "until": until}
+
+    def run() -> dict[str, Any]:
+        change, kept = proposals.plan_suppress(rt.handle, store, metric, until)
+        target = f"{metric}@{until.strip()}"
+        token, expires = platform.confirmer.issue(
+            action="suppress_alerts", project=rt.handle.name, target=target, actor=actor.identity
+        )
+        _path, config = rt.handle.require_metric(metric)
+        return {
+            "project": rt.handle.name,
+            "metric": metric,
+            "until": until.strip(),
+            "alerting_blocks": len(config.alerting or []),
+            "mode": store.mode,
+            "effect": (
+                "opens a pull request; suppression starts once it is merged and deployed"
+                if store.mode == "pr"
+                else "writes the file; the next run's alert step honors it"
+            ),
+            "layout_kept": kept,
+            "proposed_yaml": change.text,
+            "base_digest": change.base_digest,
+            "confirmation": token,
+            "confirmation_expires_at": expires,
+        }
+
+    return _perform(
+        platform,
+        rt,
+        actor,
+        "preview_suppress_alerts",
+        Role.operator,
+        target=metric,
+        params=params,
+        run=run,
+    )
+
+
+def suppress_alerts(
+    platform: Platform,
+    actor: Actor,
+    *,
+    project: str | None,
+    metric: str,
+    until: str,
+    confirmation: str,
+) -> dict[str, Any]:
+    rt = platform.runtime(project)
+    store = _store(platform)
+    params = {"metric": metric, "until": until}
+
+    def run() -> dict[str, Any]:
+        platform.confirmer.check(
+            confirmation,
+            action="suppress_alerts",
+            project=rt.handle.name,
+            target=f"{metric}@{(until or '').strip()}",
+            actor=actor.identity,
+        )
+        change, _kept = proposals.plan_suppress(rt.handle, store, metric, until)
+        return {"project": rt.handle.name, **store.submit(rt.handle, change, actor)}
+
+    return _perform(
+        platform,
+        rt,
+        actor,
+        "suppress_alerts",
+        Role.operator,
+        target=metric,
+        params=params,
+        run=run,
+        detail_key="pull_request",
+    )
+
+
+def save_incident_labels(
+    platform: Platform,
+    actor: Actor,
+    *,
+    project: str | None,
+    metric: str,
+    labels_yaml: str,
+    name: str,
+) -> dict[str, Any]:
+    rt = platform.runtime(project)
+    store = _store(platform)
+    params = {"metric": metric, "name": name, "bytes": len(labels_yaml or "")}
+
+    def run() -> dict[str, Any]:
+        change = proposals.plan_labels(rt.handle, store, metric, labels_yaml, name)
+        return {"project": rt.handle.name, **store.submit(rt.handle, change, actor)}
+
+    return _perform(
+        platform,
+        rt,
+        actor,
+        "save_incident_labels",
+        Role.reader,
+        target=metric,
+        params=params,
+        run=run,
+        detail_key="pull_request",
+    )

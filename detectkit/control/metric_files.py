@@ -196,6 +196,17 @@ def _normalized(text: str) -> str:
     return text if text.endswith("\n") else text + "\n"
 
 
+def planned_create_path(*, project_root: Path, config: MetricConfig, folder: str = "") -> Path:
+    """Where :func:`create_metric_file` would write *config* (validated folder, safe stem)."""
+    target_dir = _resolve_folder(project_root / "metrics", folder)
+    return target_dir / f"{safe_metric_stem(config.name)}.yml"
+
+
+def ensure_unique_name(project_root: Path, name: str, exclude: Path | None = None) -> None:
+    """Refuse *name* when another live metric file under ``metrics/`` already uses it."""
+    _ensure_unique_name(project_root / "metrics", name, exclude)
+
+
 def create_metric_file(*, project_root: Path, text: str, folder: str = "") -> MetricWrite:
     """Validate *text* and write it as a new ``metrics/[<folder>/]<name>.yml``.
 

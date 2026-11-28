@@ -8,6 +8,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`dtk serve --config-writes`: config changes as pull requests** (RFC 0001,
+  phase 3b). This is opt-in and needs `--enable-writes`.
+  - **The tools:** `get_metric_source` (the YAML on the default branch plus its
+    `digest`), `list_proposals`, `propose_metric_change` and
+    `propose_metric_create` (role `editor`), and `preview_delete_metric` →
+    `propose_metric_delete` (role `admin`, two steps).
+  - **Validated first.** Each change is validated like the `dtk ui` editor: the
+    full config and every detector's params.
+  - **No silent overwrites.** A change needs the `digest` it was based on, and it
+    is refused if the file changed meanwhile.
+  - **In `pr` mode** a bot account opens one pull request per change. Its token is
+    in `DTK_SERVE_GIT_TOKEN`, read from the environment only.
+    - It creates a `dtk/…` branch from the default branch, commits with a
+      `Requested-by:` trailer, and opens the PR with the requester named.
+    - It uses only the GitHub REST API: no clone and no `git` binary, so replicas
+      stay stateless. GitHub Enterprise Server works through `--git-api-url`.
+    - `--git-path` places the project inside the repository.
+    - Nothing is live until a person merges, and `run_pipeline` never runs an
+      unmerged proposal.
+  - **`local` mode** writes in place with the `metrics/.history/` archive, for a
+    single machine.
 - **`dtk serve --enable-writes`: agents can act, not only read** (RFC 0001,
   phase 3a). This is opt-in. Without the flag, the endpoint is the read-only one
   below.

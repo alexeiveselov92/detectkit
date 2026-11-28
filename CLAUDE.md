@@ -122,7 +122,13 @@ machine-local, so it holds only machine-specific setup.
   every call in `_dtk_audit_log`, cumulative roles from `DTK_SERVE_EDITORS` /
   `_OPERATORS` / `_ADMINS` (no identity ⇒ read-only), signed two-step tokens for
   destructive actions. Platform tables are created only by that path, never by
-  `ensure_tables()`. Config proposals are phase 3b.
+  `ensure_tables()`. `--config-writes pr|local` (phase 3b) adds config proposals —
+  `get_metric_source` (digest) → `propose_metric_change` / `_create` /
+  `preview_delete_metric`→`propose_metric_delete`, validated first; in `pr` mode a
+  bot (env-only `DTK_SERVE_GIT_TOKEN`) opens a branch + commit + PR via the GitHub
+  REST API only (`serve/forge.py`, no clone, stateless), naming the requester;
+  `local` writes in place with the `.history/` archive. Runs never use an unmerged
+  proposal.
 - **MCP server:** `dtk mcp` (extra `[mcp]`, SDK pinned `>=1.27,<2`) — a
   strictly read-only MCP stdio server over `_dtk_*` (10 tools: list/get
   metric+status, bounded query_datapoints/detections, replay_alerts via the

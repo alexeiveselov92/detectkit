@@ -15,6 +15,7 @@ from pathlib import Path
 from detectkit.serve.errors import ServeError
 
 TOKEN_ENV = "DTK_SERVE_MCP_TOKEN"
+GIT_TOKEN_ENV = "DTK_SERVE_GIT_TOKEN"
 _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -33,6 +34,12 @@ class ServeSettings:
     allow_local_state: bool = False
     tool_timeout: float = 60.0
     enable_writes: bool = False
+    config_writes: str | None = None  # None (off) | "pr" | "local"
+    git_repo: str | None = None
+    git_token: str | None = field(default=None, repr=False)
+    git_base: str | None = None
+    git_paths: tuple[str, ...] = ()
+    git_api_url: str = "https://api.github.com"
 
     def __post_init__(self) -> None:
         if not self.projects:
@@ -61,13 +68,45 @@ class ServeSettings:
                     "--enable-writes can't use a local DuckDB state file: the jobs it "
                     "starts must write the same file this server holds open"
                 )
+        if self.config_writes is not None:
+            if self.config_writes not in ("pr", "local"):
+                raise ServeError("--config-writes must be 'pr' or 'local'")
+            if not self.enable_writes:
+                raise ServeError("--config-writes needs --enable-writes")
+            if self.config_writes == "pr":
+                if not self.git_repo:
+                    raise ServeError("--config-writes pr needs --git-repo OWNER/NAME")
+                if not self.git_token:
+                    raise ServeError(
+                        f"--config-writes pr needs {GIT_TOKEN_ENV}: the bot account's token "
+                        "that opens the pull requests"
+                    )
+        self.parsed_git_paths()  # validate early
 
     @property
     def identity_header_key(self) -> str | None:
         """The identity header, lowercased (ASGI header names are lowercase)."""
         return self.identity_header.lower() if self.identity_header else None
 
+    def parsed_git_paths(self) -> tuple[str, dict[str, str]]:
+        """``(default_prefix, {project: prefix})`` from ``--git-path`` values.
 
-def token_from_env() -> str | None:
-    value = os.environ.get(TOKEN_ENV, "").strip()
+        A bare value is the repository folder holding every project (one project:
+        where it lives in the repo); ``name=folder`` sets one project's folder.
+        """
+        default = ""
+        per: dict[str, str] = {}
+        for raw in self.git_paths:
+            if "=" in raw:
+                name, _, prefix = raw.partition("=")
+                if not name.strip():
+                    raise ServeError(f"--git-path {raw!r}: empty project name")
+                per[name.strip()] = prefix.strip().strip("/")
+            else:
+                default = raw.strip().strip("/")
+        return default, per
+
+
+def token_from_env(name: str = TOKEN_ENV) -> str | None:
+    value = os.environ.get(name, "").strip()
     return value or None

@@ -143,4 +143,28 @@ def _build_platform(
         platform.prepare()
     except ControlError as exc:
         raise ServeError(f"--enable-writes: {exc}") from exc
+    if settings.config_writes == "local":
+        from detectkit.control.proposals import LocalStore  # noqa: PLC0415
+
+        platform.config_store = LocalStore(platform.jobs_for)
+    elif settings.config_writes == "pr":
+        from detectkit.serve.forge import GitHubStore  # noqa: PLC0415
+
+        default_path, per_project = settings.parsed_git_paths()
+        assert settings.git_repo and settings.git_token
+        try:
+            store = GitHubStore(
+                repo=settings.git_repo,
+                token=settings.git_token,
+                api_url=settings.git_api_url,
+                base=settings.git_base,
+                paths=per_project,
+                default_path=default_path,
+                log=log,
+            )
+            base = store.base_branch()  # fail fast on a bad token / repo
+        except ControlError as exc:
+            raise ServeError(f"--config-writes pr: {exc}") from exc
+        platform.config_store = store
+        (log or print)(f"  config writes: pull requests on {settings.git_repo} (base {base})")
     return platform

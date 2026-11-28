@@ -151,6 +151,7 @@ detectkit/
 │   ├── project.py               # ProjectHandle (config, in-scope metrics, state manager, lock, on_action) + read-only load_project
 │   ├── registry.py              # ProjectRegistry: several handles by project name (get(None) = the only one) + list_projects
 │   ├── roles.py / confirm.py    # RoleBook (env email lists, cumulative roles) / signed two-step confirmation tokens
+│   ├── proposals.py             # config changes as proposals: validate → plan (digest) → ConfigStore; LocalStore
 │   ├── queries.py               # agent-facing JSON reads (list_metrics … get_server_info) + cockpit reads (overview, stats, clean_preview …)
 │   ├── actions.py               # mutations, each with an Actor: pipeline jobs (spawn the real CLI) + metric-file create/update/delete
 │   ├── actor.py / errors.py     # who acted (identity + via) / typed ControlError family (http_status per kind)
@@ -177,7 +178,8 @@ detectkit/
 │   ├── mcp_app.py               # stateless FastMCP: list_projects + the 10 read tools (+ project arg), bounded, identity-logged
 │   ├── app.py                   # ASGI: /health (no auth, no DB) + the bearer gate in front of /mcp
 │   ├── platform.py              # --enable-writes: per-project JobManager, _dtk_jobs persistence loop, _dtk_audit_log
-│   ├── write_tools.py           # run_pipeline / get_job / list_jobs / preview_unlock→unlock / preview_clean→clean
+│   ├── write_tools.py           # run_pipeline / get_job / list_jobs / preview_unlock→unlock / preview_clean→clean + proposals
+│   ├── forge.py                 # GitHubStore: pr-mode ConfigStore over the GitHub REST API (branch → commit → PR, bot PAT)
 │   └── server.py / errors.py    # run_serve (Uvicorn) + ServeError / friendly extra-missing error
 └── utils/                       # datetime, json (sorted/orjson), env interpolation, stats
 ```
@@ -1688,6 +1690,27 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   served state DB even with `--allow-local-state` (the spawned job must write
   the same database the server holds); spawned commands get the environment
   minus `DTK_SERVE_*`.
+- **Config proposals (`--config-writes pr|local`, phase 3b)** — every config
+  change goes through `control/proposals.py`: validate (`parse_metric_text` — full
+  `MetricConfig` + deep detector params), **plan** against the store's current text
+  (`plan_update` requires the `base_digest` from `get_metric_source` and refuses a
+  stale one or a no-op; renames/creates refuse a name used anywhere under
+  `metrics/`; create paths via `metric_files.planned_create_path`), then
+  `ConfigStore.submit`. Two stores: `LocalStore` (writes in place through the
+  existing metric-file actions, `.history/` archive — single-box) and
+  `serve/forge.py:GitHubStore` — **GitHub REST only** (no clone, no `git` binary,
+  stateless across replicas): read `contents` on the base branch, re-check the
+  digest at submit, create `dtk/<kind>-<metric>-<id>` from the base head, `PUT`/
+  `DELETE` the file there (commit trailer `Requested-by: <actor> (via …)`), open
+  the PR (body names the requester; "nothing is live until merged"), delete the
+  branch if the PR step fails. Auth: a bot account's PAT in env-only
+  `DTK_SERVE_GIT_TOKEN` (stripped from spawned jobs with every `DTK_SERVE_*`);
+  `--git-path folder|project=folder` maps projects into the repo; the base
+  branch is probed at start-up so a bad token fails fast. Tools:
+  `get_metric_source` / `list_proposals` (reads), `propose_metric_change` /
+  `propose_metric_create` (editor), `preview_delete_metric` →
+  `propose_metric_delete` (admin, two-step). Runs keep using the deployed
+  (default-branch) config — never an unmerged proposal.
 - **Image** — the root `Dockerfile` (python:3.12-slim, `serve` + server-backend
   drivers + duckdb, non-root, `ENTRYPOINT ["dtk"]`, `CMD ["serve"]`, host
   `0.0.0.0`) is built from source at each `v*` tag by `.github/workflows/image.yml`

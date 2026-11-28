@@ -324,9 +324,20 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
   HTTP (stateless, string ids echoed, bounded), the refusal of a local DuckDB state file,
   and a container image. This is the first deployable piece: agents read through the
   gateway.
-- [ ] **Phase 3 · Actions.** `_dtk_jobs`, `_dtk_audit_log`, roles, the two-step rule, the
-  write tools behind the start-up switch, config changes as PRs (`pr` mode) with
-  default-branch-only runs. Agents drive the platform.
+- [ ] **Phase 3 · Actions.** Agents drive the platform. Shipped in three PRs, each behind
+  the start-up switch `--enable-writes` (off: the endpoint stays exactly phase 2):
+  - [x] **3a · Jobs, audit, roles.** `_dtk_jobs` and `_dtk_audit_log` (created only by
+    `dtk serve` with writes on), the four role lists, signed two-step confirmation
+    tokens, and the tools that need no config change: `run_pipeline`, `get_job` /
+    `list_jobs`, `preview_unlock` → `unlock`, `preview_clean` → `clean`. Writes need a
+    served state database even with `--allow-local-state`.
+  - [ ] **3b · Config proposals.** `pr` mode (branch + commit + pull request by a bot
+    naming the actor) and `local` mode; `propose_metric_change` / `propose_metric_create`,
+    `preview_delete_metric` → `propose_metric_delete`, and `run_autotune` (advisory, its
+    winner becomes a proposal). Default-branch-only runs.
+  - [ ] **3c · Alert suppression and labels.** `preview_suppress_alerts` →
+    `suppress_alerts` (a proposal setting `suppress_until`) and `save_incident_labels`
+    (where labels live when the project is a read-only checkout is decided there).
 - [ ] **Phase 4 · The web on the platform.** `/api/v1`, the `dtk ui` frontend across
   projects, proposals in the editor, the audit view, the tune cockpit mounted under
   `/tune/…`, and the browser identity per open question 1.

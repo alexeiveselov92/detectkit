@@ -20,12 +20,15 @@ import hmac
 import json
 from collections.abc import Awaitable, Callable, MutableMapping
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from detectkit import __version__
 from detectkit.control.registry import ProjectRegistry
 from detectkit.serve.mcp_app import build_hosted_mcp
 from detectkit.serve.settings import ServeSettings
+
+if TYPE_CHECKING:
+    from detectkit.serve.platform import Platform
 
 Scope = MutableMapping[str, Any]
 Message = MutableMapping[str, Any]
@@ -45,10 +48,13 @@ async def _send_json(send: Send, status: int, body: dict[str, Any], **headers: s
 class _Gate:
     """Pure-ASGI front: ``/health`` unauthenticated, everything else behind the bearer."""
 
-    def __init__(self, app: ASGIApp, registry: ProjectRegistry, token: str | None) -> None:
+    def __init__(
+        self, app: ASGIApp, registry: ProjectRegistry, token: str | None, *, writes: bool
+    ) -> None:
         self._app = app
         self._registry = registry
         self._expected = f"Bearer {token}".encode() if token else None
+        self._writes = writes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -58,7 +64,12 @@ class _Gate:
             await _send_json(
                 send,
                 200,
-                {"status": "ok", "version": __version__, "projects": self._registry.names},
+                {
+                    "status": "ok",
+                    "version": __version__,
+                    "projects": self._registry.names,
+                    "writes": self._writes,
+                },
             )
             return
         if self._expected is not None:
@@ -80,8 +91,15 @@ def build_app(
     *,
     log: Callable[[str], None] | None = None,
 ) -> ASGIApp:
-    """The whole ``dtk serve`` app (an ASGI callable)."""
-    mcp_server = build_hosted_mcp(registry, settings, log=log)
+    """The whole ``dtk serve`` app (an ASGI callable).
+
+    With ``settings.enable_writes`` it also builds the write side
+    (:class:`~detectkit.serve.platform.Platform`): creates ``_dtk_jobs`` /
+    ``_dtk_audit_log`` in every project's state database, registers the write
+    tools, and runs the job-persistence loop for the app's lifetime.
+    """
+    platform = _build_platform(registry, settings, log) if settings.enable_writes else None
+    mcp_server = build_hosted_mcp(registry, settings, log=log, platform=platform)
     inner = mcp_server.streamable_http_app()
 
     # The stateless session manager must run for the app's lifetime; FastMCP's
@@ -90,12 +108,39 @@ def build_app(
 
     @asynccontextmanager
     async def lifespan(app: Any) -> Any:
+        if platform is not None:
+            platform.start()
         try:
             async with original(app) as state:
                 yield state
         finally:
+            if platform is not None:
+                platform.shutdown()
             registry.close()
 
     inner.router.lifespan_context = lifespan
     token = None if settings.insecure_no_auth else settings.token
-    return _Gate(inner, registry, token)
+    return _Gate(inner, registry, token, writes=platform is not None)
+
+
+def _build_platform(
+    registry: ProjectRegistry, settings: ServeSettings, log: Callable[[str], None] | None
+) -> Platform:
+    from detectkit.control.confirm import Confirmer  # noqa: PLC0415
+    from detectkit.control.errors import ControlError  # noqa: PLC0415
+    from detectkit.control.roles import RoleBook  # noqa: PLC0415
+    from detectkit.serve.errors import ServeError  # noqa: PLC0415
+    from detectkit.serve.platform import Platform, new_confirm_secret  # noqa: PLC0415
+
+    secret = settings.token or new_confirm_secret()
+    platform = Platform(
+        registry,
+        roles=RoleBook.from_env(),
+        confirmer=Confirmer.from_secret(secret),
+        log=log or (lambda line: print(line, flush=True)),
+    )
+    try:
+        platform.prepare()
+    except ControlError as exc:
+        raise ServeError(f"--enable-writes: {exc}") from exc
+    return platform

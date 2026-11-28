@@ -31,11 +31,21 @@ def run_serve(settings: ServeSettings, *, echo: Callable[[str], None] | None = N
     registry = open_projects(settings)
     app = build_app(registry, settings, log=say)
     auth = "none (insecure, loopback only)" if settings.insecure_no_auth else "bearer"
+    mode = "writes enabled" if settings.enable_writes else "read-only"
     say(
-        f"dtk serve: http://{settings.host}:{settings.port}  /mcp (read-only)  /health  "
+        f"dtk serve: http://{settings.host}:{settings.port}  /mcp ({mode})  /health  "
         f"projects={','.join(registry.names)}  auth={auth}  "
         f"identity_header={settings.identity_header or '-'}"
     )
+    if settings.enable_writes:
+        from detectkit.control.roles import RoleBook  # noqa: PLC0415
+
+        counts = RoleBook.from_env().counts()
+        say(
+            "  roles: "
+            + "  ".join(f"{k}={v}" for k, v in counts.items())
+            + "  (anyone else identified: reader; no identity: read-only)"
+        )
     for row in registry.list_projects()["projects"]:
         say(
             f"  project {row['name']}: metrics={row['metric_count']} "

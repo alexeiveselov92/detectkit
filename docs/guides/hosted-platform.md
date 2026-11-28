@@ -5,9 +5,11 @@ any number of projects. It puts the same read tools as [`dtk mcp`](mcp.md) on
 an HTTP endpoint, so your team's assistants can reach your monitoring through a
 company **MCP gateway** without anyone running detectkit on a laptop.
 
-What ships today is the **read-only MCP endpoint**. A web app and actions
-(running the pipeline, proposing config changes, an audit log) come in later
-releases. The design is in
+It is **read-only by default**. With `--enable-writes`, agents can also start
+pipeline runs, unlock and clean through it. Every action is checked against
+the person's role and written to an audit log. See
+[Actions](#actions---enable-writes). Config proposals and a web app come in
+later releases. The design is in
 [RFC 0001](https://github.com/alexeiveselov92/detectkit/blob/main/docs/rfcs/0001-hosted-control-plane.md).
 
 | | `dtk mcp` | `dtk serve` |
@@ -15,7 +17,7 @@ releases. The design is in
 | Transport | stdio, launched by one MCP client | Streamable HTTP at `/mcp` |
 | Projects | one | several (`list_projects`) |
 | Auth | none (local process) | a bearer token from the gateway, plus the person's identity in a header |
-| Writes | none | none yet |
+| Writes | none | opt-in: runs, unlock, clean (`--enable-writes`) |
 | Who runs it | each user | one deployment for the team |
 
 ## Install
@@ -122,13 +124,56 @@ usually waits on every backend of a route, so one slow query would otherwise
 hold up everyone. A call that runs out of time returns an error that asks you
 to narrow the window or limit.
 
+## Actions (`--enable-writes`)
+
+Start the server with `--enable-writes` to register the write tools. Each one
+starts the real `dtk` command as a background job, exactly as if it were typed
+into a terminal in the project directory. The job takes its own pipeline lock,
+the same lock your scheduler's runs take.
+
+| Tool | Does | Role |
+|---|---|---|
+| `run_pipeline` | `dtk run --select …`. `steps` defaults to `load,detect`, which sends no alert | `editor`; `operator` once `alert` is in `steps` |
+| `get_job` / `list_jobs` | a job's status, exit code and log tail | anyone |
+| `preview_unlock` → `unlock` | clear stuck pipeline locks (`dtk unlock`) | `operator` |
+| `preview_clean` → `clean` | delete a metric's superseded rows (`dtk clean --execute`) | `admin` |
+
+- **Roles** come from email lists in the environment: `DTK_SERVE_EDITORS`,
+  `DTK_SERVE_OPERATORS` and `DTK_SERVE_ADMINS`, separated by commas or spaces
+  and matched without regard to case. Each role includes the ones below it.
+  Anyone else the gateway identifies is a `reader`. A request **without** an
+  identity can read but never act. `--enable-writes` therefore requires
+  `--identity-header`.
+- **Two steps for destructive actions.** `preview_unlock` and `preview_clean`
+  change nothing. They show what would change and return a `confirmation`
+  token, which `unlock` / `clean` require. A token is signed. It is valid for
+  five minutes, for that exact target and project, and for the person it was
+  issued to. Replicas that share `DTK_SERVE_MCP_TOKEN` verify each other's
+  tokens.
+- **Jobs** are written to the `_dtk_jobs` table when they start, every few
+  seconds while they run, and when they end. `get_job` therefore answers from
+  any replica, and the history survives a restart. One pipeline job runs per
+  project at a time.
+- **Audit.** Every write-tool call is appended to `_dtk_audit_log`: who,
+  through which door, what, on which target, with which arguments, whether it
+  was allowed, denied or failed, and which job it started.
+- **No tool sends an alert itself.** Only a spawned `dtk run` with the `alert`
+  step does, the same as when your scheduler runs it.
+- **The state database must be served,** even for a trial: a spawned job has
+  to write to the same database the server holds open. Neither table is ever
+  created unless you pass `--enable-writes`.
+
+Write tools never start with `list_`, `get_`, `query_` or `replay_`. A
+gateway that should allow a group to read only can keep the selector
+`^(list|get|query|replay)_` on that group's route.
+
 ## Health
 
 `GET /health` takes no auth and touches no database. It returns the version
 and the project names, for liveness and readiness probes:
 
 ```json
-{"status": "ok", "version": "0.67.2", "projects": ["monitoring"]}
+{"status": "ok", "version": "0.67.2", "projects": ["monitoring"], "writes": false}
 ```
 
 The container image's `HEALTHCHECK` uses it.
@@ -150,6 +195,8 @@ Everything comes from flags or environment variables. None of it lives in
 | — | `DTK_SERVE_MCP_TOKEN` | **required** | the gateway's bearer |
 | `--insecure-no-auth` | — | off | local trial, loopback only |
 | `--allow-local-state` | — | off | local trial with a DuckDB file |
+| `--enable-writes` | `DTK_SERVE_ENABLE_WRITES` | off | the write tools + job/audit tables |
+| — | `DTK_SERVE_EDITORS` / `_OPERATORS` / `_ADMINS` | empty | role email lists |
 
 ## Container image
 

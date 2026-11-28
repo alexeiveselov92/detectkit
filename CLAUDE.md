@@ -116,7 +116,13 @@ machine-local, so it holds only machine-specific setup.
   **stateless** Streamable HTTP at `/mcp`, several projects (`ProjectRegistry`),
   bearer from env-only `DTK_SERVE_MCP_TOKEN`, identity from `--identity-header`
   (logged per call), each call bounded by `--tool-timeout`, `/health` unauthed and
-  DB-free, local DuckDB state refused. Read-only — actions are phase 3.
+  DB-free, local DuckDB state refused. Read-only by default; `--enable-writes`
+  (phase 3a) adds `run_pipeline` / `get_job` / `list_jobs` / `preview_unlock`→`unlock`
+  / `preview_clean`→`clean` — real `dtk` subprocess jobs persisted to `_dtk_jobs`,
+  every call in `_dtk_audit_log`, cumulative roles from `DTK_SERVE_EDITORS` /
+  `_OPERATORS` / `_ADMINS` (no identity ⇒ read-only), signed two-step tokens for
+  destructive actions. Platform tables are created only by that path, never by
+  `ensure_tables()`. Config proposals are phase 3b.
 - **MCP server:** `dtk mcp` (extra `[mcp]`, SDK pinned `>=1.27,<2`) — a
   strictly read-only MCP stdio server over `_dtk_*` (10 tools: list/get
   metric+status, bounded query_datapoints/detections, replay_alerts via the

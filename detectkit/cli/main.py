@@ -703,6 +703,15 @@ def mcp(project_dir: str | None, select: str, profile: str | None) -> None:
     is_flag=True,
     help="Allow a local DuckDB state file (local trial only; it is single-writer)",
 )
+@click.option(
+    "--enable-writes",
+    is_flag=True,
+    envvar="DTK_SERVE_ENABLE_WRITES",
+    help=(
+        "Register the write tools (run_pipeline, unlock, clean) and the job/audit "
+        "tables. Roles come from DTK_SERVE_EDITORS / _OPERATORS / _ADMINS."
+    ),
+)
 def serve(
     projects: tuple[Path, ...],
     host: str,
@@ -713,9 +722,10 @@ def serve(
     tool_timeout: float,
     insecure_no_auth: bool,
     allow_local_state: bool,
+    enable_writes: bool,
 ) -> None:
     """
-    Serve the hosted platform: a read-only MCP endpoint over HTTP.
+    Serve the hosted platform: an MCP endpoint over HTTP (read-only by default).
 
     For a company MCP gateway in front: Streamable HTTP at /mcp (stateless, JSON
     responses), guarded by a static bearer the gateway sends (DTK_SERVE_MCP_TOKEN,
@@ -726,6 +736,9 @@ def serve(
     The state database must be served (ClickHouse, PostgreSQL, MySQL/MariaDB,
     MotherDuck) — a local DuckDB file is refused. Needs the `[serve]` extra:
     pip install 'detectkit[serve]'.
+
+    --enable-writes adds tools that start real `dtk` jobs (run_pipeline, unlock,
+    clean), each checked against the caller's role and written to _dtk_audit_log.
 
     Examples:
         DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0
@@ -744,6 +757,7 @@ def serve(
         tool_timeout=tool_timeout,
         insecure_no_auth=insecure_no_auth,
         allow_local_state=allow_local_state,
+        enable_writes=enable_writes,
     )
 
 

@@ -27,9 +27,10 @@ from __future__ import annotations
 
 import functools
 import sys
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
+from detectkit.control.actor import Actor
 from detectkit.control.errors import ControlError
 from detectkit.control.registry import ProjectRegistry
 from detectkit.mcp import tools as _tools
@@ -40,6 +41,8 @@ from detectkit.serve.settings import ServeSettings
 
 if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
+
+    from detectkit.serve.platform import Platform
 
 try:  # FastMCP resolves the tools' ``ctx: Context`` annotation from this module's globals
     from mcp.server.fastmcp import Context
@@ -82,8 +85,10 @@ def build_hosted_mcp(
     settings: ServeSettings,
     *,
     log: Callable[[str], None] | None = None,
+    platform: Platform | None = None,
 ) -> FastMCP:
-    """A stateless FastMCP server with ``list_projects`` + the 10 read tools."""
+    """A stateless FastMCP server: ``list_projects`` + the 10 read tools, and —
+    when *platform* is given (``--enable-writes``) — the phase-3a write tools."""
     import anyio  # noqa: PLC0415 - an SDK dependency, imported with it
     from mcp.server.transport_security import TransportSecuritySettings  # noqa: PLC0415
     from mcp.types import ToolAnnotations  # noqa: PLC0415
@@ -96,7 +101,14 @@ def build_hosted_mcp(
             "Read access to detectkit monitoring projects: metric configs, loaded "
             "datapoints, detector results, replayed alert history, autotune runs "
             "and labeled incidents. Start with `list_projects`; pass its `name` "
-            "as `project` to every other tool. Nothing here writes."
+            "as `project` to every other tool."
+            + (
+                " Write tools (run_pipeline, unlock, clean) start real `dtk` jobs and "
+                "need a role; unlock and clean take two steps (preview_* first). Poll "
+                "get_job for a job's outcome. No tool sends an alert itself."
+                if platform is not None
+                else " Nothing here writes."
+            )
         ),
         stateless_http=True,
         json_response=True,
@@ -142,6 +154,24 @@ def build_hosted_mcp(
             raise McpProjectError(
                 f"{tool} did not finish within {settings.tool_timeout:g}s; narrow the "
                 "request (a smaller window or limit) and retry"
+            ) from exc
+
+    async def act(
+        tool: str, ctx: Context | None, thunk: Callable[[Actor], dict[str, Any]]
+    ) -> dict[str, Any]:
+        """A write-side call: the actor from the identity header, bounded like a read."""
+        actor = Actor(identity=identity(ctx), via="mcp")
+        try:
+            with anyio.fail_after(settings.tool_timeout):
+                result: dict[str, Any] = await anyio.to_thread.run_sync(
+                    functools.partial(thunk, actor), abandon_on_cancel=True
+                )
+                return result
+        except ControlError as exc:
+            raise McpProjectError(str(exc)) from exc
+        except TimeoutError as exc:
+            raise McpProjectError(
+                f"{tool} did not finish within {settings.tool_timeout:g}s"
             ) from exc
 
     @server.tool(description=_LIST_PROJECTS, annotations=read_only)
@@ -254,4 +284,166 @@ def build_hosted_mcp(
     async def get_server_info(ctx: Context, project: str | None = None) -> dict[str, Any]:
         return await call("get_server_info", ctx, project, _tools.get_server_info)
 
+    if platform is not None:
+        _register_write_tools(server, platform, act)
+
     return server
+
+
+def _register_write_tools(
+    server: FastMCP,
+    platform: Platform,
+    act: Callable[..., Awaitable[dict[str, Any]]],
+) -> None:
+    from mcp.types import ToolAnnotations  # noqa: PLC0415
+
+    from detectkit.serve import write_tools as w  # noqa: PLC0415
+
+    reads = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+    starts = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
+    previews = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True)
+    destroys = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
+
+    @server.tool(description=WRITE_DESCRIPTIONS["run_pipeline"], annotations=starts)
+    async def run_pipeline(
+        ctx: Context,
+        select: str,
+        steps: list[str] | None = None,
+        from_ts: str | None = None,
+        to_ts: str | None = None,
+        project: str | None = None,
+    ) -> dict[str, Any]:
+        return await act(
+            "run_pipeline",
+            ctx,
+            lambda a: w.run_pipeline(
+                platform,
+                a,
+                project=project,
+                select=select,
+                steps=steps,
+                from_ts=from_ts,
+                to_ts=to_ts,
+            ),
+        )
+
+    @server.tool(description=WRITE_DESCRIPTIONS["get_job"], annotations=reads)
+    async def get_job(
+        ctx: Context, job_id: str, tail: int = 50, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "get_job",
+            ctx,
+            lambda _a: w.get_job(platform, project=project, job_id=job_id, tail=tail),
+        )
+
+    @server.tool(description=WRITE_DESCRIPTIONS["list_jobs"], annotations=reads)
+    async def list_jobs(
+        ctx: Context, limit: int = 20, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "list_jobs", ctx, lambda _a: w.list_jobs(platform, project=project, limit=limit)
+        )
+
+    @server.tool(description=WRITE_DESCRIPTIONS["preview_unlock"], annotations=previews)
+    async def preview_unlock(
+        ctx: Context, select: str, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "preview_unlock",
+            ctx,
+            lambda a: w.preview_unlock(platform, a, project=project, select=select),
+        )
+
+    @server.tool(description=WRITE_DESCRIPTIONS["unlock"], annotations=destroys)
+    async def unlock(
+        ctx: Context, select: str, confirmation: str, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "unlock",
+            ctx,
+            lambda a: w.unlock(
+                platform, a, project=project, select=select, confirmation=confirmation
+            ),
+        )
+
+    @server.tool(description=WRITE_DESCRIPTIONS["preview_clean"], annotations=previews)
+    async def preview_clean(
+        ctx: Context, metric: str, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "preview_clean",
+            ctx,
+            lambda a: w.preview_clean(platform, a, project=project, metric=metric),
+        )
+
+    @server.tool(description=WRITE_DESCRIPTIONS["clean"], annotations=destroys)
+    async def clean(
+        ctx: Context, metric: str, confirmation: str, project: str | None = None
+    ) -> dict[str, Any]:
+        return await act(
+            "clean",
+            ctx,
+            lambda a: w.clean(
+                platform, a, project=project, metric=metric, confirmation=confirmation
+            ),
+        )
+
+
+WRITE_DESCRIPTIONS: dict[str, str] = {
+    "run_pipeline": """Start `dtk run` for the metrics matching ``select``, as a background job.
+
+        Returns a ``job_id`` at once; poll ``get_job`` until its ``status`` is no
+        longer ``running``. ``steps`` defaults to ``["load", "detect"]``, which
+        loads new data and recomputes detections but sends no alert — that needs
+        the ``editor`` role. Including ``"alert"`` runs the real alert step, which
+        may notify people, and needs the ``operator`` role. ``from_ts`` / ``to_ts``
+        (``YYYY-MM-DD`` or ``YYYY-MM-DD HH:MM:SS``) bound the run like
+        ``dtk run --from/--to``. One pipeline job per project runs at a time, and
+        the spawned run takes the normal pipeline lock. Every call is audited.
+        ``project`` as in the read tools.
+        """,
+    "get_job": """Get one job's state: status, exit code and the last ``tail`` log lines.
+
+        ``status`` is ``running``, ``done``, ``failed`` or ``stopped``. ``tail``
+        defaults to 50 lines (cap 200). Answers from any replica of the server.
+        ``project`` as in the read tools.
+        """,
+    "list_jobs": """List the project's most recent jobs, newest first (no log lines).
+
+        Each entry: ``job_id``, kind, label, who started it, status, exit code and
+        timestamps. ``limit`` defaults to 20 (cap 100). ``project`` as in the read
+        tools.
+        """,
+    "preview_unlock": """Step 1 of 2 for ``unlock``: show which pipeline locks it would clear.
+
+        Changes nothing. Returns the metrics ``select`` matches, the ones whose
+        pipeline lock is currently held (with when it was taken), and a
+        ``confirmation`` token valid for a few minutes, for this exact selector
+        and person only. Clearing a lock held by a run that is still alive lets a
+        second run start on the same metric, so unlock only stuck locks. Needs the
+        ``operator`` role. ``project`` as in the read tools.
+        """,
+    "unlock": """Step 2 of 2: clear the pipeline locks ``select`` matches (`dtk unlock`), as a job.
+
+        Requires the ``confirmation`` token from ``preview_unlock`` for the same
+        selector, issued to the same person. Returns a ``job_id``; poll
+        ``get_job``. Needs the ``operator`` role. Audited. ``project`` as in the
+        read tools.
+        """,
+    "preview_clean": """Step 1 of 2 for ``clean``: show what `dtk clean` would delete for one metric.
+
+        Changes nothing. Lists the stored detector generations and alert states
+        the metric's CURRENT config no longer produces (with row counts), any
+        warnings (a config with no detectors would remove all of them), and a
+        ``confirmation`` token valid for a few minutes, for this metric and person
+        only. Needs the ``admin`` role. ``project`` as in the read tools.
+        """,
+    "clean": """Step 2 of 2: delete one metric's superseded rows (`dtk clean --execute`), as a job.
+
+        Requires the ``confirmation`` token from ``preview_clean`` for the same
+        metric, issued to the same person. The deletion can't be undone. Returns a
+        ``job_id``; poll ``get_job``. Needs the ``admin`` role. Audited.
+        ``project`` as in the read tools.
+        """,
+}

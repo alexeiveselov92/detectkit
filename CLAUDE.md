@@ -102,6 +102,14 @@ machine-local, so it holds only machine-specific setup.
   payload — documented recipe). All render from the shared `build_context`
   seam in the uniform `description → Rule → Value/Expected → links → tail`
   order.
+- **Control layer:** `detectkit/control/` is the one seam behind every read and
+  mutation of the interactive tools — `dtk ui` and `dtk mcp` are thin *doors*
+  over it (RFC 0001 phase 1; the hosted `dtk serve` will be a third). A
+  `ProjectHandle` per project (config, in-scope metrics, state manager, lock,
+  `on_action` audit seam); `queries.py` (agent-facing JSON + cockpit reads);
+  `actions.py` (every mutation takes an `Actor`; jobs spawn the real CLI); a typed
+  `ControlError` family with per-kind `http_status`. The pipeline never imports it.
+  New interactive behavior goes here, not into a door.
 - **MCP server:** `dtk mcp` (extra `[mcp]`, SDK pinned `>=1.27,<2`) — a
   strictly read-only MCP stdio server over `_dtk_*` (10 tools: list/get
   metric+status, bounded query_datapoints/detections, replay_alerts via the
@@ -287,7 +295,7 @@ machine-local, so it holds only machine-specific setup.
   an amber `N stale` chip, `null`/no-chip when the config's ids can't be
   derived, so an underivable config is never presented as all-stale) — and
   **metric management**: create / edit /
-  delete metric YAMLs from a browser editor (`ui/metric_files.py`, the
+  delete metric YAMLs from a browser editor (`control/metric_files.py`, the
   mutation seam) with validate-before-write (full `MetricConfig` + deep
   detector-params), a verbatim archive to `metrics/.history/<metric>/` before
   every overwrite/delete (same discovery-excluded archive as `dtk tune`), a

@@ -1,7 +1,7 @@
-"""Numpy-free, JSON-safe serialization helpers shared by every MCP tool.
+"""Numpy-free, JSON-safe serialization helpers for the control layer's queries.
 
-Contract (see the module docstring in :mod:`detectkit.mcp.tools`): every
-timestamp crossing the tool boundary is an ISO-8601 UTC string
+Contract (the JSON shape every agent-facing query returns, see
+:mod:`detectkit.control.queries`): every timestamp crossing the boundary is an ISO-8601 UTC string
 (``2026-07-01T00:00:00Z``), and every numeric value is a plain ``float``/``int``
 or ``None`` — never a numpy scalar, never NaN (NaN becomes ``None``, mirroring
 the reporting/UI payload convention).
@@ -14,11 +14,11 @@ from typing import Any
 
 import numpy as np
 
-from detectkit.mcp.errors import McpProjectError
+from detectkit.control.errors import InvalidRequestError
 from detectkit.reporting.builder import _ms, _num_or_none
 from detectkit.utils.datetime_utils import to_naive_utc
 
-# Re-export so callers only need `detectkit.mcp.serialize`.
+# Re-export so callers only need `detectkit.control.serialize`.
 num_or_none = _num_or_none
 
 _ISO_FMT = "%Y-%m-%dT%H:%M:%SZ"
@@ -55,7 +55,7 @@ def parse_iso(value: str) -> datetime:
     try:
         parsed = datetime.fromisoformat(text)
     except ValueError as exc:
-        raise McpProjectError(
+        raise InvalidRequestError(
             f"Invalid ISO-8601 timestamp: {value!r} (expected e.g. "
             "'2026-07-01T00:00:00Z' or '2026-07-01')"
         ) from exc

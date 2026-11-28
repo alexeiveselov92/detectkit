@@ -25,7 +25,7 @@ from detectkit.database.internal_tables import InternalTablesManager  # noqa: E4
 from detectkit.mcp import tools  # noqa: E402
 from detectkit.mcp.context import McpContext, build_context  # noqa: E402
 from detectkit.mcp.errors import McpProjectError  # noqa: E402
-from detectkit.mcp.serialize import clamp_limit  # noqa: E402
+from detectkit.control.serialize import clamp_limit  # noqa: E402
 
 _INTERVAL_SECONDS = 600
 

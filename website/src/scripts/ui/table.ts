@@ -15,7 +15,7 @@ const PENDING_CELL = '<span class="dtk-ui-pending">···</span>';
 /**
  * A full-shape placeholder row for a metric whose `GET /api/stats/<name>`
  * fetch is still in flight — mirrors the server's own `_empty_row` (see
- * `detectkit/ui/overview.py`): every boot-known field (name/dir/file/tags/
+ * `detectkit/control/overview.py`): every boot-known field (name/dir/file/tags/
  * interval_seconds/enabled) is filled in immediately so the table, tiles and
  * tag rollup all render at once, while every DB-driven stat field stays at
  * its "no data yet" default until the real row lands.

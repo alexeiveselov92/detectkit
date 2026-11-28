@@ -252,10 +252,11 @@ def run_server(*, project_dir: str | None, selector: str, profile: str | None) -
     _fastmcp_class()  # raises McpDependencyMissing early when the [mcp] extra is absent
     ctx = build_context(project_dir=project_dir, selector=selector, profile=profile)
     server = build_server(ctx)
+    default_profile = ctx.profiles_config.default_profile if ctx.profiles_config else None
     print(
         f"detectkit MCP server: project={ctx.project_config.name!r} "
         f"root={ctx.project_root} select={selector!r} "
-        f"profile={(ctx.profile_name or ctx.profiles_config.default_profile)!r} "
+        f"profile={(ctx.profile_name or default_profile)!r} "
         f"metrics={len(ctx.metric_names)} tables_ready={ctx.tables_ready} "
         "read_only=true",
         file=sys.stderr,

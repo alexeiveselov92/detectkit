@@ -6,7 +6,8 @@ thread, and drive it with real ``urllib`` requests against ``127.0.0.1``.
 
 Subprocess-spawning routes (``/api/run`` / ``/api/autotune`` / ``/api/unlock`` /
 ``/api/tune``) are exercised by monkeypatching the module-level argv builders
-(``_pipeline_argv`` / ``_tune_argv``) to trivial ``python -c ...`` one-liners —
+(``detectkit.control.commands.pipeline_argv`` / ``tune_argv``) to trivial
+``python -c ...`` one-liners —
 this proves the job lifecycle (spawn -> pump -> status/log polling -> stop)
 without ever invoking the real ``dtk`` CLI or touching a database.
 """
@@ -26,14 +27,14 @@ import numpy as np
 import pytest
 from click.testing import CliRunner
 
-import detectkit.ui.jobs as ui_jobs
-import detectkit.ui.server as ui_server
+import detectkit.control.commands as control_commands
+import detectkit.control.jobs as ui_jobs
 from detectkit.cli.main import cli
 from detectkit.config.metric_config import AlertConfig, DetectorConfig, MetricConfig
 from detectkit.config.project_config import ProjectConfig
 from detectkit.detectors.factory import DetectorFactory
 from detectkit.orchestration.task_manager._types import make_alert_config_id
-from detectkit.ui.jobs import JobManager
+from detectkit.control.jobs import JobManager
 from detectkit.ui.server import build_ui_server
 
 INTERVAL_S = 3600
@@ -130,7 +131,7 @@ def _metrics(names: list[str]) -> list[tuple[Path, MetricConfig]]:
 def _write_metric_file(tmp_path: Path, name: str, text: str | None = None) -> Path:
     """Write a real ``metrics/<name>.yml`` under *tmp_path* and return its path.
 
-    The CRUD routes read/write real files (``detectkit/ui/metric_files.py``),
+    The CRUD routes read/write real files (``detectkit/control/metric_files.py``),
     unlike the stub-DB-backed report/overview routes — so those tests need an
     actual project on disk instead of the synthetic in-memory ``_metrics()``.
     """
@@ -284,8 +285,8 @@ def test_metric_report_renders_and_unknown_metric_404s(tmp_path):
 
 def test_run_job_transitions_to_failed_with_log_lines_and_offset_paging(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        ui_server,
-        "_pipeline_argv",
+        control_commands,
+        "pipeline_argv",
         lambda **kw: [  # noqa: ARG005
             sys.executable,
             "-c",
@@ -324,8 +325,8 @@ def test_run_job_transitions_to_failed_with_log_lines_and_offset_paging(tmp_path
 
 def test_second_run_while_one_is_running_is_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        ui_server,
-        "_pipeline_argv",
+        control_commands,
+        "pipeline_argv",
         lambda **kw: [sys.executable, "-c", "import time; time.sleep(3)"],  # noqa: ARG005
     )
     server, url = _build(tmp_path)
@@ -377,8 +378,8 @@ def test_tune_unknown_metric_returns_400(tmp_path):
 
 def test_tune_url_timeout_returns_400_and_kills_process(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        ui_server,
-        "_tune_argv",
+        control_commands,
+        "tune_argv",
         lambda **kw: [sys.executable, "-c", "import time; time.sleep(5)"],  # noqa: ARG005
     )
     server, url = _build(tmp_path, tune_url_timeout=1.0)
@@ -409,8 +410,8 @@ def test_tune_url_timeout_returns_400_and_kills_process(tmp_path, monkeypatch):
 
 def test_stop_endpoint_stops_a_sleeping_job(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        ui_server,
-        "_pipeline_argv",
+        control_commands,
+        "pipeline_argv",
         lambda **kw: [sys.executable, "-c", "import time; time.sleep(5)"],  # noqa: ARG005
     )
     server, url = _build(tmp_path)
@@ -455,8 +456,8 @@ def test_stop_unknown_job_returns_400(tmp_path):
 
 def test_jobs_list_is_newest_first(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        ui_server,
-        "_tune_argv",
+        control_commands,
+        "tune_argv",
         lambda **kw: [  # noqa: ARG005
             sys.executable,
             "-c",
@@ -547,8 +548,8 @@ def test_tune_reclick_same_metric_reuses_running_session(tmp_path, monkeypatch):
     """A second /api/tune for the same metric returns the live session's URL;
     a different metric still gets its own tuner."""
     monkeypatch.setattr(
-        ui_server,
-        "_tune_argv",
+        control_commands,
+        "tune_argv",
         lambda **kw: [  # noqa: ARG005
             sys.executable,
             "-u",
@@ -827,7 +828,7 @@ def test_build_form_meta_drops_channel_secrets_and_sorts_names():
     assert "hooks.example.com" not in dumped
 
 
-# ── metric CRUD (detectkit/ui/metric_files.py routes) ─────────────────────────
+# ── metric CRUD (detectkit/control/metric_files.py routes) ─────────────────────────
 
 
 def test_api_metrics_returns_boot_shaped_list(tmp_path):
@@ -1177,8 +1178,8 @@ def test_clean_preview_flags_config_with_no_detectors(tmp_path):
 
 def test_clean_job_lifecycle_and_unknown_metric(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        ui_server,
-        "_clean_argv",
+        control_commands,
+        "clean_argv",
         lambda **kw: [sys.executable, "-c", "print('cleaned')"],  # noqa: ARG005
     )
     server, url = _build(tmp_path)
@@ -1238,8 +1239,8 @@ def test_clean_shares_the_single_pipeline_job_gate(tmp_path, monkeypatch):
     """A clean mutates the same _dtk_* tables the pipeline writes — it must be
     refused while a run job is active (and vice versa), exactly like autotune."""
     monkeypatch.setattr(
-        ui_server,
-        "_pipeline_argv",
+        control_commands,
+        "pipeline_argv",
         lambda **kw: [sys.executable, "-c", "import time; time.sleep(3)"],  # noqa: ARG005
     )
     server, url = _build(tmp_path)
@@ -1257,10 +1258,10 @@ def test_clean_shares_the_single_pipeline_job_gate(tmp_path, monkeypatch):
 
 
 def test_clean_argv_builds_the_execute_command():
-    argv = ui_server._clean_argv(select="orders", profile="prod")
+    argv = control_commands.clean_argv(select="orders", profile="prod")
     assert argv[:3] == [sys.executable, "-m", "detectkit.cli.main"]
     assert argv[3:] == ["clean", "--select", "orders", "--execute", "--profile", "prod"]
-    assert ui_server._clean_argv(select="orders", profile=None)[3:] == [
+    assert control_commands.clean_argv(select="orders", profile=None)[3:] == [
         "clean",
         "--select",
         "orders",

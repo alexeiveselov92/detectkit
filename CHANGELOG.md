@@ -5,6 +5,22 @@ All notable changes to detectkit will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **Internal: a shared control layer under `dtk ui` and `dtk mcp`** (RFC 0001,
+  phase 1). Every read and every mutation the two tools perform now lives in a
+  new `detectkit/control/` package: a per-project `ProjectHandle`, the queries,
+  and the actions — each action takes an `Actor` (who acted, through which door)
+  and reports to an `on_action` hook, the seam a future audit log attaches to. The
+  overview builder, the job registry and the metric-file seam moved there from
+  `detectkit/ui/` (and the JSON helpers from `detectkit/mcp/`); `dtk ui`'s HTTP
+  routes and `dtk mcp`'s tools are now thin wrappers over it. No behavior change:
+  the same routes, payloads, status codes, messages and tool results. Only
+  internal import paths moved (`detectkit.ui.overview` → `detectkit.control.overview`,
+  likewise `jobs` and `metric_files`, and `detectkit.mcp.serialize` →
+  `detectkit.control.serialize`).
+
 ## [0.67.2] - 2026-08-21
 
 ### Fixed

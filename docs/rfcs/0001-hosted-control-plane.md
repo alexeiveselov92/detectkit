@@ -1,6 +1,6 @@
 # RFC 0001 · Hosted control plane: a web platform and an MCP that drives it
 
-**Status:** Draft · **Epic:** — (opened when this RFC is accepted) · **Cases:** —
+**Status:** Accepted (phase 1 shipped) · **Epic:** — (opened when this RFC is accepted) · **Cases:** —
 
 ## Problem
 
@@ -86,7 +86,7 @@ public documentation):
 - **The control layer** (`detectkit/control/`, new) is the only seam both doors call. It
   is extracted from today's `ui/server.py` handlers and `mcp/tools.py`, which already
   share the read seams (`build_metric_row`, `replay_alert_events`, `load_datapoints` /
-  `load_detections`, the labels readers) and the write seam (`ui/metric_files.py`). It
+  `load_detections`, the labels readers) and the write seam (`ui/metric_files.py`, now `control/metric_files.py`). It
   has two kinds of entry point:
   - **queries** are pure reads over `_dtk_*` and the project files;
   - **actions** are every mutation. Each takes an explicit `actor` and `via`
@@ -316,7 +316,7 @@ detail, not a redesign.
 
 Each phase is a separately releasable PR, opt-in, with existing commands byte-identical.
 
-- [ ] **Phase 1 · Control layer.** Extract `detectkit/control/` (queries + actions with
+- [x] **Phase 1 · Control layer.** Extract `detectkit/control/` (queries + actions with
   an `actor`, project-aware) from `ui/server.py` and `mcp/tools.py`. Both keep their
   behavior and tests. No user-visible change.
 - [ ] **Phase 2 · `dtk serve` with read-only MCP.** Multi-project, `/health`, trusted-gateway

@@ -23,7 +23,8 @@ detectkit/
 │   ├── autotune/         # `dtk autotune` engine (seasonality/detector/grid search)
 │   ├── reporting/        # Self-contained HTML reports (`dtk run/autotune --report`)
 │   ├── tuning/           # `dtk tune` interactive manual tuning (write-back in place)
-│   ├── ui/               # `dtk ui` project-wide monitoring cockpit
+│   ├── control/          # Control layer: every read + mutation behind one seam (dtk ui / dtk mcp)
+│   ├── ui/               # `dtk ui` project-wide monitoring cockpit (a door over control/)
 │   ├── semantic/         # OSI (Open Semantic Interchange) interop (`dtk osi` import/export)
 │   ├── mcp/              # `dtk mcp` read-only MCP server
 │   └── utils/            # Numpy/stats helpers, env interpolation

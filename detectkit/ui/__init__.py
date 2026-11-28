@@ -15,15 +15,11 @@ Alert counts are replayed from stored detections via the pure
 ``AlertOrchestrator.replay`` (the same seam ``dtk run --report`` uses), so the
 numbers match what the pipeline would actually have alerted.
 
-- ``overview.py`` — ``build_overview_payload``: per-metric frequency/quality
-  stats, pure given an ``InternalTablesManager``.
-- ``jobs.py`` — ``JobManager``: subprocess registry + output pumping for the
-  pipeline control panel.
-- ``server.py`` — ``build_ui_server`` / ``serve_ui``: routes, token auth, the
-  single ``db_lock`` serializing DB-touching requests.
-- ``metric_files.py`` — the metric-YAML create/update/delete seam: validate
-  before write, archive to ``metrics/.history/<metric>/`` before every
-  overwrite or delete.
+- ``server.py`` — ``build_ui_server`` / ``serve_ui``: routes and token auth.
+  A door over the control layer (``detectkit.control``): every handler calls a
+  query or an action on the session's ``ProjectHandle``, whose lock serializes
+  DB-touching requests. The overview builder, the job registry and the
+  metric-file seam live there too, shared with ``dtk mcp``.
 - ``html.py`` — ``render_ui_html``: inlines the committed ``assets/ui.js``
   renderer bundle + the boot payload into one self-contained page.
 """

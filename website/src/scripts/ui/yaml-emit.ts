@@ -4,7 +4,7 @@
 // library in the frontend bundle (esbuild ships with zero npm runtime deps),
 // so this hand-rolls just enough of the block/flow scalar grammar to be
 // **provably** round-trip-safe through Python's `yaml.safe_load` — the server
-// (`detectkit/ui/metric_files.py`) validates every save with a real parser
+// (`detectkit/control/metric_files.py`) validates every save with a real parser
 // anyway, so a slightly-too-cautious quote here is harmless; a wrong unquoted
 // emission would silently corrupt a metric. Prefer `JSON.stringify`'s
 // double-quoted form (a strict subset of YAML's double-quoted scalar escapes)

@@ -6,7 +6,7 @@
 //  - the live JSON contracts served by detectkit/ui/server.py's /api/* routes,
 //    fetched by this renderer at runtime (never baked).
 //
-// Keep this file and detectkit/ui/server.py + overview.py in lockstep — same
+// Keep this file and detectkit/control/queries.py + overview.py in lockstep — same
 // keys, same units. All timestamps are integer ms-epoch (UTC) unless noted.
 
 // ----------------------------------------------------------------------------

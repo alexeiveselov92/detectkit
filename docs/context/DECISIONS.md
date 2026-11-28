@@ -202,3 +202,22 @@ the RFC's forks:
   `project`, even when an installation has one.
 - **Browser sign-in behind the gateway is deferred** to the last phase. The MCP side
   reads a configured identity header and does not wait for it.
+
+## 2026-11-28 · Autotune v2 is built for no labels (RFC 0003 accepted)
+
+Batches of metrics will be onboarded on autopilot, and monitoring with many indicators
+rarely has labels. Today's autotune was built around labels. The audit
+(`benchmarks/README.md`) and real production series (Case C-002) showed what that does
+on the no-label path: it drops the seasonal keys that matter, because the window is
+capped by the CV fold budget below what any group needs. Decided:
+- **Seasonal keys are chosen label-free.** The score is the held-out residual scale
+  after same-combination medians. The keys are additive components or conjunctions.
+  The lookback is derived from sample sufficiency (2–8 weeks), never searched.
+- **A new `seasonal` detector** (a keyed baseline, clamp on) for metrics with keys.
+  `autoreg` stays for metrics without a rhythm. This **reopens the 2026-07-10 MEDIFF
+  decline**: the evidence is that the multiplier form can't engage on realistic
+  history, and separate groups barely correct a strong multiplicative rhythm.
+- **Labels only calibrate sensitivity,** within a false-alert budget. They never
+  choose the model.
+- **The new engine is opt-in** (`--engine profile`). It becomes the default only once
+  exported real series agree.

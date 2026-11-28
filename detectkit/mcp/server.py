@@ -11,7 +11,8 @@ or *running* the server needs the SDK. Pin: ``mcp>=1.27,<2`` (SDK v2 renames
 ``FastMCP`` to ``MCPServer`` — a migration point, not a drop-in).
 
 **The 10 tools** (registered by :func:`build_server`) are thin closures over
-the plain functions in :mod:`detectkit.mcp.tools` — see that module's
+the plain functions in :mod:`detectkit.mcp.tools`, described by the shared
+:data:`~detectkit.mcp.descriptions.TOOL_DESCRIPTIONS` — see the tools module's
 docstring for the session-scope and read-only-exclusion contract shared by
 all of them. Every tool call is serialized by ``McpContext.lock`` (one DB
 connection, mirroring ``detectkit/ui/server.py``'s ``db_lock``).
@@ -32,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 from detectkit.mcp import tools as _tools
 from detectkit.mcp.context import McpContext, build_context
+from detectkit.mcp.descriptions import TOOL_DESCRIPTIONS
 from detectkit.mcp.errors import McpDependencyMissing
 
 if TYPE_CHECKING:
@@ -68,88 +70,34 @@ def build_server(ctx: McpContext) -> FastMCP:
         ),
     )
 
-    @mcp_server.tool()
+    @mcp_server.tool(description=TOOL_DESCRIPTIONS["list_metrics"])
     def list_metrics(selector: str = "*") -> dict[str, Any]:
-        """List the project's metrics (name, location, tags, detectors, alert rule).
-
-        ``selector`` uses the same syntax as every ``dtk`` CLI command:
-        ``"*"`` (default, every metric in this server's scope), a bare metric
-        ``name``, a glob path like ``"critical/*.yml"``, or ``"tag:<tag>"``.
-        Results are always intersected with the server's own startup
-        ``--select`` scope — a selector can narrow that scope but never
-        escape it. Returns each metric's name, its directory/file under
-        ``metrics/``, tags, enabled flag, interval (seconds), configured
-        detector types, and a one-line alert-rule summary.
-        """
         return _tools.list_metrics(ctx, selector)
 
-    @mcp_server.tool()
+    @mcp_server.tool(description=TOOL_DESCRIPTIONS["get_metric"])
     def get_metric(name: str) -> dict[str, Any]:
-        """Get one metric's full config: description, loading, detectors, alerting, SQL.
-
-        Includes: description, tags, interval, loading params (start time,
-        batch size, resolved data-maturity delay, resolved hybrid-mode
-        ``source_profile`` NAME), seasonality columns, every detector's type
-        + params, every alerting block (channels listed by NAME only — never
-        channel connection details/secrets, which live in ``profiles.yml``
-        and this tool never reads), ``ai_context``, and the metric's SQL text
-        (inline or read from ``query_file``). Raises if ``name`` isn't in
-        this server's session scope.
-        """
         return _tools.get_metric(ctx, name)
 
-    @mcp_server.tool()
+    @mcp_server.tool(description=TOOL_DESCRIPTIONS["get_metric_status"])
     def get_metric_status(name: str, window: str = "7d") -> dict[str, Any]:
-        """Get one metric's live health: freshness, points, anomaly rate, alerts, quality.
-
-        The same row ``dtk ui``'s overview table shows, computed by replaying
-        alerts from stored detections (not by reading last-writer-wins alert
-        state) over ``window`` — one of ``24h``, ``7d`` (default), ``30d``,
-        ``90d``, ``all``. Includes last-datapoint lag, whether the pipeline
-        lock is currently held, point/anomaly counts, per-day alert
-        frequency, stale-detector-generation count, and (when
-        ``incidents/<metric>/`` has labels) recall/false-alert-rate quality
-        stats. Every timestamp is ISO-8601 UTC.
-        """
         return _tools.get_metric_status(ctx, name, window)
 
-    @mcp_server.tool()
+    @mcp_server.tool(description=TOOL_DESCRIPTIONS["get_project_status"])
     def get_project_status(
         window: str = "7d", selector: str = "*", limit: int = 50
     ) -> dict[str, Any]:
-        """Get the ``get_metric_status`` row for every metric matching ``selector``.
-
-        Bounded like ``dtk ui``'s overview: computing every metric's row is
-        expensive (it reads and replays detections), so results are capped at
-        ``limit`` (default 50, hard cap 200) even though ``total_metrics``
-        reports the full matched count. Raise ``limit`` — up to the cap — to
-        see more; there is no further pagination. ``selector`` semantics and
-        session-scope intersection match ``list_metrics``.
-        """
         return _tools.get_project_status(ctx, window, selector, limit)
 
-    @mcp_server.tool()
+    @mcp_server.tool(description=TOOL_DESCRIPTIONS["query_datapoints"])
     def query_datapoints(
         metric: str,
         from_ts: str | None = None,
         to_ts: str | None = None,
         limit: int = 1000,
     ) -> dict[str, Any]:
-        """Raw loaded values for a metric: ``{timestamp, value}`` rows, newest first.
-
-        ``from_ts``/``to_ts`` are ISO-8601 UTC (``2026-07-01T00:00:00Z``);
-        both are inclusive and default to the ``limit``-sized window ending
-        at the metric's last datapoint. ``limit`` defaults to 1000, hard cap
-        5000 — for a longer span, page by moving ``to_ts`` backward. ``value``
-        is ``null`` for a gap-filled missing point. A wide ``from_ts`` is
-        clamped to the newest ``limit`` grid points before fetching (the
-        response is capped to that many anyway, so nothing wider is ever
-        returned) — for a longer span, page by moving ``to_ts`` backward
-        instead of widening ``from_ts``.
-        """
         return _tools.query_datapoints(ctx, metric, from_ts, to_ts, limit)
 
-    @mcp_server.tool()
+    @mcp_server.tool(description=TOOL_DESCRIPTIONS["query_detections"])
     def query_detections(
         metric: str,
         detector_id: str | None = None,
@@ -158,79 +106,28 @@ def build_server(ctx: McpContext) -> FastMCP:
         anomalies_only: bool = False,
         limit: int = 1000,
     ) -> dict[str, Any]:
-        """Per-detector results for a metric: value, confidence band, anomaly flag; newest first.
-
-        ``detector_id`` restricts to one detector generation (see
-        ``get_metric_status``'s ``stale_detectors`` / ``list_metrics``'
-        detector types to find one) — omitted, every stored generation is
-        returned, which can include superseded configs after a retune.
-        ``anomalies_only=true`` filters to flagged points. ``from_ts``/
-        ``to_ts``/``limit`` match ``query_datapoints`` (limit default 1000,
-        hard cap 5000), including the same wide-``from_ts`` clamp — **except**
-        when ``anomalies_only=true``: a wide range combined with
-        ``anomalies_only`` scans the full requested span before filtering,
-        since anomalies can be sparse enough that clamping to the newest
-        ``limit`` grid points first would miss ones further back.
-        """
         return _tools.query_detections(
             ctx, metric, detector_id, from_ts, to_ts, anomalies_only, limit
         )
 
-    @mcp_server.tool()
+    @mcp_server.tool(description=TOOL_DESCRIPTIONS["replay_alerts"])
     def replay_alerts(
         metric: str, from_ts: str | None = None, to_ts: str | None = None
     ) -> dict[str, Any]:
-        """Reconstruct the anomaly/recovery/no-data alert timeline a period actually fired.
-
-        Uses the same pure replay engine ``dtk run --report`` and ``dtk ui``
-        use — it re-walks the real decision logic (quorum, consecutive/
-        fraction rule, cooldown, recovery) over stored detections, **not**
-        ``_dtk_alert_states`` (last-writer-wins state, not an event log). No
-        dispatch happens; this never sends a notification. ``from_ts``/
-        ``to_ts`` are ISO-8601 UTC and default to the metric's usual report
-        window when omitted. Each event carries ``kind`` (anomaly/recovery/
-        no_data), ``direction``, ``value``, the confidence bounds, and —
-        when resolved — the anomaly's ``onset`` and whether the streak length
-        is a lower bound (``streak_capped``).
-        """
         return _tools.replay_alerts(ctx, metric, from_ts, to_ts)
 
-    @mcp_server.tool()
+    @mcp_server.tool(description=TOOL_DESCRIPTIONS["get_autotune_history"])
     def get_autotune_history(
         metric: str, limit: int = 5, include_decision_log: bool = False
     ) -> dict[str, Any]:
-        """List past ``dtk autotune`` runs for a metric, newest first.
-
-        Each entry: run id/timestamp/status/mode/scoring metric/score, the
-        chosen detector type + params + seasonality, and the winning
-        ``detector_id``. ``limit`` defaults to 5 (hard cap 50).
-        ``include_decision_log=true`` also returns the full per-stage
-        decision log (seasonality search, detector selection, grid search,
-        window selection) — large, so it's opt-in.
-        """
         return _tools.get_autotune_history(ctx, metric, limit, include_decision_log)
 
-    @mcp_server.tool()
+    @mcp_server.tool(description=TOOL_DESCRIPTIONS["get_incidents"])
     def get_incidents(metric: str) -> dict[str, Any]:
-        """Get the ground-truth incidents labeled for a metric via `dtk tune` (Label mode).
-
-        Reads the newest versioned file under ``incidents/<metric>/`` (the
-        same store ``dtk autotune`` auto-discovers) and returns each interval/
-        point as ``{start, end, label}`` (a point is a degenerate span with
-        ``start == end``). Returns an empty list when the metric has never
-        been labeled — this is normal, not an error.
-        """
         return _tools.get_incidents(ctx, metric)
 
-    @mcp_server.tool()
+    @mcp_server.tool(description=TOOL_DESCRIPTIONS["get_server_info"])
     def get_server_info() -> dict[str, Any]:
-        """Get this server's identity: detectkit version, project, profile/backend, scope.
-
-        Includes ``read_only: true`` (always) and ``tables_ready`` (whether
-        the internal tables exist yet — false before the first ``dtk run``).
-        Useful as a first call to confirm which project/profile/selector
-        scope this server session is bound to.
-        """
         return _tools.get_server_info(ctx)
 
     return mcp_server

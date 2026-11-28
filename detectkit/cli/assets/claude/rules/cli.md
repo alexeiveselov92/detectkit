@@ -19,6 +19,7 @@ Run all commands from a project directory (the one containing
 | `dtk osi import <model>` | Scaffold a native metric from an OSI semantic-model metric (see "OSI interop") |
 | `dtk osi export` | Publish metrics into an OSI fragment (config in `custom_extensions[detectkit]`) |
 | `dtk mcp` | Serve a **read-only** MCP server for an AI assistant (metrics, data, alerts, autotune history — no writes) |
+| `dtk serve` | Hosted platform: the same read-only MCP tools over HTTP for a team, across several projects, behind an MCP gateway |
 | `dtk --version` | Show installed detectkit version |
 
 ## Selectors (`--select` / `-s`)
@@ -420,6 +421,32 @@ own terms (replayed alert decisions, detector identity, labeled incidents),
 not raw SQL, and it's for exposing *this* project to a *separate* assistant
 session/client (e.g. Claude Desktop), not something you need to launch or
 connect to yourself. `dtk mcp --help` has the full flag reference.
+
+## `dtk serve`
+
+The **hosted** sibling of `dtk mcp`, for a team instead of one assistant. One
+server holds several projects and exposes the same read tools over Streamable
+HTTP at `/mcp`, for a company MCP gateway in front. It adds `list_projects`, and
+every other tool takes an optional `project` argument. It needs
+`pip install 'detectkit[serve]'` and is also a container image
+(`ghcr.io/alexeiveselov92/detectkit`). It is still read-only: no pipeline runs
+and no config writes.
+
+```bash
+DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
+  --identity-header X-User-Email
+```
+
+- `/mcp` requires the bearer in `DTK_SERVE_MCP_TOKEN`. It comes from the
+  environment only, never a flag.
+- `--identity-header` names the header the gateway puts the person's identity
+  in. It is logged with each call. Deploy where only the gateway can reach the
+  service.
+- The state database must be served (ClickHouse, PostgreSQL, MySQL/MariaDB,
+  MotherDuck). A local DuckDB file is refused unless `--allow-local-state` is
+  passed (local trial only).
+- `GET /health` takes no auth and touches no database.
+- The scheduler keeps running `dtk run`. `dtk serve` only reads what it writes.
 
 ## Common workflows
 

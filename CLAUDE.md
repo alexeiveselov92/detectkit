@@ -110,6 +110,13 @@ machine-local, so it holds only machine-specific setup.
   `actions.py` (every mutation takes an `Actor`; jobs spawn the real CLI); a typed
   `ControlError` family with per-kind `http_status`. The pipeline never imports it.
   New interactive behavior goes here, not into a door.
+- **Hosted platform:** `dtk serve` (extra `[serve]` = `mcp` + `uvicorn`; image
+  `ghcr.io/alexeiveselov92/detectkit`, built at each tag by `image.yml`) — RFC 0001
+  phase 2: `list_projects` + the 10 read tools (optional `project` arg) over
+  **stateless** Streamable HTTP at `/mcp`, several projects (`ProjectRegistry`),
+  bearer from env-only `DTK_SERVE_MCP_TOKEN`, identity from `--identity-header`
+  (logged per call), each call bounded by `--tool-timeout`, `/health` unauthed and
+  DB-free, local DuckDB state refused. Read-only — actions are phase 3.
 - **MCP server:** `dtk mcp` (extra `[mcp]`, SDK pinned `>=1.27,<2`) — a
   strictly read-only MCP stdio server over `_dtk_*` (10 tools: list/get
   metric+status, bounded query_datapoints/detections, replay_alerts via the

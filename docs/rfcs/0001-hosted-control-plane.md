@@ -1,6 +1,6 @@
 # RFC 0001 · Hosted control plane: a web platform and an MCP that drives it
 
-**Status:** Accepted (phase 1 shipped) · **Epic:** — (opened when this RFC is accepted) · **Cases:** —
+**Status:** Accepted (phases 1–2 shipped) · **Epic:** — (opened when this RFC is accepted) · **Cases:** —
 
 ## Problem
 
@@ -319,7 +319,7 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
 - [x] **Phase 1 · Control layer.** Extract `detectkit/control/` (queries + actions with
   an `actor`, project-aware) from `ui/server.py` and `mcp/tools.py`. Both keep their
   behavior and tests. No user-visible change.
-- [ ] **Phase 2 · `dtk serve` with read-only MCP.** Multi-project, `/health`, trusted-gateway
+- [x] **Phase 2 · `dtk serve` with read-only MCP.** Multi-project, `/health`, trusted-gateway
   auth (bearer + identity header), the 10 read tools + `list_projects` over Streamable
   HTTP (stateless, string ids echoed, bounded), the refusal of a local DuckDB state file,
   and a container image. This is the first deployable piece: agents read through the

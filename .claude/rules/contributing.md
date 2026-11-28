@@ -27,6 +27,7 @@ detectkit/
 │   ├── ui/               # `dtk ui` project-wide monitoring cockpit (a door over control/)
 │   ├── semantic/         # OSI (Open Semantic Interchange) interop (`dtk osi` import/export)
 │   ├── mcp/              # `dtk mcp` read-only MCP server
+│   ├── serve/            # `dtk serve` hosted platform (MCP over HTTP, many projects)
 │   └── utils/            # Numpy/stats helpers, env interpolation
 ├── tests/                # Unit (numpy/mock) + integration (testcontainers)
 ├── benchmarks/           # Offline public-dataset benchmark harness (dev tooling, not in the wheel)
@@ -48,7 +49,7 @@ pip install -e ".[dev,clickhouse]"
 pre-commit install
 ```
 
-Other extras: `prophet`, `timesfm`, `advanced-detectors`, `osi`, `mcp`, `all`,
+Other extras: `prophet`, `timesfm`, `advanced-detectors`, `osi`, `mcp`, `serve`, `all`,
 and `integration` (testcontainers for Docker-backed integration tests).
 
 The `dtk` console script is wired in `pyproject.toml`

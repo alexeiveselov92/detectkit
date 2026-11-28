@@ -76,6 +76,10 @@ osi = ["sqlglot>=20.0"]
 # MCPServer — a migration point when bumping this ceiling.
 mcp = ["mcp>=1.27,<2"]
 
+# Hosted platform (`dtk serve`, RFC 0001): the MCP SDK's Streamable HTTP
+# transport + Uvicorn to serve it. Optional and lazily imported, like `[mcp]`.
+serve = ["mcp>=1.27,<2", "uvicorn>=0.31.1"]
+
 # All extras
 all = [
     "clickhouse-driver>=0.2.0",
@@ -88,6 +92,7 @@ all = [
     "timesfm>=0.1.0",
     "sqlglot>=20.0",
     "mcp>=1.27,<2",
+    "uvicorn>=0.31.1",
 ]
 
 # Development dependencies

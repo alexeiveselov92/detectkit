@@ -130,6 +130,9 @@ for r in results:
   Code, Claude Desktop, any MCP client) can query a project's metric configs,
   loaded data, detector results, replayed alert history and autotune runs
   directly — no write access to the pipeline.
+- **[Hosted platform](docs/guides/hosted-platform.md)** (`dtk serve`) — the same
+  read-only tools over HTTP for a whole team: several projects behind a company MCP
+  gateway, with a container image.
 - **[GitHub Action](docs/guides/github-action.md)** — a composite action that
   runs `dtk run`/`autotune`/`clean` as a CI check or scheduled job and gates
   on detectkit's own exit-code contract, with the `--json` run summary wired
@@ -144,6 +147,7 @@ for r in results:
 - [Alerting Guide](docs/guides/alerting.md) — channels, mentions, cooldown, recovery
 - [Reading Alerts](docs/guides/reading-alerts.md) — what a received alert means (for stakeholders)
 - [MCP Guide](docs/guides/mcp.md) — read-only AI-assistant access with `dtk mcp`
+- [Hosted Platform Guide](docs/guides/hosted-platform.md) — `dtk serve` behind an MCP gateway
 - [GitHub Action Guide](docs/guides/github-action.md) — run the pipeline in CI
 - [CLI Reference](docs/reference/cli.md) — command-line documentation
 - [Examples](docs/examples/) — real-world monitoring scenarios

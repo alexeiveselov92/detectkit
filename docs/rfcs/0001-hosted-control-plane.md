@@ -313,6 +313,13 @@ detail, not a redesign.
    identity would need a per-user credential that a gateway doesn't pass.
 4. **Roles.** Are four email lists enough until a real per-folder ownership case appears?
 5. **Naming:** `dtk serve` vs `dtk platform`.
+6. **How stakeholders reach the results** — decided 2026-11-29 (DECISIONS.md).
+   - **Stakeholders get detectkit's read set** through a gateway set capped by
+     `^(list|get|query|replay)_`.
+   - **Analysts get the read set plus the write sets.**
+   - **No export to the warehouse backend.** The answers stakeholders need come from
+     replay and current-config logic, which raw tables can't carry, and a curated event
+     table showed no clear advantage over the read tools.
 
 ## Phases
 

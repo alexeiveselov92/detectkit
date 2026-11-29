@@ -221,3 +221,22 @@ capped by the CV fold budget below what any group needs. Decided:
   choose the model.
 - **The new engine is opt-in** (`--engine profile`). It becomes the default only once
   exported real series agree.
+
+## 2026-11-29 · Stakeholders read through detectkit's own tools, not the warehouse
+
+A company MCP gateway can front both a warehouse / semantic-layer backend and
+`dtk serve`. A person's client sees the union of the sets their group is granted, so
+"warehouse or our own MCP" is not a choice of channel, only of which tools each group gets.
+Decided:
+- **Stakeholders** get detectkit's read set via a gateway set capped by the read-verb
+  selector `^(list|get|query|replay)_`.
+- **Analysts** get the read set plus the write sets (editor / operator / admin).
+- **No `_dtk_*` data is exposed through the warehouse backend, and no curated event export
+  is built for it.** The useful answers are replayed alerts, current-config detector ids
+  and the label-free health status, which live in code. SQL over raw tables would
+  re-derive them wrongly. A curated event table showed no clear advantage over the read
+  tools.
+
+Revisit only with a concrete need, such as a BI dashboard that must join alerts with
+business data in SQL.
+

@@ -128,7 +128,13 @@ Walk the user to the mode that fits what they want to do:
   (none / clamp) clamps a flagged point to
   the bound it violated in later windows' statistics — try it when a sustained
   incident visibly balloons the band mid-incident and the detector stops
-  flagging its tail. This is the core "turn the knobs yourself" loop.
+  flagging its tail.
+
+  For a strong daily or weekly rhythm, especially hour × a custom key, try
+  **Seasonality mode → baseline** with **Transform → log**. The band then becomes a
+  level plus per-key profiles read over the **Profile lookback**, about 8 samples
+  per key combination. The window only sets the level and the noise, so a week is
+  enough. This is the core "turn the knobs yourself" loop.
 
 - **Autotune** — *let the engine search, then refine.* Click **Run autotune** and
   the **same engine `dtk autotune` uses** (seasonality → detector → grid → window,

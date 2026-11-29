@@ -179,6 +179,41 @@ def test_server_merges_and_preserves_other_detectors(tmp_path):
         server.server_close()
 
 
+def test_server_applies_baseline_seasonality_params(tmp_path):
+    """The cockpit can tune seasonality_mode baseline + transform (RFC 0003), so Apply
+    writes them — validated through the detector like every other param."""
+    (tmp_path / "metrics").mkdir(parents=True, exist_ok=True)
+    path = tmp_path / "metrics" / "orders.yml"
+    path.write_text(_MULTI_METRIC_YAML, encoding="utf-8")
+    server, url = build_tune_server(payload=_payload(), original_path=path, project_root=tmp_path)
+    th = _serve(server)
+    try:
+        base, token = url.split("/?")[0], url.split("token=")[1]
+        params = {
+            "threshold": 3.0,
+            "window_size": 168,
+            "seasonality_components": [["hour"], ["day_of_week"]],
+            "min_samples_per_group": 8,
+            "seasonality_mode": "baseline",
+            "seasonality_lookback": 1344,
+            "transform": "log",
+            "stabilization": "clamp",
+        }
+        r = _post(base, token, {"detectors": [{"index": 0, "type": "mad", "params": params}]})
+        assert r.status == 200
+        th.join(timeout=5)
+        cfg = MetricConfig.from_yaml_file(path)
+        written = cfg.detectors[0].params
+        assert written["seasonality_mode"] == "baseline" and written["transform"] == "log"
+        assert written["seasonality_lookback"] == 1344
+    finally:
+        try:
+            server.shutdown()
+        except Exception:
+            pass
+        server.server_close()
+
+
 def test_server_rejects_bad_token(tmp_path):
     path = _project(tmp_path)
     before = path.read_text()

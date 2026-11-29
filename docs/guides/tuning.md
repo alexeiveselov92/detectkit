@@ -77,6 +77,18 @@ In the browser you can adjust:
   "the new normal" (see
   [Stabilization](../reference/detectors/shared-parameters.md#stabilization)).
 - **Smoothing** — none / EMA / SMA.
+- **Transform** — none / log / sqrt. The band is computed in a
+  variance-stabilized space and drawn in the original units. Use `log` when noise
+  grows with the level, `sqrt` for small counts (see
+  [Transform](../reference/detectors/shared-parameters.md#transform)).
+- **Seasonality mode** *(metrics with seasonality columns)* — multiplier /
+  baseline.
+  - `baseline` builds the band from a level, which the window sets, plus
+    per-key profiles read over the **Profile lookback**.
+  - So the window can stay short (a week) while the profile reads months.
+  - Groups that share a G-number form one combined key. Separate groups add up.
+  - The under-fill warning then checks the lookback, not the window (see
+    [Seasonality mode](../reference/detectors/shared-parameters.md#seasonality-mode-baseline)).
 - **Lower bound** / **Upper bound** *(Manual detector only)* — the fixed
   thresholds a value is compared against. They are seeded from the metric's bounds
   (or the data's p5/p95 band when switching from a windowed detector) and ranged

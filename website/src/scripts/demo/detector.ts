@@ -29,6 +29,7 @@ import type {
   ScoredPoint,
   ScoreReason,
   Series,
+  Transform,
   WindowedType,
 } from './types';
 
@@ -793,6 +794,229 @@ function runAutoreg(series: Series, params: DetectorParams): ScoredPoint[] {
  * Score every point of `series` under `params`. Pure and deterministic;
  * reproduces the Python detectors within 1e-6.
  */
+// ----------------------------------------------------------------------------
+// transform + seasonality_mode 'baseline' (port of
+// detectkit/detectors/statistical/_baseline.py — RFC 0003)
+// ----------------------------------------------------------------------------
+
+/** log(1 + x) for x >= 0 / Anscombe 2·sqrt(x + 3/8) for x >= -3/8; else NaN. */
+function applyTransform(values: number[], transform: Transform): number[] {
+  if (transform === 'none') return values;
+  return values.map((x) => {
+    if (Number.isNaN(x)) return NaN;
+    if (transform === 'log') return x >= 0 ? Math.log1p(x) : NaN;
+    return x >= -0.375 ? 2 * Math.sqrt(x + 0.375) : NaN;
+  });
+}
+
+function invertTransform(z: number, transform: Transform): number {
+  if (transform === 'none' || Number.isNaN(z)) return z;
+  if (transform === 'log') return Math.expm1(z);
+  const h = Math.max(z, 0) / 2;
+  return h * h - 0.375;
+}
+
+/** numpy.median: sort, middle (or the mean of the middle two). */
+function median(xs: number[]): number {
+  const a = xs.slice().sort((p, q) => p - q);
+  const m = a.length >> 1;
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+
+/** Code per point for a key combination (-1 when any key is missing). */
+function comboCodes(series: Series, cols: string[]): Int32Array {
+  const n = series.timestamps.length;
+  const codes = new Int32Array(n).fill(-1);
+  const data = series.seasonalityData;
+  if (!data) return codes;
+  const map = new Map<string, number>();
+  for (let i = 0; i < n; i++) {
+    const row = data[i];
+    if (!row) continue;
+    const parts: string[] = [];
+    let ok = true;
+    for (const c of cols) {
+      const v = row[c];
+      if (v === undefined || v === null) {
+        ok = false;
+        break;
+      }
+      parts.push(String(v));
+    }
+    if (!ok) continue;
+    const key = parts.join('\u0000');
+    let code = map.get(key);
+    if (code === undefined) {
+      code = map.size;
+      map.set(key, code);
+    }
+    codes[i] = code;
+  }
+  return codes;
+}
+
+/** Past points sharing a key combination, within a lookback (binary search). */
+class ComboIndex {
+  private byCode = new Map<number, number[]>();
+  constructor(private codes: Int32Array) {
+    for (let i = 0; i < codes.length; i++) {
+      const c = codes[i];
+      if (c < 0) continue;
+      const arr = this.byCode.get(c);
+      if (arr) arr.push(i);
+      else this.byCode.set(c, [i]);
+    }
+  }
+  past(i: number, lookback: number): number[] {
+    const c = this.codes[i];
+    if (c < 0) return [];
+    const idx = this.byCode.get(c) ?? [];
+    const lo = lowerBound(idx, i - lookback);
+    const hi = lowerBound(idx, i);
+    return idx.slice(lo, hi);
+  }
+}
+
+function lowerBound(arr: number[], x: number): number {
+  let lo = 0;
+  let hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (arr[mid] < x) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function lookbackPoints(params: DetectorParams): number {
+  return params.seasonalityLookback != null && params.seasonalityLookback > 0
+    ? Math.round(params.seasonalityLookback)
+    : 4 * params.windowSize;
+}
+
+/**
+ * The `baseline` loop: residual = z − level − Σ offsets, each fixed when its point
+ * is processed; a point's band = level + its offsets + the interval over the
+ * window of residuals (same stats hooks), mapped back to original units.
+ */
+function runBaseline(
+  series: Series,
+  params: DetectorParams,
+  type: WindowedType,
+  processed: number[],
+  z: number[],
+  effectiveMinSamples: number,
+): ScoredPoint[] {
+  const { timestamps, values } = series;
+  const n = timestamps.length;
+  const transform: Transform = params.transform ?? 'none';
+  const W = params.windowSize;
+  const L = lookbackPoints(params);
+  const stabilize = params.stabilization === 'clamp';
+  const comps = params.seasonalityComponents ?? [];
+  const indexes = comps.map((cols) => new ComboIndex(comboCodes(series, cols)));
+  const nComp = comps.length;
+  const resid: number[][] = [];
+  for (let c = 0; c <= nComp; c++) resid.push(new Array(n).fill(NaN));
+  const work = z.slice();
+  const weightLut = buildWeightLut(params, effectiveMinSamples);
+  const results: ScoredPoint[] = [];
+
+  const record = (i: number, zValue: number, level: number, offsets: number[]) => {
+    let dev = zValue - level;
+    for (let c = 0; c < nComp; c++) {
+      resid[c][i] = dev;
+      dev -= offsets[c];
+    }
+    resid[nComp][i] = dev;
+  };
+
+  for (let i = 0; i < n; i++) {
+    const ts = timestamps[i];
+    const val = values[i];
+    const proc = processed[i];
+    if (Number.isNaN(proc) || Number.isNaN(z[i])) {
+      const reason: ScoreReason = Number.isNaN(proc) ? 'missing_data' : 'outside_transform';
+      results.push(unscored(i, ts, val, proc, reason));
+      continue;
+    }
+    const start = Math.max(0, i - W);
+    const levelWindow: number[] = [];
+    for (let k = start; k < i; k++) if (!Number.isNaN(work[k])) levelWindow.push(work[k]);
+    if (levelWindow.length < effectiveMinSamples) {
+      results.push(unscored(i, ts, val, proc, 'insufficient_data'));
+      continue;
+    }
+    const level = median(levelWindow);
+
+    const offsets: number[] = [];
+    for (let c = 0; c < nComp; c++) {
+      const vals: number[] = [];
+      for (const j of indexes[c].past(i, L)) {
+        const v = resid[c][j];
+        if (!Number.isNaN(v)) vals.push(v);
+      }
+      offsets.push(vals.length >= params.minSamplesPerGroup ? median(vals) : 0.0);
+    }
+    let offset = level;
+    for (const o of offsets) offset += o;
+
+    const windowValid: number[] = [];
+    const validAges: number[] = [];
+    for (let k = start; k < i; k++) {
+      const v = resid[nComp][k];
+      if (!Number.isNaN(v)) {
+        windowValid.push(v);
+        validAges.push(i - k);
+      }
+    }
+    if (windowValid.length < effectiveMinSamples) {
+      record(i, z[i], level, offsets);
+      results.push(unscored(i, ts, val, proc, 'insufficient_data'));
+      continue;
+    }
+
+    const weights = weightsFor(validAges, weightLut);
+    let slope = 0.0;
+    if (params.detrend === 'linear') slope = estimateSlope(windowValid, validAges, weights);
+    const forStats =
+      slope !== 0.0 ? windowValid.map((v, k) => v + slope * validAges[k]) : windowValid;
+    const stats = computeStats(type, forStats, weights);
+    let [loR, hiR] = buildInterval(type, stats, params.threshold);
+    if (loR > hiR) [loR, hiR] = [hiR, loR];
+    const lower = offset + loR;
+    const upper = offset + hiR;
+
+    const cz = z[i];
+    const isAnomaly = cz < lower || cz > upper;
+    let direction: AnomalyDirection = null;
+    let sev = 0;
+    if (isAnomaly) {
+      const below = cz < lower;
+      direction = below ? 'below' : 'above';
+      sev = severity(type, stats, below ? lower - cz : cz - upper);
+    }
+    if (stabilize && isAnomaly) work[i] = cz < lower ? lower : upper;
+    record(i, work[i], level, offsets);
+
+    results.push({
+      index: i,
+      timestamp: ts,
+      value: val,
+      processedValue: proc,
+      scored: true,
+      isAnomaly,
+      lower: invertTransform(lower, transform),
+      upper: invertTransform(upper, transform),
+      center: invertTransform(offset + bandCenter(type, stats), transform),
+      direction,
+      severity: sev,
+      reason: 'ok',
+    });
+  }
+  return results;
+}
+
 export function runDetector(series: Series, params: DetectorParams): ScoredPoint[] {
   if (params.type === 'manual_bounds') return runManualBounds(series, params);
   if (params.type === 'autoreg') return runAutoreg(series, params);
@@ -804,16 +1028,19 @@ export function runDetector(series: Series, params: DetectorParams): ScoredPoint
   const { timestamps, values } = series;
   const n = timestamps.length;
 
-  // STEP 0: preprocessing — smoothing FIRST, then input_type.
+  // STEP 0: preprocessing — smoothing FIRST, then input_type, then the
+  // (optional) variance-stabilizing transform the statistics work in.
   const smoothed = applySmoothing(values, params);
   const processed = preprocessInput(smoothed, params);
+  const transform: Transform = params.transform ?? 'none';
+  const z = applyTransform(processed, transform);
 
   // Stabilization (opt-in): statistics windows read from a working copy where
   // every previously-flagged point is clamped to the confidence bound it
   // violated, so an ongoing incident cannot inflate the band and mask itself.
   // The scored value stays the raw processed observation.
   const stabilize = params.stabilization === 'clamp';
-  const work = stabilize ? processed.slice() : processed;
+  const work = stabilize ? z.slice() : z;
 
   // Seasonality is active only with both components and per-point keys.
   const seasonalityActive =
@@ -823,6 +1050,10 @@ export function runDetector(series: Series, params: DetectorParams): ScoredPoint
     series.seasonalityData.length > 0;
   const seasonalityData = series.seasonalityData;
 
+  if (params.seasonalityMode === 'baseline' && seasonalityActive) {
+    return runBaseline(series, params, type, processed, z, effectiveMinSamples);
+  }
+
   const weightLut = buildWeightLut(params, effectiveMinSamples);
 
   const results: ScoredPoint[] = [];
@@ -830,11 +1061,16 @@ export function runDetector(series: Series, params: DetectorParams): ScoredPoint
   for (let i = 0; i < n; i++) {
     const currentVal = values[i];
     const currentProcessed = processed[i];
+    const currentZ = z[i];
     const currentTs = timestamps[i];
 
-    // STEP 1: NaN processed value -> missing_data.
-    if (Number.isNaN(currentProcessed)) {
-      results.push(unscored(i, currentTs, currentVal, currentProcessed, 'missing_data'));
+    // STEP 1: NaN processed value -> missing_data (outside the transform's
+    // domain -> outside_transform).
+    if (Number.isNaN(currentZ)) {
+      const reason: ScoreReason = Number.isNaN(currentProcessed)
+        ? 'missing_data'
+        : 'outside_transform';
+      results.push(unscored(i, currentTs, currentVal, currentProcessed, reason));
       continue;
     }
 
@@ -925,18 +1161,18 @@ export function runDetector(series: Series, params: DetectorParams): ScoredPoint
     let [lower, upper] = buildInterval(type, adjustedStats, params.threshold);
     if (lower > upper) [lower, upper] = [upper, lower];
 
-    // STEP 10: anomaly check on the PROCESSED value.
-    const isAnomaly = currentProcessed < lower || currentProcessed > upper;
+    // STEP 10: anomaly check on the PROCESSED (and transformed) value.
+    const isAnomaly = currentZ < lower || currentZ > upper;
     let direction: AnomalyDirection = null;
     let sev = 0;
     if (isAnomaly) {
       let distance: number;
-      if (currentProcessed < lower) {
+      if (currentZ < lower) {
         direction = 'below';
-        distance = lower - currentProcessed;
+        distance = lower - currentZ;
       } else {
         direction = 'above';
-        distance = currentProcessed - upper;
+        distance = currentZ - upper;
       }
       sev = severity(type, adjustedStats, distance);
     }
@@ -944,11 +1180,11 @@ export function runDetector(series: Series, params: DetectorParams): ScoredPoint
     // Stabilization write-back: later windows see this point clamped to the
     // bound it violated, not the anomalous observation.
     if (stabilize && isAnomaly) {
-      work[i] = currentProcessed < lower ? lower : upper;
+      work[i] = currentZ < lower ? lower : upper;
     }
 
     // STEP 11: band center from the adjusted statistics.
-    const center = bandCenter(type, adjustedStats);
+    const center = invertTransform(bandCenter(type, adjustedStats), transform);
 
     results.push({
       index: i,
@@ -957,8 +1193,8 @@ export function runDetector(series: Series, params: DetectorParams): ScoredPoint
       processedValue: currentProcessed,
       scored: true,
       isAnomaly,
-      lower,
-      upper,
+      lower: invertTransform(lower, transform),
+      upper: invertTransform(upper, transform),
       center,
       direction,
       severity: sev,
@@ -1013,6 +1249,17 @@ export function warmupRequirement(series: Series, params: DetectorParams): numbe
     if (params.inputType !== 'values') warmup += 1;
     if (params.stabilization === 'clamp') warmup += params.windowSize;
     return warmup;
+  }
+  if (params.seasonalityMode === 'baseline') {
+    // Mirror get_context_size(): window + the residual chain's reach (each window
+    // point reads its own level window + profile lookback), twice with clamp.
+    const reach = Math.max(params.windowSize, lookbackPoints(params));
+    let ctx = params.windowSize + reach;
+    if (params.smoothing === 'sma') ctx += params.smoothingWindow;
+    if (params.smoothing === 'ema') ctx += Math.ceil(5 / params.smoothingAlpha);
+    if (params.inputType !== 'values') ctx += 1;
+    if (params.stabilization === 'clamp') ctx += params.windowSize + reach;
+    return ctx;
   }
   let warm = Math.max(params.minSamples, MIN_SAMPLES_FLOOR[params.type as WindowedType]);
   if (params.smoothing === 'sma') warm = Math.max(warm, params.smoothingWindow - 1);

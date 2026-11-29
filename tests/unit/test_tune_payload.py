@@ -181,9 +181,9 @@ def test_detectors_payload_marks_non_tunable_and_preserves_index():
     assert dets[1]["tunable"] is True
 
 
-def test_baseline_seasonality_detector_rides_along_read_only():
-    """Until the cockpit's TS port has seasonality_mode 'baseline' / transform, such a
-    detector is listed read-only (preserved verbatim on Apply), never re-seeded."""
+def test_baseline_seasonality_detector_is_tunable_and_seeded():
+    """The cockpit's TS port has seasonality_mode 'baseline' + transform (RFC 0003), so
+    such a detector is tunable and its controls seed from the config."""
     m = _metric(
         detectors=[
             {
@@ -199,9 +199,14 @@ def test_baseline_seasonality_detector_rides_along_read_only():
     )
     payload = build_tune_payload(metric_config=m, internal=FakeInternal())
     dets = payload["detectors"]
-    assert dets[0]["tunable"] is False and dets[0]["seed"] is None
+    assert dets[0]["tunable"] is True
+    seed = dets[0]["seed"]
+    assert seed["seasonalityMode"] == "baseline" and seed["transform"] == "log"
+    assert seed["seasonalityLookback"] is None  # absent → the 4 × window default
     assert "baseline seasonality" in dets[0]["summary"] and "log" in dets[0]["summary"]
-    assert payload["detector_index"] == 1  # opens on the floor instead
+    assert payload["detector_index"] == 0
+    floor = dets[1]["seed"]
+    assert floor["seasonalityMode"] == "multiplier" and floor["transform"] == "none"
 
 
 def test_detectors_payload_no_tunable_detector():

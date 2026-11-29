@@ -29,8 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     BACKTEST` blocks. The tuned config's header names the engine and the
     backtest.
   - **Where else it applies.** The `dtk tune` Autotune mode and `dtk serve`'s
-    `run_autotune` use the metric's engine. The cockpit declines to preview a
-    baseline-mode winner, since its port can't draw that band yet.
+    `run_autotune` use the metric's engine.
 - **`seasonality_mode: baseline` and `transform` for `mad` / `zscore` / `iqr`**
   (RFC 0003, phase 1). Both are opt-in and hashed into `detector_id` only when
   set, so existing configs keep their ids.
@@ -50,8 +49,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **`transform: log | sqrt`** stabilizes noise that grows with the level
     (`sqrt` is for counts). It works in either mode. Bounds stay in the original
     units.
-  - The `dtk tune` cockpit lists a baseline-mode or transformed detector
-    read-only and preserves it on Apply, until its detector port supports them.
+  - **The `dtk tune` cockpit tunes both.**
+    - Its parity-checked TS port has the mode and the transform, covered by
+      three new golden cases.
+    - New **Seasonality mode**, **Profile lookback** and **Transform** knobs
+      recompute the band live, and Apply writes them.
+    - Its Autotune mode re-seeds them from a `profile` winner.
+    - The under-fill warning reads the lookback in baseline mode.
 - **`dtk serve`: advisory autotune** (RFC 0001, phase 3d). Needs `--enable-writes`.
   - **`run_autotune`** (role `editor`) runs the `dtk autotune` search for one
     metric as a background job.

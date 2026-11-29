@@ -311,9 +311,9 @@ continuous run exactly.
 89 % of incidents at 0.03 false alerts a week. The best multiplier-mode config
 with the right keys and a two-month window reached about 27 %
 (`benchmarks/README.md`, "Autotune audit"). This mode works in the pipeline,
-`dtk run --report` and the overview. The `dtk tune` cockpit shows such a
-detector read-only for now: it is preserved verbatim on Apply until the
-cockpit's detector port gains the mode.
+`dtk run --report` and the overview, and in the [`dtk tune`](../../guides/tuning.md)
+cockpit: its **Seasonality mode**, **Profile lookback** and **Transform** knobs
+recompute the band live, and Apply writes them.
 
 ## Transform
 

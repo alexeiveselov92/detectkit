@@ -133,6 +133,31 @@ def _hourly_seasonal(
     return vals.astype(float), payload
 
 
+def _hour_cycle(
+    seed: int,
+    n: int,
+    *,
+    drop: tuple[int, int] | None,
+    spikes: dict[int, float] | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Hourly: an hour-of-day curve × a custom 3-valued day-cycle key (Case C-002's shape)."""
+    rng = np.random.RandomState(seed)
+    hours = np.arange(n) % 24
+    cycle = (np.arange(n) // 24) % 3 + 1
+    curve = 0.55 - 0.45 * np.cos(2 * np.pi * (hours / 24.0 - 0.08))
+    vals = 800.0 * np.clip(curve, 0.08, None) * np.array([0, 1.0, 1.45, 0.65])[cycle]
+    vals = vals * np.exp(rng.normal(0.0, 0.05, n))
+    if drop:
+        vals[drop[0] : drop[1]] *= 0.5
+    for idx, mag in (spikes or {}).items():
+        vals[idx] *= mag
+    payload = np.array(
+        [json_dumps_sorted({"hour": int(h), "cycle_day": int(c)}) for h, c in zip(hours, cycle)],
+        dtype=object,
+    )
+    return vals.astype(float), payload
+
+
 # ---------------------------------------------------------------------------
 # Cases
 # ---------------------------------------------------------------------------
@@ -581,6 +606,104 @@ def _make_cases() -> list[dict[str, Any]]:
         }
     )
 
+    # 15. seasonality_mode baseline (RFC 0003) — hourly hour × a custom 3-valued
+    #     cycle key, log transform, clamp, a sustained drop; one conjunction.
+    vals, payload = _hour_cycle(1515, 24 * 35, drop=(24 * 30 + 9, 24 * 30 + 15))
+    cases.append(
+        {
+            "name": "mad_baseline_hour_cycle_log",
+            "detector_type": "mad",
+            "interval_seconds": 3600,
+            "values": vals,
+            "seasonality_data": payload,
+            "seasonality_columns": ["cycle_day", "hour"],
+            "detector_params": {
+                "threshold": 3.0,
+                "window_size": 168,
+                "min_samples": 24,
+                "min_samples_per_group": 8,
+                "seasonality_components": [["hour", "cycle_day"]],
+                "seasonality_mode": "baseline",
+                "seasonality_lookback": 600,
+                "transform": "log",
+                "stabilization": "clamp",
+            },
+            "ts_params": {
+                "type": "mad",
+                "threshold": 3.0,
+                "windowSize": 168,
+                "minSamples": 24,
+                "minSamplesPerGroup": 8,
+                "seasonalityComponents": [["hour", "cycle_day"]],
+                "seasonalityMode": "baseline",
+                "seasonalityLookback": 600,
+                "transform": "log",
+                "stabilization": "clamp",
+            },
+        }
+    )
+
+    # 16. baseline with two additive components, zscore, no transform, weighted.
+    vals, payload = _hour_cycle(
+        1616, 24 * 28, drop=(24 * 26 + 10, 24 * 26 + 14), spikes={24 * 25 + 13: 3.0}
+    )
+    cases.append(
+        {
+            "name": "zscore_baseline_additive_weighted",
+            "detector_type": "zscore",
+            "interval_seconds": 3600,
+            "values": vals,
+            "seasonality_data": payload,
+            "seasonality_columns": ["cycle_day", "hour"],
+            "detector_params": {
+                "threshold": 3.0,
+                "window_size": 120,
+                "min_samples": 30,
+                "min_samples_per_group": 5,
+                "seasonality_components": [["hour"], ["cycle_day"]],
+                "seasonality_mode": "baseline",
+                "window_weights": "exponential",
+                "half_life": 40,
+            },
+            "ts_params": {
+                "type": "zscore",
+                "threshold": 3.0,
+                "windowSize": 120,
+                "minSamples": 30,
+                "minSamplesPerGroup": 5,
+                "seasonalityComponents": [["hour"], ["cycle_day"]],
+                "seasonalityMode": "baseline",
+                "windowWeights": "exponential",
+                "halfLife": 40,
+            },
+        }
+    )
+
+    # 17. transform sqrt in the default multiplier mode (Poisson counts), iqr.
+    rng = np.random.RandomState(1717)
+    counts = rng.poisson(5.0, 400).astype(float)
+    counts[300:306] = 0.0
+    counts[120] = np.nan
+    cases.append(
+        {
+            "name": "iqr_transform_sqrt_counts",
+            "detector_type": "iqr",
+            "interval_seconds": 600,
+            "values": counts,
+            "seasonality_data": None,
+            "seasonality_columns": None,
+            "detector_params": {"window_size": 120, "min_samples": 30, "transform": "sqrt"},
+            "ts_params": {
+                "type": "iqr",
+                "threshold": 1.5,
+                "windowSize": 120,
+                "minSamples": 30,
+                "minSamplesPerGroup": 4,
+                "transform": "sqrt",
+            },
+        }
+    )
+
     return cases
 
 
@@ -626,6 +749,10 @@ _TS_PARAM_DEFAULTS: dict[str, Any] = {
     "direction": "any",
     # autoreg AR order (ignored by the other detectors).
     "lags": 5,
+    # RFC 0003: seasonality mode / lookback / transform (windowed only).
+    "seasonalityMode": "multiplier",
+    "seasonalityLookback": None,
+    "transform": "none",
 }
 
 

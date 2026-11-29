@@ -171,6 +171,16 @@ def seed_detector_params(dtype: str, params: dict[str, Any]) -> dict[str, Any]:
         "upperBound": params.get("upper_bound"),
         # autoreg AR order (harmless default for the other types' seeds).
         "lags": params.get("lags", 5),
+        # RFC 0003 (windowed only): baseline seasonality + the variance transform.
+        "seasonalityMode": (
+            params.get("seasonality_mode", "multiplier")
+            if dtype in _WINDOWED_TYPES
+            else "multiplier"
+        ),
+        "seasonalityLookback": (
+            params.get("seasonality_lookback") if dtype in _WINDOWED_TYPES else None
+        ),
+        "transform": (params.get("transform") or "none") if dtype in _WINDOWED_TYPES else "none",
     }
     if dtype == "autoreg":
         # autoreg's stabilization is default-ON (unlike the windowed detectors),
@@ -179,21 +189,6 @@ def seed_detector_params(dtype: str, params: dict[str, Any]) -> dict[str, Any]:
         raw_stab = params.get("stabilization", "clamp")
         seed["stabilization"] = raw_stab or "none"
     return seed
-
-
-def _cockpit_tunable(dtype: str, params: dict[str, Any]) -> bool:
-    """Whether the cockpit's detector port can reproduce this detector's band.
-
-    ``seasonality_mode: baseline`` and ``transform`` aren't in the TS port yet
-    (RFC 0003 phase 1, next step), so such a detector rides along read-only and
-    Apply preserves it verbatim instead of recomputing (and rewriting) it under
-    the wrong model.
-    """
-    if dtype not in _TUNABLE_TYPES:
-        return False
-    return params.get("seasonality_mode", "multiplier") == "multiplier" and not params.get(
-        "transform"
-    )
 
 
 def _choose_seed_index(metric_config: MetricConfig) -> int | None:
@@ -206,10 +201,10 @@ def _choose_seed_index(metric_config: MetricConfig) -> int | None:
     """
     detectors = metric_config.detectors
     for i, d in enumerate(detectors):
-        if d.type in _WINDOWED_TYPES and _cockpit_tunable(d.type, dict(d.params)):
+        if d.type in _WINDOWED_TYPES:
             return i
     for i, d in enumerate(detectors):
-        if _cockpit_tunable(d.type, dict(d.params)):
+        if d.type in _TUNABLE_TYPES:
             return i
     return None
 
@@ -258,7 +253,7 @@ def _detectors_payload(metric_config: MetricConfig) -> tuple[list[dict[str, Any]
     entries: list[dict[str, Any]] = []
     for i, d in enumerate(metric_config.detectors):
         params = dict(d.params)
-        tunable = _cockpit_tunable(d.type, params)
+        tunable = d.type in _TUNABLE_TYPES
         entries.append(
             {
                 "index": i,

@@ -87,6 +87,11 @@ export type Smoothing = 'none' | 'ema' | 'sma';
 export type WindowWeights = 'none' | 'exponential' | 'linear';
 export type Detrend = 'none' | 'linear';
 export type Stabilization = 'none' | 'clamp';
+/** How seasonality_components are used (RFC 0003): per-group multipliers on one
+ * window, or a level + additive same-key profiles over seasonality_lookback. */
+export type SeasonalityMode = 'multiplier' | 'baseline';
+/** Variance-stabilizing transform applied after preprocessing. */
+export type Transform = 'none' | 'log' | 'sqrt';
 
 export interface DetectorParams {
   type: DetectorType;
@@ -142,12 +147,24 @@ export interface DetectorParams {
    * The per-point band math is unaffected.
    */
   direction?: AlertDirection;
+  /** Windowed only. Omitted = 'multiplier' (the default, byte-identical). */
+  seasonalityMode?: SeasonalityMode;
+  /** baseline mode only: points of history each component's profile reads;
+   * null / omitted = 4 × windowSize. */
+  seasonalityLookback?: number | null;
+  /** Windowed only. Omitted = 'none'. Bounds are reported in original units. */
+  transform?: Transform;
 }
 
 export type AnomalyDirection = 'above' | 'below' | null;
 /** `missing_lags` is autoreg-only: a NaN gap inside the lag view (strict v1
  * policy — never impute across a gap). Rendered like insufficient_data. */
-export type ScoreReason = 'ok' | 'missing_data' | 'insufficient_data' | 'missing_lags';
+export type ScoreReason =
+  | 'ok'
+  | 'missing_data'
+  | 'insufficient_data'
+  | 'missing_lags'
+  | 'outside_transform';
 
 /** One scored grid point. lower/upper/center are NaN when `scored` is false. */
 export interface ScoredPoint {

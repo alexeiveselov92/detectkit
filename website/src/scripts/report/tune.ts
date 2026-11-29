@@ -31,7 +31,9 @@ import type {
   ScoredPoint,
   Series,
   Smoothing,
+  SeasonalityMode,
   Stabilization,
+  Transform,
   ThresholdInfo,
   WindowWeights,
 } from '../demo/types';
@@ -233,6 +235,11 @@ function render(
   // when it is absent. Per-type default/floor helpers keep it in step with the
   // Threshold knob (both reset to the new type's default on a detector switch).
   let minSamplesPerGroupCtl: ReturnType<typeof rangeControl> | null = null;
+  // RFC 0003: how the seasonality groups are used + baseline mode's profile
+  // lookback — like the min-samples-per-group knob, they exist only when the
+  // metric has seasonality columns (readParams falls back to the seed otherwise).
+  let seasonalityModeCtl: ReturnType<typeof segControl> | null = null;
+  let lookbackCtl: ReturnType<typeof rangeControl> | null = null;
   const mspgDefault = (t: DetectorType): number => MIN_SAMPLES_PER_GROUP_DEFAULT[t] ?? 10;
   const mspgFloor = (t: DetectorType): number => MIN_SAMPLES_PER_GROUP_FLOOR[t] ?? 1;
   let consecutive = payload.consecutive_anomalies;
@@ -358,6 +365,14 @@ function render(
     upperBound: upperBoundCtl.get(),
     // autoreg only — ignored by the other detectors.
     lags: lagsCtl.get(),
+    // RFC 0003 (windowed only): baseline seasonality + the variance transform.
+    seasonalityMode: (seasonalityModeCtl
+      ? seasonalityModeCtl.get()
+      : seed.seasonalityMode ?? 'multiplier') as SeasonalityMode,
+    seasonalityLookback: lookbackCtl
+      ? Math.round(lookbackCtl.get())
+      : seed.seasonalityLookback ?? null,
+    transform: transformCtl.get() as Transform,
   });
 
   // ---- header ---------------------------------------------------------------
@@ -566,6 +581,23 @@ function render(
     const groups = params.seasonalityComponents;
     const card = seasonalCardinality(groups);
     const needed = params.minSamplesPerGroup * card;
+    if (params.seasonalityMode === 'baseline') {
+      // baseline mode reads each key's profile over the lookback, not the window
+      // (RFC 0003) — so the window is free to stay short; only the lookback
+      // must hold enough same-key samples.
+      const lookback = params.seasonalityLookback ?? 4 * params.windowSize;
+      if (groups && card > 0 && lookback < needed) {
+        seasonWarn.textContent =
+          `⚠ Seasonal profile under-filled: lookback ${lookback} < ${needed} ` +
+          `(min_samples_per_group ${params.minSamplesPerGroup} × ${card} key${card === 1 ? '' : 's'}), ` +
+          `so rarely-seen keys get no profile offset. Raise “Profile lookback” to ≥ ${needed}, ` +
+          `or lower “Min samples per group”.`;
+        seasonWarn.style.display = '';
+      } else {
+        seasonWarn.style.display = 'none';
+      }
+      return;
+    }
     if (groups && card > 0 && params.windowSize < needed) {
       seasonWarn.textContent =
         `⚠ Seasonality inactive at this window: ${params.windowSize} < ${needed} ` +
@@ -574,6 +606,15 @@ function render(
         `band falls back to global statistics (seasonality has no effect) — this, not the smaller ` +
         `window itself, is why the band widened. Raise the window to ≥ ${needed}, or lower ` +
         `“Min samples per group”.`;
+      seasonWarn.style.display = '';
+    } else if (groups && groups.length >= 2) {
+      // Separate groups each rescale statistics a strong rhythm already inflated,
+      // so together they barely tighten the band (RFC 0003, measured).
+      seasonWarn.textContent =
+        `ⓘ ${groups.length} separate seasonality groups: in multiplier mode each one only ` +
+        `rescales the window's statistics, which a strong rhythm has already widened, so ` +
+        `together they correct it poorly. Put the columns in one group (the same G) for a ` +
+        `combined key, or switch “Seasonality mode” to baseline, where groups add up.`;
       seasonWarn.style.display = '';
     } else {
       seasonWarn.style.display = 'none';
@@ -1276,6 +1317,21 @@ function render(
   );
   tuneGroup.appendChild(stabilizationCtl.row);
 
+  const transformCtl = segControl(
+    'Transform',
+    [
+      { label: 'none', value: 'none' },
+      { label: 'log', value: 'log' },
+      { label: 'sqrt', value: 'sqrt' },
+    ],
+    seed.transform ?? 'none',
+    detectorChanged,
+    'Variance-stabilizing transform the band is computed in: log for values whose noise grows ' +
+      'with the level (a busy hour is noisier than a quiet one), sqrt for small counts. The ' +
+      'band is shown in the original units; negative values are not scored under log.',
+  );
+  tuneGroup.appendChild(transformCtl.row);
+
   const smoothingCtl = segControl(
     'Smoothing',
     [
@@ -1378,6 +1434,44 @@ function render(
       detectorChanged,
     );
     tuneGroup.appendChild(minSamplesPerGroupCtl.row);
+
+    seasonalityModeCtl = segControl(
+      'Seasonality mode',
+      [
+        { label: 'multiplier', value: 'multiplier' },
+        { label: 'baseline', value: 'baseline' },
+      ],
+      seed.seasonalityMode ?? 'multiplier',
+      () => {
+        markActiveDirty();
+        refreshVisibility();
+        recompute();
+      },
+      'multiplier: each group rescales one window\'s statistics (the window must be long ' +
+        'enough to fill every group). baseline: a level from the window plus additive per-key ' +
+        'profiles read over the Profile lookback, with the band computed on the residuals — ' +
+        'the window then only sets the level and noise scale (a week is typical). Groups that ' +
+        'share a G-number form one combined key; separate groups add up.',
+    );
+    tuneGroup.appendChild(seasonalityModeCtl.row);
+
+    const lookbackSeed = seed.seasonalityLookback ?? 4 * seed.windowSize;
+    lookbackCtl = rangeControl(
+      'Profile lookback',
+      {
+        min: 24,
+        max: Math.max(payload.points.length, lookbackSeed, 8 * seed.windowSize),
+        step: 1,
+        value: lookbackSeed,
+        fmt: (v) => `${v} · ${fmtDur(v * payload.interval_seconds * 1000)}`,
+        hint:
+          'baseline mode: how much history each seasonal key\'s profile reads. It needs about ' +
+          '"min samples per group × distinct keys" points (8 × 24 hourly keys ≈ 200; ' +
+          '8 × 168 hour×weekday keys ≈ 1 350).',
+      },
+      detectorChanged,
+    );
+    tuneGroup.appendChild(lookbackCtl.row);
   }
 
   // Direction filter (alert-layer / view): which anomalies show + count as alerts.
@@ -1575,7 +1669,8 @@ function render(
   // seasonality), lags for autoreg only, bounds for manual_bounds only.
   // Direction + consecutive + the anomaly-window pair (alert-layer) always show.
   const bandRows = [thresholdCtl.row, windowCtl.row, minSamplesCtl.row, stabilizationCtl.row];
-  const windowedOnlyRows = [weightsCtl.row, detrendCtl.row, smoothingCtl.row];
+  const windowedOnlyRows = [weightsCtl.row, detrendCtl.row, smoothingCtl.row, transformCtl.row];
+  if (seasonalityModeCtl) windowedOnlyRows.push(seasonalityModeCtl.row);
   if (seasonalityRow) windowedOnlyRows.push(seasonalityRow);
   // The min-samples-per-group knob only exists for a seasonal metric; when it
   // does, it hides alongside the other windowed-only knobs for autoreg/manual.
@@ -1592,6 +1687,11 @@ function render(
     // half-life only when windowed AND exponential weighting.
     halfLifeRow.style.display =
       !manual && !autoreg && weightsCtl.get() === 'exponential' ? '' : 'none';
+    // profile lookback only when windowed AND in baseline seasonality mode.
+    if (lookbackCtl) {
+      lookbackCtl.row.style.display =
+        !manual && !autoreg && seasonalityModeCtl?.get() === 'baseline' ? '' : 'none';
+    }
   }
   refreshVisibility();
 
@@ -1617,7 +1717,14 @@ function render(
     if (s.windowWeights === 'exponential' && s.halfLife != null) halfLifeCtl.set(s.halfLife);
     detrendCtl.set(s.detrend);
     stabilizationCtl.set(s.stabilization ?? 'none');
+    transformCtl.set(s.transform ?? 'none');
     smoothingCtl.set(s.smoothing);
+    seasonalityModeCtl?.set(s.seasonalityMode ?? 'multiplier');
+    if (lookbackCtl) {
+      const lb = s.seasonalityLookback ?? 4 * s.windowSize;
+      lookbackCtl.setMax(Math.max(lb, lookbackCtl.get()));
+      lookbackCtl.set(lb);
+    }
     setSeasonalityGroups(s.seasonalityComponents || []);
     if (minSamplesPerGroupCtl) {
       // Raise the floor (IQR floor 4) AND the reach before .set(), so a detector

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-11-29
+
+A large opt-in release. Existing configs behave byte-identically: no `detector_id` or
+`alert_config_id` changes. It brings:
+- **the hosted platform `dtk serve`** (RFC 0001 phases 2–3): MCP over HTTP for several
+  projects, jobs, roles, audit, config changes as pull requests, alert suppression,
+  incident labels and advisory autotune;
+- **a new seasonality mode** (`seasonality_mode: baseline`) and `transform`;
+- **an autotune engine built for metrics without labels** (`--engine profile`,
+  RFC 0003);
+- **a label-free headline** in `dtk ui` and the MCP status tools.
+
 ### Added
 - **Label-free headline numbers in `dtk ui` and the MCP status tools** (RFC 0001
   phase 4, RFC 0003 phase 3). Recall and the false-alert rate need labels, which

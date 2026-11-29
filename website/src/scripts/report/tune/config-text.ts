@@ -48,7 +48,14 @@ export function applyParams(p: DetectorParams): Record<string, unknown> {
   if (p.seasonalityComponents && p.seasonalityComponents.length) {
     out.seasonality_components = p.seasonalityComponents;
     out.min_samples_per_group = p.minSamplesPerGroup;
+    // baseline mode needs groups (the detector rejects it without), so it is
+    // written only alongside them — never a half-config Apply would refuse.
+    if (p.seasonalityMode === 'baseline') {
+      out.seasonality_mode = 'baseline';
+      if (p.seasonalityLookback != null) out.seasonality_lookback = p.seasonalityLookback;
+    }
   }
+  if (p.transform && p.transform !== 'none') out.transform = p.transform;
   return out;
 }
 

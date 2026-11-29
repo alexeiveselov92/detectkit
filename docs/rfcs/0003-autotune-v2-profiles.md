@@ -181,7 +181,7 @@ the end.
 
 - [x] Phase 0 — the audit harness, the C-002 twin and the first numbers
   (`benchmarks/autotune_audit.py`).
-- [ ] Phase 1 — `seasonality_mode: baseline` + `transform` in the windowed
+- [x] Phase 1 — `seasonality_mode: baseline` + `transform` in the windowed
   template: Python, then the TS port + parity, plus benchmark rows (product, NAB,
   the exported cases). Usable by hand in YAML and in `dtk tune`. Plus the
   separate-groups warning.

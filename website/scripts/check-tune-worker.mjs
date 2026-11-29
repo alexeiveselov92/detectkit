@@ -189,6 +189,17 @@ async function main() {
     `plain=${madPlain.need} clamp=${madClamp.need}`,
   );
 
+  // RFC 0003: baseline mode's warm-up = window + max(window, lookback), twice
+  // with clamp — the same terms as WindowedStatDetector.get_context_size().
+  const base = { ...PARAMS, type: 'mad', windowSize: 40, seasonalityMode: 'baseline', seasonalityLookback: 100, seasonalityComponents: [['hour']] };
+  const baseNeed = run(flat, {}, base);
+  const baseClamp = run(flat, {}, { ...base, stabilization: 'clamp' });
+  check(
+    'baseline mode: need = window + max(window, lookback), doubled by clamp (get_context_size parity)',
+    baseNeed.need === 140 && baseClamp.need === 280,
+    `plain=${baseNeed.need} clamp=${baseClamp.need}`,
+  );
+
   if (failures) {
     console.error(`\ncheck-tune-worker: ${failures} check(s) FAILED`);
     process.exit(1);

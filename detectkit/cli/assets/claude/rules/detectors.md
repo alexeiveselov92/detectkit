@@ -200,8 +200,8 @@ multiplicative rhythm. Bounds stay in the original units.
 ```
 
 Measured on product-shaped series: about 0.9 F1, against about 0.4 for the best
-multiplier config. The `dtk tune` cockpit shows a baseline-mode detector read-only
-for now, preserved on Apply.
+multiplier config. The `dtk tune` cockpit tunes it live (Seasonality mode /
+Profile lookback / Transform knobs) and Apply writes it.
 
 ## Preprocessing — `input_type`
 

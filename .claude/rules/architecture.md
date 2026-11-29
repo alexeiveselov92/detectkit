@@ -472,8 +472,11 @@ exactly. `transform` (`log` / `sqrt`, `_baseline.apply_transform`) runs after
 preprocessing in both modes; bounds are inverted back to the original units, and
 values outside the domain are not scored (`outside_transform`).
 
-The tune cockpit treats such detectors as read-only (`payload._cockpit_tunable`)
-until the TS port has the mode.
+The tune cockpit tunes them. The parity-checked TS port (`demo/detector.ts`,
+`runBaseline`) mirrors `_baseline.py`, including `warmupRequirement` ==
+`get_context_size`, and is covered by golden cases. The cockpit gains Seasonality
+mode / Profile lookback / Transform knobs; its under-fill warning reads the lookback
+in baseline mode, and Apply writes the three params.
 
 Keep the windowed detectors detector-agnostic: a new statistical detector should
 implement only the three hooks + defaults, never duplicate the pipeline.
@@ -973,8 +976,8 @@ with `key_select.py` and `alert_sim.py` beside it, and it is built for metrics
 
 It returns the same `AutoTuneResult` (`engine="profile"`, empty `cv_per_fold`,
 `score` = alerts/week, or event F1 when supervised), so the emitter, persistence,
-`dtk tune` and the hosted `run_autotune` work unchanged. The tune server refuses to
-re-seed a baseline-mode winner until the TS port has the mode.
+`dtk tune` (whose port draws the baseline band) and the hosted `run_autotune` work
+unchanged.
 
 `config_emitter.py` builds `metrics/<name>__tuned_<id>.yml` (deterministic
 `run_id`) with a `#`-comment header rendering the decision log, validated through

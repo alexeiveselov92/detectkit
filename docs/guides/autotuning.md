@@ -348,8 +348,9 @@ alerts a week. It chose the right seasonal keys on 26 of 30 series, where
 `search` chose them on 4. It runs in under a second per metric. The output is
 the same annotated `__tuned_<id>.yml`.
 
-The `dtk tune` cockpit can't preview a baseline-mode band yet, so its Autotune
-mode reports that and points at this command.
+The [`dtk tune`](tuning.md) cockpit draws a baseline-mode band too. Its
+Autotune mode re-seeds the knobs (Seasonality mode, Profile lookback, Transform)
+from a `profile` winner like any other.
 
 ## The `autotune:` Block (for Experts)
 

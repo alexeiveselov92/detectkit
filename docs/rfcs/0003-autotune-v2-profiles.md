@@ -194,7 +194,12 @@ the end.
   - **Stricter key acceptance.** A key must also improve both held-out quarters
     and ≥ 1 % of the no-key scale. A decoy key correlated with a real one by
     chance otherwise slipped in on short history.
-- [ ] Phase 3 — the backtest as a metric status in `dtk ui`, the platform and the MCP.
+- [x] Phase 3 — the backtest as a metric status in `dtk ui`, the platform and the MCP.
+  Shipped as `control/health.py`. The overview row, and so `get_metric_status` /
+  `get_project_status` on stdio and hosted MCP alike, carries the replayed
+  alerts a week, open-now, time in alert and longest quiet stretch, plus one
+  status. The `profile` engine's decision-log backtest reports the same three
+  numbers for a proposed config.
   This becomes the **headline** of those screens, replacing the label-based recall /
   false-alert rate that leads today (see RFC 0001 phase 4). Without labels those
   numbers say nothing, and labels are the rare case.

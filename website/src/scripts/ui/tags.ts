@@ -2,7 +2,7 @@
 // to filter the metrics table. An "All" chip resets the filter. Metrics with
 // no tags roll up under a synthetic "untagged" bucket.
 
-import { esc, fmtPerDay } from './format';
+import { esc, fmtPerWeek } from './format';
 import type { OverviewMetric } from './payload';
 
 export const UNTAGGED = 'untagged';
@@ -60,7 +60,7 @@ export function buildTags(
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'dtk-ui-tag' + (active === b.tag ? ' on' : '');
-    const sub = b.havePerDay ? ` · ${fmtPerDay(b.perDaySum)}` : '';
+    const sub = b.havePerDay ? ` · ${fmtPerWeek(b.perDaySum * 7)}` : '';
     btn.innerHTML =
       `<span class="dtk-ui-tag-name">${esc(b.tag === UNTAGGED ? UNTAGGED : `#${b.tag}`)}</span>` +
       `<span class="dtk-ui-tag-n">${b.count} metric${b.count === 1 ? '' : 's'}</span>` +

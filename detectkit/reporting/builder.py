@@ -227,6 +227,7 @@ def replay_alert_events(
     end: datetime,
     project_name: str | None,
     loading_delay_seconds: int = 0,
+    track_resolution: bool = False,
 ) -> list[tuple[str, ReplayedEvent]]:
     """Replay every *enabled* alerting config over ``[start, end]``.
 
@@ -268,7 +269,9 @@ def replay_alert_events(
             # the same resolved data-maturity delay the dispatching run stamps.
             loading_delay_seconds=loading_delay_seconds,
         )
-        for event in orchestrator.replay(records, value_at, start, end):
+        for event in orchestrator.replay(
+            records, value_at, start, end, track_resolution=track_resolution
+        ):
             out.append((config_id, event))
     return out
 

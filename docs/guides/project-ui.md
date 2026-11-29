@@ -82,15 +82,40 @@ autotune run changes a detector's identity) are excluded, so the counts answer
 "how does the metric behave as configured today", not "what did some past
 config once flag".
 
+Most monitored metrics never get incident labels, so the **headline numbers
+need none**. They read like a test suite: which monitors are failing right now,
+which are noisy, which never speak.
+
+- **Status** — one chip per metric, computed from the replayed alert timeline.
+  Hover it for the reason. In precedence order:
+
+  | Status | When |
+  |---|---|
+  | `alerting` | an anomaly alert is open at the end of the window (the failing test) |
+  | `noisy` | more than 3 alerts a week, or in an alert more than 15 % of the time |
+  | `stale` | the newest point is more than two intervals behind, beyond its `loading_delay` |
+  | `ok` | it alerts now and then, and every alert closed |
+  | `quiet` | no anomaly alert in the window |
+  | `no data` | nothing loaded |
+  | `disabled` | `enabled: false` in the config |
+
+- **The tiles** sum these up: **Alerting now** (with names), **Alerts a week**
+  across the project, **Noisy metrics** (with the worst one), **Quiet**, and
+  **Stale metrics**.
+- **In alert** — the share of the window the metric spent inside an anomaly
+  alert, from its fire until it recovered, or until the window's end while still
+  open. A metric can alert rarely and still sit in alert for days; this column
+  catches that. Hover it for the longest quiet stretch. Alert ends come from the
+  same replay, so they're counted even when `notify_on_recovery` is off.
 - **Alerts in window** — how many anomaly, recovery, and no-data events fired,
-  from the alert rule the metric actually has configured.
-- **Per-day rate** — alerts in window normalized by the window's length, so a
-  24h view and a 90d view read on the same scale.
+  from the alert rule the metric actually has configured, with the **rate per
+  week** beside it.
 - **Last alert** — how long ago the most recent anomaly alert fired.
 - **No-data events** — how many times the metric's latest expected point was
   missing or NULL (independent of the anomaly quorum).
-- **Anomaly rate** — the share of scored points flagged by *any* configured
-  detector (a union — a two-detector metric isn't double-counted).
+- **Flagged points** — the share of scored points flagged by *any* configured
+  detector (a union, so a two-detector metric isn't double-counted). It shows
+  in the **In alert** tooltip.
 - **Freshness** — how stale the last datapoint is relative to the metric's
   interval, shown as a status dot: green when the lag is under 2x the
   interval, amber under 6x, red at or beyond that (or no data at all); a lock
@@ -107,8 +132,10 @@ config once flag".
 ### Quality chips (only with labels)
 
 If you've labeled a metric — `dtk tune`'s **Label** / **Review** mode, **Save
-incidents** — its row also shows **recall**, **false-alert rate (FDR)**, and a
-**reviewed-alert count** (hover the chips for the valid/false breakdown).
+incidents** — its **Status** cell also shows **recall**, **false-alert rate
+(FDR)**, and a **reviewed-alert count** as a second line under the chip (hover
+it for the valid/false breakdown). The project-level **Labeled recall** and
+**False-alert rate** tiles appear only when some metric is labeled.
 These are computed the same way the `dtk tune` cockpit's
 metrics bar computes them: matched on **streak-span overlap** (an incident
 counts as caught when an alert's whole anomaly streak overlaps it, not just
@@ -119,7 +146,8 @@ shows no chip — labeling stays entirely optional.
 ### Evaluating a project with no labels at all
 
 You don't need to label anything to get value out of `dtk ui`. Sort by
-**alerts in window** to find the noisiest metrics, click **Open** on each one
+**Status** (most actionable first: alerting, noisy, stale) or by **In alert**,
+click **Open** on each one
 to eyeball its chart and confidence band in the detail overlay, and use your
 own judgment on whether what's flagged looks real. Labeling only adds a
 second, quantified read (recall/FDR) on top of that — it's the same

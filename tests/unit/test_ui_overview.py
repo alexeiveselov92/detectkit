@@ -482,8 +482,12 @@ def test_d_zero_datapoints_row_present_with_defaults(tmp_path):
         "recovery": 0,
         "no_data": 0,
         "per_day": None,
+        "per_week": None,
+        "open": False,
         "last_ts": None,
     }
+    assert row["time_in_alert"] is None and row["longest_quiet_days"] is None
+    assert row["health"]["status"] == "no_data"
     assert row["quality"] is None
     assert row["spark"] == []
     assert row["spark_anoms"] == []

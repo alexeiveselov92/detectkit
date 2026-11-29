@@ -33,6 +33,7 @@ from detectkit.autotune.labels import incidents_to_display, newest_labels_file, 
 from detectkit.cli.commands.run import select_metrics
 from detectkit.config.metric_config import resolve_loading_delay_seconds, resolve_source_profile
 from detectkit.control.errors import ConflictError, InvalidRequestError, NotFoundError
+from detectkit.control.health import summarize
 from detectkit.control.jobs import JobManager
 from detectkit.control.metric_files import text_digest
 from detectkit.control.overview import (
@@ -238,6 +239,8 @@ def get_project_status(
         "scope_selector": project.selector,
         "total_metrics": len(in_scope),
         "returned": len(rows),
+        # label-free: how many returned metrics are alerting / noisy / stale / … now
+        "health": summarize(rows),
         "metrics": rows,
     }
 

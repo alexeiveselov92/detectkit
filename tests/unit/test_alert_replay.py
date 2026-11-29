@@ -220,6 +220,29 @@ def test_no_recovery_when_not_configured():
 # --------------------------------------------------------------------------- #
 # (e) no-data fires when configured and the grid value is None
 # --------------------------------------------------------------------------- #
+def test_track_resolution_marks_the_close_without_changing_other_events():
+    """track_resolution emits a 'resolved' marker where the alert would recover —
+    even with notify_on_recovery off — and leaves every other event identical."""
+    detections = [
+        _record(0),
+        _record(1),
+        _record(2),
+        _record(3, is_anomaly=False),
+        _record(4),
+        _record(5),
+        _record(6),
+    ]
+    value_at = {_ts(i): 100.0 for i in range(7)}
+    for notify in (False, True):
+        orch = _orchestrator(consecutive=3, alert_config=_alert_config(notify_on_recovery=notify))
+        plain = orch.replay(detections, value_at, START, _grid_end(7))
+        tracked = orch.replay(detections, value_at, START, _grid_end(7), track_resolution=True)
+        assert [e for e in tracked if e.kind != "resolved"] == plain
+        resolved = [e for e in tracked if e.kind == "resolved"]
+        assert [e.timestamp for e in resolved] == [_ts(3)]  # the second alert is still open
+        assert resolved[0].alert_data is not None
+
+
 def test_no_data_fires_on_missing_value():
     orch = _orchestrator(consecutive=3, alert_config=_alert_config(no_data_alert=True))
     # No detections at all; the grid value at point 1 is missing.

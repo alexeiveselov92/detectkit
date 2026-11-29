@@ -2,7 +2,7 @@
 // Mirrors the "dataviz-tile" look used across the report/tune pages: a big
 // JetBrains Mono number, a muted label, on a thin-bordered dark surface card.
 
-import { effectiveLagSeconds, esc, fmtInt, fmtLag, fmtPct, fmtPerDay } from './format';
+import { effectiveLagSeconds, esc, fmtInt, fmtLag, fmtPct, fmtPerDay, fmtPerWeek } from './format';
 import type { OverviewMetric } from './payload';
 
 function tile(value: string, label: string, sub?: string, opts?: { warn?: boolean; err?: boolean }): string {
@@ -37,18 +37,30 @@ export function buildTiles(rows: OverviewMetric[]): HTMLElement {
 
   let anomalySum = 0;
   let noDataSum = 0;
-  let alertingCount = 0;
   let perDaySum = 0;
   let havePerDay = false;
+  let perWeekSum = 0;
+  let havePerWeek = false;
   for (const m of landed) {
     anomalySum += m.alerts.anomaly;
     noDataSum += m.alerts.no_data;
-    if (m.alerts.anomaly > 0) alertingCount++;
     if (m.alerts.per_day !== null) {
       perDaySum += m.alerts.per_day;
       havePerDay = true;
     }
+    if (m.enabled && m.alerts.per_week != null) {
+      perWeekSum += m.alerts.per_week;
+      havePerWeek = true;
+    }
   }
+  // Label-free status counts (control/health.py) — the headline: which
+  // monitors are "failing" now, which are noisy, which never speak.
+  const byStatus = (s: string): OverviewMetric[] => landed.filter((m) => m.health?.status === s);
+  const alertingNow = byStatus('alerting');
+  const noisy = byStatus('noisy').sort((a, b) => (b.alerts.per_week ?? 0) - (a.alerts.per_week ?? 0));
+  const quiet = byStatus('quiet');
+  const names = (ms: OverviewMetric[]): string | undefined =>
+    ms.length === 0 ? undefined : ms.slice(0, 2).map((m) => m.name).join(', ') + (ms.length > 2 ? ` +${ms.length - 2}` : '');
 
   // Stale = enabled metric whose freshness reads amber/red (lag > 2x interval,
   // or no datapoint at all yet). Disabled metrics are intentionally quiet and
@@ -73,11 +85,24 @@ export function buildTiles(rows: OverviewMetric[]): HTMLElement {
       ? undefined
       : `worst: ${stale[0].m.name}${Number.isFinite(stale[0].lag) ? ` (${fmtLag(stale[0].lag)})` : ' (no data)'}`;
 
+  const rateSub = havePerWeek
+    ? `${fmtInt(anomalySum)} in window` + (noDataSum ? ` · ${fmtInt(noDataSum)} no-data` : '')
+    : undefined;
   wrap.innerHTML =
     tile(`${enabled}/${total}`, 'Metrics', 'enabled / total') +
-    tile(fmtInt(anomalySum), 'Alerts in window', havePerDay ? fmtPerDay(perDaySum) : undefined) +
-    tile(fmtInt(noDataSum), 'No-data events') +
-    tile(fmtInt(alertingCount), 'Metrics alerting') +
+    tile(fmtInt(alertingNow.length), 'Alerting now', names(alertingNow), {
+      warn: alertingNow.length > 0,
+      err: alertingNow.length > 0,
+    }) +
+    tile(
+      havePerWeek ? fmtPerWeek(perWeekSum) : fmtInt(anomalySum),
+      havePerWeek ? 'Alerts a week' : 'Alerts in window',
+      havePerWeek ? rateSub : havePerDay ? fmtPerDay(perDaySum) : undefined,
+    ) +
+    tile(fmtInt(noisy.length), 'Noisy metrics', noisy.length ? `worst: ${noisy[0].name}` : undefined, {
+      warn: noisy.length > 0,
+    }) +
+    tile(fmtInt(quiet.length), 'Quiet', 'no alert in the window') +
     tile(fmtInt(stale.length), 'Stale metrics', staleSub, { warn: stale.length > 0, err: stale.length > 0 });
 
   // Labeled quality aggregates — only shown when at least one metric carries
@@ -102,7 +127,7 @@ export function buildTiles(rows: OverviewMetric[]): HTMLElement {
     const fdr = anomalyEventSum > 0 ? falseSum / anomalyEventSum : null;
     const overBudget = fdr !== null && maxBudget > 0 && fdr > maxBudget;
     wrap.innerHTML +=
-      tile(fmtPct(recall), 'Labeled recall', `${labeled.length} metric(s) labeled`) +
+      tile(fmtPct(recall), 'Labeled recall', `only ${labeled.length} labeled metric(s)`) +
       tile(fmtPct(fdr), 'False-alert rate', overBudget ? `▲ over ${fmtPct(maxBudget)} budget` : undefined, {
         warn: overBudget,
       });

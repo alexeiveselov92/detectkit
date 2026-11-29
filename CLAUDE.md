@@ -319,7 +319,10 @@ machine-local, so it holds only machine-specific setup.
 - **Project UI** lives in `detectkit/ui/` (the `dtk ui` command): a
   project-wide localhost cockpit — an overview of every metric's alert
   frequency/freshness (replayed via the same seam as `dtk run --report`;
-  quality chips when `incidents/` labels exist) plus a pipeline panel that
+  label-free headline: a per-metric `health` status — alerting / noisy / stale /
+  ok / quiet — plus alerts a week and time in alert, from `control/health.py` via
+  replay `track_resolution`; quality chips are secondary, only when
+  `incidents/` labels exist) plus a pipeline panel that
   drives `dtk run` / `dtk autotune` / `dtk unlock` / `dtk clean` as real
   subprocesses and launches `dtk tune` per metric — a per-metric **Clean
   stale** action on the detail overlay prunes superseded detector generations

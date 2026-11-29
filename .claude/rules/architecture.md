@@ -1522,6 +1522,23 @@ tuning server. `POST /api/tune` blocks briefly
 new tab; a process that exits or times out first is killed and the request
 fails with the captured output tail.
 
+**The headline is label-free** (`control/health.py`, RFC 0001 phase 4 / RFC 0003
+phase 3).
+- **Row fields.** `_fill_stats` replays with `track_resolution=True`: the pure
+  replay adds `resolved` markers where an open alert would recover, even with
+  `notify_on_recovery` off, without touching cooldown state or any other event.
+  `alert_activity` turns anomaly → recovery/resolved spans into `alerts.open`,
+  `time_in_alert` (union across configs) and `longest_quiet_days`.
+  `metric_health` picks one precedence-ordered status with a reason: disabled →
+  error → no_data → stale → alerting → noisy (> 3/week or > 15 % in alert) →
+  quiet → ok.
+- **The page.** `ui.ts`' tiles lead with Alerting now / Alerts a week / Noisy /
+  Quiet / Stale, and the table's **In alert** and **Status** columns replace
+  Rate / Quality. Labeled recall/FDR become secondary: a second line in the
+  Status cell, and tiles that appear only when labels exist.
+- **MCP.** `get_project_status` adds a per-status `health` summary, and
+  `get_metric_status` carries the same row fields.
+
 **The overview reuses the report's replay seam, not a new one.**
 `overview.py` (`build_overview_payload`) computes alert counts the way
 `reporting/builder.py` does: via the pure `AlertOrchestrator.replay(...)`, so

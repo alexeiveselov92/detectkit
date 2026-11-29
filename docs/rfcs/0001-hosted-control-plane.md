@@ -1,6 +1,6 @@
 # RFC 0001 · Hosted control plane: a web platform and an MCP that drives it
 
-**Status:** Accepted (phases 1–3 merged; not yet released) · **Epic:** — (opened when this RFC is accepted) · **Cases:** —
+**Status:** In progress (phase 4) — phases 1–3 shipped in v0.68.0 ✅ 2026-11-29 · **Epic:** — (opened when this RFC is accepted) · **Cases:** —
 
 ## Problem
 

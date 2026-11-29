@@ -217,6 +217,9 @@ machine-local, so it holds only machine-specific setup.
   `seasonality_lookback`, with stats on residuals; it is added together with
   `transform: log|sqrt`. Both are opt-in and change no existing `detector_id`.
   Never add a separate "seasonal" detector type.
+- **Autotune engines:** `search` (the grid + CV, the default) and `profile` (RFC 0003:
+  label-free keys → `mad` baseline-mode / `autoreg` → a threshold calibrated to an
+  excess-alert budget); dispatched in `run_autotune_engine` by `TuneSettings.engine`.
 - **Auto-tuning** lives in `detectkit/autotune/` (the `dtk autotune` command,
   separate from load/detect/alert), records each run in the `_dtk_autotune_runs`
   internal table, and ships a `dtk-autotune` skill + `autotune.md` rule — keep

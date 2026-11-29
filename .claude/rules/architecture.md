@@ -950,6 +950,32 @@ cockpit and on the command line are the same computation). Stages
    clearly outside vs normal). All-suppress now scores only `w_budget`, so a tight
    band that isolates real extremes strictly beats doing nothing. No scipy/sklearn.
 
+**The `profile` engine (RFC 0003 phase 2)** is a second engine behind the same seam.
+`run_autotune_engine` dispatches on `TuneSettings.engine`, which comes from
+`autotune.engine` / `--engine` (default `search`). It lives in `profile_engine.py`,
+with `key_select.py` and `alert_sim.py` beside it, and it is built for metrics
+**without labels**:
+- **Profile.** The value type picks a transform.
+- **Label-free key selection** (`key_select.select_keys`). The data becomes a
+  causal one-week level plus a deviation. The greedy add-or-merge component moves
+  are scored by the robust residual scale left on the held-out half. A move needs
+  ≥ 5 % gain overall, gain in both quarters and ≥ 1 % of the no-key scale. Keys
+  that partition like an already-usable key are skipped.
+- **Recipe.** Metrics with keys get `mad` in `seasonality_mode: baseline`, with a
+  one-week level, a lookback sized for about 8 samples per combination (2–8
+  weeks) and clamp. Metrics with none get `autoreg`. Both carry `consecutive 3` OR
+  a 4-hour 50 % fraction rule.
+- **Calibration.** The threshold grid (3–6) is replayed through `alert_sim` with
+  the alerting direction (`settings.alert_direction`). The budget
+  (`alert_budget_per_week`, default 0.5) caps the **excess** alerts over the
+  highest threshold's, because a deviation that survives 6σ is likely real, not
+  noise to tune away. Labels choose only among thresholds within the budget.
+
+It returns the same `AutoTuneResult` (`engine="profile"`, empty `cv_per_fold`,
+`score` = alerts/week, or event F1 when supervised), so the emitter, persistence,
+`dtk tune` and the hosted `run_autotune` work unchanged. The tune server refuses to
+re-seed a baseline-mode winner until the TS port has the mode.
+
 `config_emitter.py` builds `metrics/<name>__tuned_<id>.yml` (deterministic
 `run_id`) with a `#`-comment header rendering the decision log, validated through
 `MetricConfig` before write. An optional `MetricConfig.autotune` block

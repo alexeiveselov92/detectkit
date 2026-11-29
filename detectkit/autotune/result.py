@@ -45,3 +45,4 @@ class AutoTuneResult:
     candidates: list[dict[str, Any]] = field(default_factory=list)
     group_votes: list[dict[str, Any]] = field(default_factory=list)
     decision_log: list[dict[str, Any]] = field(default_factory=list)
+    engine: str = "search"  # "search" (grid + CV) or "profile" (RFC 0003)

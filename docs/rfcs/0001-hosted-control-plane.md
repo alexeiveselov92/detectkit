@@ -313,33 +313,13 @@ detail, not a redesign.
    identity would need a per-user credential that a gateway doesn't pass.
 4. **Roles.** Are four email lists enough until a real per-folder ownership case appears?
 5. **Naming:** `dtk serve` vs `dtk platform`.
-6. **How stakeholders reach the results** (raised by the maintainer, 2026-11-29, open).
-   The company gateway already fronts a warehouse / semantic-layer MCP that knows where
-   the data lives. Should stakeholders read detectkit's results through that warehouse
-   backend, with detectkit's own MCP left to the analysts who operate it, or through a
-   detectkit tool set of their own? Working recommendation:
-   - **It's not either/or at the gateway.** Both are backends behind one gateway, and a
-     person's client sees the union of the sets their group is granted. The real
-     question is which tools each group gets.
-   - **Stakeholders get detectkit's read set**: the `^(list|get|query|replay)_` tools,
-     via a gateway set capped by that selector. The answers they need live in code, not
-     in tables:
-     - replayed alerts;
-     - only the current config's detector generations;
-     - the label-free `health` status;
-     - alert spans even with `notify_on_recovery` off.
-
-     An agent writing SQL over raw `_dtk_*` tables through the warehouse backend would
-     re-derive that logic and get it wrong. Two examples: it would mix superseded
-     `detector_id`s, and it would treat `_dtk_alert_states` (last-writer-wins state) as
-     an event log.
-   - **Analysts** get the same read set plus the write sets (editor / operator / admin),
-     as designed.
-   - **The warehouse backend gets curated facts, not raw tables** (later). For joins with
-     business data and BI dashboards, detectkit would publish a clean event table:
-     replayed alert and incident spans and, with RFC 0002, anomaly clusters. The
-     warehouse layer can describe that table, so "monitoring as a data source" reaches
-     SQL users without leaking the internal schema.
+6. **How stakeholders reach the results** — decided 2026-11-29 (DECISIONS.md).
+   - **Stakeholders get detectkit's read set** through a gateway set capped by
+     `^(list|get|query|replay)_`.
+   - **Analysts get the read set plus the write sets.**
+   - **No export to the warehouse backend.** The answers stakeholders need come from
+     replay and current-config logic, which raw tables can't carry, and a curated event
+     table showed no clear advantage over the read tools.
 
 ## Phases
 

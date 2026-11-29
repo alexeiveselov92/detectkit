@@ -1,9 +1,11 @@
-"""The ``dtk serve`` ASGI app: ``/health`` + the bearer-guarded ``/mcp``.
+"""The ``dtk serve`` ASGI app: ``/health`` + the bearer-guarded ``/mcp`` and ``/api/v1``.
 
 One process, one address. Phase 2 of RFC 0001 serves the read-only MCP endpoint;
-the web app and ``/api/v1`` join the same app in later phases.
+phase 4a adds ``/api/v1``, the same reads as JSON over plain HTTP
+(:mod:`detectkit.serve.api_v1`), behind the same bearer. The web app joins the
+same app in later phases.
 
-**Auth: the trusted gateway.** ``/mcp`` requires ``Authorization: Bearer <token>``
+**Auth: the trusted gateway.** ``/mcp`` and ``/api/v1`` require ``Authorization: Bearer <token>``
 matching ``DTK_SERVE_MCP_TOKEN`` (compared in constant time) — the credential the
 MCP gateway presents. The gateway authenticates the *person* and forwards their
 identity in the configured header, which this service then trusts. That is safe
@@ -24,6 +26,8 @@ from typing import TYPE_CHECKING, Any
 
 from detectkit import __version__
 from detectkit.control.registry import ProjectRegistry
+from detectkit.serve.api_v1 import PREFIX as API_PREFIX
+from detectkit.serve.api_v1 import ApiV1
 from detectkit.serve.mcp_app import build_hosted_mcp
 from detectkit.serve.settings import ServeSettings
 
@@ -49,9 +53,16 @@ class _Gate:
     """Pure-ASGI front: ``/health`` unauthenticated, everything else behind the bearer."""
 
     def __init__(
-        self, app: ASGIApp, registry: ProjectRegistry, token: str | None, *, writes: bool
+        self,
+        app: ASGIApp,
+        registry: ProjectRegistry,
+        token: str | None,
+        *,
+        writes: bool,
+        api: ASGIApp | None = None,
     ) -> None:
         self._app = app
+        self._api = api
         self._registry = registry
         self._expected = f"Bearer {token}".encode() if token else None
         self._writes = writes
@@ -82,6 +93,10 @@ class _Gate:
                     **{"www-authenticate": 'Bearer realm="detectkit"'},
                 )
                 return
+        path = scope.get("path") or ""
+        if self._api is not None and (path == API_PREFIX or path.startswith(API_PREFIX + "/")):
+            await self._api(scope, receive, send)
+            return
         await self._app(scope, receive, send)
 
 
@@ -120,7 +135,8 @@ def build_app(
 
     inner.router.lifespan_context = lifespan
     token = None if settings.insecure_no_auth else settings.token
-    return _Gate(inner, registry, token, writes=platform is not None)
+    api = ApiV1(registry, settings, platform=platform, log=log)
+    return _Gate(inner, registry, token, writes=platform is not None, api=api)
 
 
 def _build_platform(

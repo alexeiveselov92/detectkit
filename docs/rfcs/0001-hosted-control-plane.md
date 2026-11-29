@@ -1,6 +1,6 @@
 # RFC 0001 · Hosted control plane: a web platform and an MCP that drives it
 
-**Status:** In progress (phase 4) — phases 1–3 shipped in v0.68.0 ✅ 2026-11-29 · **Epic:** — (opened when this RFC is accepted) · **Cases:** —
+**Status:** In progress (phase 4) — phases 1–3 shipped in v0.68.0 ✅ 2026-11-29 · 4a (`/api/v1`) merged · **Epic:** — (opened when this RFC is accepted) · **Cases:** —
 
 ## Problem
 
@@ -359,7 +359,26 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
     could open anyway.
 - [ ] **Phase 4 · The web on the platform.** `/api/v1`, the `dtk ui` frontend across
   projects, proposals in the editor, the audit view, the tune cockpit mounted under
-  `/tune/…`, and the browser identity per open question 1.
+  `/tune/…`, and the browser identity per open question 1. Shipped as five PRs; each
+  leaves `/mcp`, `/health`, `dtk ui` and `dtk mcp` unchanged:
+  - [x] **4a · `/api/v1`, read-only.** `GET`-only JSON routes with the project in the
+    path, each calling the control-layer query its MCP read tool calls (parity is
+    test-locked), plus the metric's YAML `source` + digest and the HTML `report`, and
+    the jobs with `--enable-writes`. Same bearer, identity logged per request,
+    bounded by `--tool-timeout`, strict query strings, typed error statuses. One JSON
+    contract (ISO-8601), not the cockpit's ms-epoch rows: the web adapts to it.
+  - [ ] **4b · The web app, read side.** `dtk serve` serves the `dtk ui` frontend
+    (a committed bundle, CI-checked) over `/api/v1`: a project switcher, the overview
+    and detail across projects, the label-free headline. Includes the seamless
+    refresh below if it fits, else it gets its own PR.
+  - [ ] **4c · Writes from the web.** `/api/v1` gains `POST` routes over the same
+    write paths the MCP write tools use (roles, two-step tokens, audit), so the
+    editor's Save becomes "open proposal", the pipeline panel starts jobs, and an
+    audit view reads `_dtk_audit_log`. Only with `--enable-writes`.
+  - [ ] **4d · The tune cockpit under `/tune/<project>/<metric>/`**, in-process and
+    lock-free as today; Apply and Save incidents become proposals.
+  - [ ] **4e · The browser identity** per open question 1 (the front proxy's
+    verified header first), and the end of the bearer-only browser path.
   - **Label-free headline metrics (maintainer, 2026-11-28)** — ✅ in `dtk ui` and the
     MCP status tools (`control/health.py`); the platform's own web inherits them. Today's overview and the
     tune cockpit's HUD lead with recall / false-alert rate / reviewed. Those numbers

@@ -177,7 +177,8 @@ detectkit/
 │   ├── settings.py              # ServeSettings: flags + env (bearer from DTK_SERVE_MCP_TOKEN only)
 │   ├── projects.py              # open each project read-only into a ProjectRegistry; refuse local DuckDB state
 │   ├── mcp_app.py               # stateless FastMCP: list_projects + the 10 read tools (+ project arg), bounded, identity-logged
-│   ├── app.py                   # ASGI: /health (no auth, no DB) + the bearer gate in front of /mcp
+│   ├── app.py                   # ASGI: /health (no auth, no DB) + the bearer gate in front of /mcp + /api/v1
+│   ├── api_v1.py                # /api/v1: read-only GET JSON routes over control.queries (phase 4a)
 │   ├── platform.py              # --enable-writes: per-project JobManager, _dtk_jobs persistence loop, _dtk_audit_log
 │   ├── write_tools.py           # run_pipeline / get_job / list_jobs / preview_unlock→unlock / preview_clean→clean + proposals
 │   ├── forge.py                 # GitHubStore: pr-mode ConfigStore over the GitHub REST API (branch → commit → PR, bot PAT)
@@ -1731,6 +1732,17 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   not a contextvar — the stateless session runs outside the request task) is
   logged per call (`[serve] <tool> project=<p> actor=<id|anonymous>`); phase 3
   checks roles against it.
+- **`/api/v1`** (`api_v1.py`, phase 4a) — the same reads as plain-HTTP JSON for
+  scripts and the platform's web app: `GET`-only routes with the project in the
+  path (`/api/v1/projects/{p}/metrics/{m}/status`, `…/datapoints`, `…/alerts`, …),
+  each calling the control-layer query its MCP twin calls (the parity is
+  test-locked), plus `…/source` (YAML text + digest) and `…/report` (the
+  `dtk run --report` HTML), and `…/jobs[/{id}]` with `--enable-writes`. Behind the
+  same gate; the identity header logged per request; each query in a worker
+  thread under `--tool-timeout` (504). Strict query strings (unknown param /
+  malformed int or bool → 400), `{"error"}` bodies with `ControlError.http_status`,
+  405 for any other method. The segments are split from `raw_path` before
+  decoding, so an encoded `/` stays inside one name.
 - **The gate** (`app.py`) is a pure-ASGI wrapper: `/health` answers without
   auth or DB (version + project names; the image's `HEALTHCHECK`), everything
   else needs `Authorization: Bearer <token>` (`hmac.compare_digest`; 401 +

@@ -240,3 +240,17 @@ Decided:
 Revisit only with a concrete need, such as a BI dashboard that must join alerts with
 business data in SQL.
 
+
+## 2026-11-29 · `/api/v1` mirrors the MCP read contract, not the `dtk ui` routes
+
+RFC 0001 phase 4a. The platform's HTTP API answers with the same control-layer queries
+and the same JSON contract as the hosted MCP read tools (ISO-8601 timestamps, no NaN),
+not with the cockpit-shaped rows `dtk ui`'s `/api/stats` returns (ms-epoch). Decided:
+- **One read contract for both doors.** The web app (4b) adapts to it rather than the
+  API carrying two shapes of the same row. The parity is locked by a test per route.
+- **The project lives in the path** (`/api/v1/projects/{p}/…`), since the web is
+  multi-project. There is no "only project" shorthand as there is for MCP.
+- **Read-only first.** `GET` only; writes reach `/api/v1` in 4c over the same role /
+  two-step / audit paths the MCP write tools use, never a second write path.
+- **Strict query strings.** An unknown parameter is a 400, so a typo can't silently
+  fall back to a default.

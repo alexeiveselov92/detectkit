@@ -222,6 +222,7 @@ really drive it, so the audit also scores **key selection**.
 | `recipe_acf_share` (calendar period by ACF → same-phase baseline) | 73% | 83% | 0.78 | 0.07 | — |
 | `recipe_keys` (label-free key selection → keyed baseline) | 61% | 93% | 0.73 | 0.02 | 26/30 |
 | `recipe_keys_share` (+ fraction rule) | **87%** | **93%** | **0.90** | 0.03 | 26/30 |
+| `engine_profile` (the shipped `dtk autotune --engine profile`, end to end) | 87% | 95% | **0.91** | 0.02 | 26/30 |
 
 **The C-002 twin (`custom_cycle`) alone,** as recall / false alerts per week:
 - `autotune_unsup`: 0 % / 0.00. It dropped both real keys and chose a 100-point window.

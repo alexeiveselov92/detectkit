@@ -68,6 +68,12 @@ def _results_to_batch(results: list[DetectionResult]) -> dict[str, np.ndarray]:
     }
 
 
+def alert_direction(config: MetricConfig) -> str | None:
+    """The first alerting block's direction (what an alert budget should count)."""
+    blocks = config.alerting or []
+    return getattr(blocks[0], "direction", None) if blocks else None
+
+
 def _resolve_scoring(scoring_override: str | None, autotune_cfg: AutoTuneConfig) -> ScoringMetric:
     """CLI wrapper over the shared resolver: bad name → a click usage error."""
     try:
@@ -239,6 +245,7 @@ def run_autotune(
     force: bool,
     dry_run: bool,
     report_path: str | None = None,
+    engine: str | None = None,
 ) -> int:
     """Auto-tune each selected metric's detector configuration.
 
@@ -283,6 +290,7 @@ def run_autotune(
             report_path=report_path,
             project_name=project_name,
             project_loading_delay=getattr(_project_config, "loading_delay", None),
+            engine=engine,
         )
         if status == "ok":
             ok_count += 1
@@ -315,6 +323,7 @@ def _tune_one(
     report_path: str | None = None,
     project_name: str | None = None,
     project_loading_delay: str | int | None = None,
+    engine: str | None = None,
 ) -> str:
     """Tune one metric end to end.
 
@@ -373,7 +382,13 @@ def _tune_one(
         ground_truth = labels.to_ground_truth(data["timestamp"], interval_seconds)
         click.echo(f"  Labels: {label_source}")
 
-        settings = build_settings(scoring=scoring, autotune_cfg=autotune_cfg)
+        settings = build_settings(
+            scoring=scoring,
+            autotune_cfg=autotune_cfg,
+            engine=engine,
+            direction=alert_direction(config),
+        )
+        click.echo(f"  Engine: {settings.engine}")
         result = run_autotune_engine(
             metric_name=name,
             data=data,

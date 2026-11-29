@@ -146,6 +146,23 @@ def _build_comments(result: AutoTuneResult, source_label: str, run_id: str) -> s
         f"{summary.get('positive_grid_points', 0)} labeled grid point(s)"
     )
     folds = " ".join(f"{f:.2f}" for f in result.cv_per_fold) or "—"
+    if result.engine == "profile":
+        lines.append(
+            "# Engine          : profile (RFC 0003) — label-free keys, baseline seasonality, "
+            "threshold calibrated to an alert budget"
+        )
+        lines.append("#")
+        for entry in result.decision_log:
+            stage, message = entry.get("stage", ""), entry.get("message", "")
+            if stage in ("profile", "recipe", "backtest") or (
+                stage in ("keys", "calibrate")
+                and message.startswith(("chosen", "skipped", "pinned", "no ", "only "))
+            ):
+                lines.append(f"# {stage.upper():<12}: {message}")
+        lines.append("#")
+        lines.append(f"# Reproduce: dtk autotune --select {result.metric_name} --engine profile")
+        lines.append(_RULE)
+        return "\n".join(lines)
     if result.mode == "supervised":
         obj_label, objective = "Scoring metric", result.scoring_metric
     else:

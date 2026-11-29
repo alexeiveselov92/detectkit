@@ -28,6 +28,11 @@ AUTOTUNE_STAGE_TITLES = {
     "detector_select": "DETECTOR SELECT",
     "grid_search": "GRID SEARCH",
     "window": "WINDOW",
+    "profile": "PROFILE",
+    "keys": "SEASONAL KEYS",
+    "recipe": "RECIPE",
+    "calibrate": "CALIBRATION",
+    "backtest": "BACKTEST",
 }
 
 

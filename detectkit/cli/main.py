@@ -259,6 +259,14 @@ def run(
     help="Run the search but persist nothing and write no config",
 )
 @click.option(
+    "--engine",
+    type=click.Choice(["search", "profile"]),
+    default=None,
+    help="search (grid + cross-validation, the default) or profile (label-free keys, a "
+    "baseline-seasonality recipe, a threshold calibrated to an alert budget); overrides "
+    "the metric's autotune.engine",
+)
+@click.option(
     "--report",
     "report_path",
     is_flag=False,
@@ -280,6 +288,7 @@ def autotune(
     force: bool,
     dry_run: bool,
     report_path: str,
+    engine: str | None,
 ):
     """
     Automatically configure a metric's anomaly detector.
@@ -304,6 +313,9 @@ def autotune(
 
         # Search only, change nothing
         dtk autotune --select checkout_errors --dry-run
+
+        # The label-free profile engine (RFC 0003)
+        dtk autotune --select checkout_errors --engine profile
     """
     from detectkit.cli.commands.autotune import run_autotune
 
@@ -317,6 +329,7 @@ def autotune(
         force=force,
         dry_run=dry_run,
         report_path=report_path,
+        engine=engine,
     )
     if rc:
         raise SystemExit(rc)

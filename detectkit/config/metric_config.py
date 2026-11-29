@@ -478,6 +478,32 @@ class AutoTuneConfig(BaseModel):
     max_history: int | None = Field(
         default=None, description="Cap on training points used during the search"
     )
+    engine: str = Field(
+        default="search",
+        description="search (cross-validated grid search, the default) or profile "
+        "(RFC 0003: label-free key selection + a baseline-seasonality recipe + a "
+        "threshold calibrated to alert_budget_per_week)",
+    )
+    alert_budget_per_week: float = Field(
+        default=0.5,
+        description="profile engine: the most *excess* alerts per week the calibrated "
+        "threshold may add, replayed over the history, beyond those that even the "
+        "highest threshold raises (strong deviations, likely real)",
+    )
+
+    @field_validator("engine")
+    @classmethod
+    def validate_engine(cls, v: str) -> str:
+        if v not in ("search", "profile"):
+            raise ValueError(f"Invalid autotune engine: '{v}'. Allowed: search, profile")
+        return v
+
+    @field_validator("alert_budget_per_week")
+    @classmethod
+    def validate_alert_budget(cls, v: float) -> float:
+        if v <= 0:
+            raise ValueError("alert_budget_per_week must be positive")
+        return v
 
     @field_validator("detector_types")
     @classmethod

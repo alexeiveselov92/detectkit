@@ -83,6 +83,7 @@ def advise(args: argparse.Namespace) -> dict[str, Any]:
 
     from detectkit.autotune.runner import autotune_from_data
     from detectkit.cli._output import AUTOTUNE_STAGE_TITLES, StageLogRenderer
+    from detectkit.cli.commands.autotune import alert_direction
     from detectkit.cli.commands.run import parse_date
     from detectkit.config.metric_config import AutoTuneConfig
     from detectkit.control.project import load_project
@@ -119,6 +120,7 @@ def advise(args: argparse.Namespace) -> dict[str, Any]:
         autotune_cfg=autotune_cfg,
         scoring_override=args.scoring,
         on_stage=StageLogRenderer(titles=AUTOTUNE_STAGE_TITLES, echo=click.echo),
+        direction=alert_direction(config),
     )
     params = dict(result.chosen_detector_params)
     click.echo(

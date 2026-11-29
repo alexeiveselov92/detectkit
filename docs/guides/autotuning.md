@@ -292,6 +292,65 @@ See [Detector Identity and
 Recomputation](detectors.md#detector-identity-and-recomputation) for why this is
 needed.
 
+## The `profile` Engine: Built for Metrics Without Labels
+
+Most monitored metrics have no incident labels. The default `search` engine falls
+back to a heuristic objective on them, and it measured badly there. On
+product-shaped series it caught 8 % of incidents and dropped the seasonal keys
+that matter: its window is capped by the cross-validation budget, below what any
+seasonal group needs (see `benchmarks/README.md`, "Autotune audit").
+`--engine profile` (RFC 0003) is built from the no-label case instead:
+
+```bash
+dtk autotune --select orders --engine profile
+```
+
+Or set it once in the metric:
+
+```yaml
+autotune:
+  engine: profile
+  alert_budget_per_week: 0.5   # excess alerts/week the threshold may add (default 0.5)
+```
+
+It runs four deterministic steps and prints each in the run log
+(`PROFILE → SEASONAL KEYS → RECIPE → CALIBRATION → BACKTEST`):
+
+1. **Profile.** The value type picks a transform: `sqrt` for small counts, `log`
+   for non-negative values.
+2. **Seasonal keys, label-free.** Every seasonality column in the loaded data
+   (built-in `seasonality_columns` or query keys) is a candidate. A key is kept
+   only when knowing it predicts held-out values better: at least 5 % overall and
+   in both halves of the held-out stretch. A key that splits the series exactly
+   like another (UTC hour vs local hour) is skipped. Keys combine as additive
+   components or as one conjunction.
+3. **Recipe.**
+   - Metrics with keys get `mad` in
+     [`seasonality_mode: baseline`](../reference/detectors/shared-parameters.md#seasonality-mode-baseline):
+     a one-week level, the profile over a lookback sized for about 8 samples per
+     key combination (2–8 weeks), the transform, and clamp.
+   - Metrics with no keys get `autoreg`.
+   - Every recipe carries the alert rule `consecutive_anomalies: 3` OR "at least
+     50 % of the last ~4 hours anomalous".
+4. **Calibration.** The detector is replayed over the history at thresholds 3,
+   3.5, 4, 5 and 6, and alerts are counted with that rule and the metric's
+   alerting `direction`. An alert that survives even the highest threshold is a
+   strong deviation, likely real, so only the **excess** counts: the alerts a
+   lower threshold adds on top of those. The engine picks the lowest threshold
+   whose excess is within `alert_budget_per_week`. With labels, it picks the best
+   alert-level event F1 among those thresholds. Labels never choose the model.
+
+The **backtest** line (alerts a week, share of time in alert, longest quiet
+stretch) is what the chosen config would have done over the history.
+
+On the audit's product-shaped series the engine reached 0.91 F1 at 0.02 false
+alerts a week. It chose the right seasonal keys on 26 of 30 series, where
+`search` chose them on 4. It runs in under a second per metric. The output is
+the same annotated `__tuned_<id>.yml`.
+
+The `dtk tune` cockpit can't preview a baseline-mode band yet, so its Autotune
+mode reports that and points at this command.
+
 ## The `autotune:` Block (for Experts)
 
 You can pin or constrain the search by adding an `autotune:` block to a metric
@@ -312,9 +371,11 @@ autotune:
   fixed_params: {window_size: 4320}  # pin hyperparameters (excluded from the search)
   folds: 5                           # number of walk-forward folds
   max_history: 50000                 # cap training points
+  engine: search                     # search (default) | profile — see above
+  alert_budget_per_week: 0.5         # profile engine: excess alerts/week the threshold may add
 ```
 
-Command-line flags win: `--scoring` and `--incidents` override the block's
+Command-line flags win: `--engine` overrides `engine`, and `--scoring` and `--incidents` override the block's
 `scoring_metric` / `labels_file` / `incidents`. See
 [autotuned-metric-example.yml](../examples/autotuned-metric-example.yml) for a
 worked block, and the [reference](../reference/autotune.md#autotune-config-block)

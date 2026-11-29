@@ -713,6 +713,18 @@ history, which tunes better):
 dtk run --select api_error_rate --steps load --from "2026-01-01"
 ```
 
+##### `--engine` (optional)
+
+`search` (default) or `profile` (RFC 0003). `search` is the cross-validated grid
+search. `profile` is built for metrics without labels: it chooses the seasonal
+keys label-free, uses `mad` in `seasonality_mode: baseline` (or `autoreg` when no
+key helps), and calibrates the threshold to the metric's
+`autotune.alert_budget_per_week` (default 0.5). That budget counts the excess
+alerts a week over those the highest threshold still raises, replayed over the
+history with the alerting `direction`. It overrides the metric's
+`autotune.engine`. See
+[Auto-tuning → the profile engine](../guides/autotuning.md#the-profile-engine-built-for-metrics-without-labels).
+
 ##### `--incidents` (optional)
 
 Path to a labels file **or** the `incidents/<metric>/` directory of known

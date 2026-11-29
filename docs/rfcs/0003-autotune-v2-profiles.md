@@ -185,8 +185,15 @@ the end.
   template: Python, then the TS port + parity, plus benchmark rows (product, NAB,
   the exported cases). Usable by hand in YAML and in `dtk tune`. Plus the
   separate-groups warning.
-- [ ] Phase 2 — `autotune --engine profile`: profile, label-free key selection,
+- [x] Phase 2 — `autotune --engine profile`: profile, label-free key selection,
   recipe, budget calibration, backtest in the decision log. Opt-in.
+  - **Calibrated on excess alerts.** On real production series (Case C-002) a
+    plain alerts-a-week budget pushed every threshold to 6σ, because most alerts
+    survived it: they were strong deviations, likely real. So the budget counts
+    only the excess over the highest threshold's alerts (default 0.5 a week).
+  - **Stricter key acceptance.** A key must also improve both held-out quarters
+    and ≥ 1 % of the no-key scale. A decoy key correlated with a real one by
+    chance otherwise slipped in on short history.
 - [ ] Phase 3 — the backtest as a metric status in `dtk ui`, the platform and the MCP.
   This becomes the **headline** of those screens, replacing the label-based recall /
   false-alert rate that leads today (see RFC 0001 phase 4). Without labels those

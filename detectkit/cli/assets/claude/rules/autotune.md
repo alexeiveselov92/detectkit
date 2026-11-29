@@ -83,9 +83,25 @@ ratios to choose.
 ## Command
 
 ```bash
-dtk autotune --select <sel> [--incidents FILE] [--scoring METRIC] \
+dtk autotune --select <sel> [--engine search|profile] [--incidents FILE] [--scoring METRIC] \
              [--from DATE] [--to DATE] [--profile NAME] [--force] [--dry-run] [--report]
 ```
+
+- `--engine profile` (or `autotune: {engine: profile}`) is the engine for metrics
+  **without labels**, which is most of them:
+  - **Keys:** the seasonal keys are chosen label-free, from every seasonality column
+    in the loaded data, built-in or query. A key is kept only if it predicts
+    held-out values ≥ 5 % better, consistently. A twin key that splits the series
+    like another (UTC vs local hour) is skipped.
+  - **Recipe:** `mad` in `seasonality_mode: baseline` (one-week level, profile over
+    2–8 weeks, log/sqrt transform, clamp), or `autoreg` when no key helps. The
+    alert rule is `consecutive 3` OR ≥ 50 % of the last ~4 h.
+  - **Threshold:** the lowest whose *excess* alerts (beyond those that even 6σ
+    raises) stay within `alert_budget_per_week` (default 0.5). Labels only pick
+    among those thresholds.
+  - It runs in under a second per metric. The log adds `PROFILE → SEASONAL KEYS →
+    RECIPE → CALIBRATION → BACKTEST`.
+  - Recommend it whenever the user has no labels. `search` stays the default.
 
 - `--incidents FILE|DIR` — a labels file (below) → **supervised** tuning. May be a
   **directory** (e.g. `incidents/<name>/`): interactive runs prompt to pick a

@@ -553,6 +553,39 @@ def _recipe_keys_lib(series: ProductSeries) -> tuple[np.ndarray, dict]:
     return flags, {"picked": "mad/baseline", "params": params, **info}
 
 
+def _v_engine(s: ProductSeries):
+    """The library's `--engine profile`, end to end (keys, recipe, calibration), on the head."""
+    from detectkit.autotune._types import TuneMode
+    from detectkit.autotune.autotuner import run_autotune_engine
+    from detectkit.autotune.labels import GroundTruth
+    from detectkit.autotune.settings import TuneSettings
+
+    head = _data(s, cols=True, end=s.split)
+    n = s.split
+    result = run_autotune_engine(
+        metric_name=s.name,
+        data=head,
+        ground_truth=GroundTruth(np.zeros(n, dtype=bool), TuneMode.UNSUPERVISED, 0, 0, 0),
+        interval_seconds=s.step_seconds,
+        settings=TuneSettings(engine="profile"),
+    )
+    flags = run_library_detector(
+        s, result.chosen_detector_type, dict(result.chosen_detector_params), cols=True
+    )
+    window = Interval(result.anomaly_window).seconds // s.step_seconds
+    rule = Rule(result.consecutive_anomalies or 3, window, result.min_anomaly_share)
+    keys = sorted({k for c in (result.chosen_seasonality or []) for k in c})
+    return (
+        flags,
+        rule,
+        {
+            "keys": keys,
+            "type": result.chosen_detector_type,
+            "threshold": result.chosen_detector_params.get("threshold"),
+        },
+    )
+
+
 def _v_keys_lib(s: ProductSeries):
     flags, info = _recipe_keys_lib(s)
     return flags, DEFAULT_RULE, info
@@ -695,6 +728,7 @@ VARIANTS: dict[str, Variant] = {
     "recipe_keys": _v_keys,
     "recipe_keys_share": _with_share(_v_keys),
     "recipe_keys_lib_share": _with_share(_v_keys_lib),
+    "engine_profile": _v_engine,
 }
 
 

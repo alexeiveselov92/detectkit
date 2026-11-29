@@ -318,6 +318,7 @@ def _run_autotune(srv: _TuneServer, body: bytes) -> dict[str, Any]:
 
     from detectkit.autotune.runner import autotune_from_data
     from detectkit.cli._output import AUTOTUNE_STAGE_TITLES, StageLogRenderer
+    from detectkit.cli.commands.autotune import alert_direction
     from detectkit.config.metric_config import AutoTuneConfig
     from detectkit.tuning.payload import seed_detector_params
 
@@ -369,9 +370,18 @@ def _run_autotune(srv: _TuneServer, body: bytes) -> dict[str, Any]:
         autotune_cfg=autotune_cfg,
         scoring_override=scoring,
         on_stage=StageLogRenderer(titles=AUTOTUNE_STAGE_TITLES, echo=echo),
+        direction=alert_direction(config),
     )
 
     params = result.chosen_detector_params
+    if params.get("seasonality_mode") == "baseline" or params.get("transform"):
+        # The cockpit's detector port can't draw this band yet (RFC 0003 phase 1's TS
+        # step); re-seeding the knobs would preview — and Apply — a different model.
+        raise RuntimeError(
+            f"the {result.engine} engine chose {result.chosen_detector_type} with "
+            "seasonality_mode baseline, which this cockpit can't preview yet — run "
+            f"`dtk autotune --select {srv.metric} --engine profile` and review its tuned config"
+        )
     _echo_autotune_result(echo=echo, result=result)
     return {
         "detector": seed_detector_params(result.chosen_detector_type, params),

@@ -295,7 +295,22 @@ def run_autotune_engine(
     settings: TuneSettings,
     on_stage: Callable[[str, str], None] | None = None,
 ) -> AutoTuneResult:
-    """Build an :class:`AutoTuner` and run it (the command↔engine entry point)."""
+    """Run the configured engine (the command↔engine entry point).
+
+    ``settings.engine == "profile"`` runs :mod:`detectkit.autotune.profile_engine`;
+    anything else builds an :class:`AutoTuner` (the cross-validated search).
+    """
+    if settings.engine == "profile":
+        from detectkit.autotune.profile_engine import run_profile_engine  # noqa: PLC0415
+
+        return run_profile_engine(
+            metric_name=metric_name,
+            data=data,
+            ground_truth=ground_truth,
+            interval_seconds=interval_seconds,
+            settings=settings,
+            on_stage=on_stage,
+        )
     tuner = AutoTuner(
         metric_name=metric_name,
         data=data,

@@ -43,9 +43,23 @@ def resolve_scoring(scoring_override: str | None, autotune_cfg: AutoTuneConfig) 
         raise ValueError(f"Invalid scoring metric '{value}'. Allowed: {allowed}") from exc
 
 
-def build_settings(*, scoring: ScoringMetric, autotune_cfg: AutoTuneConfig) -> TuneSettings:
-    """Map an ``AutoTuneConfig`` block (+ resolved scoring) to ``TuneSettings``."""
+def build_settings(
+    *,
+    scoring: ScoringMetric,
+    autotune_cfg: AutoTuneConfig,
+    engine: str | None = None,
+    direction: str | None = None,
+) -> TuneSettings:
+    """Map an ``AutoTuneConfig`` block (+ resolved scoring) to ``TuneSettings``.
+
+    *engine* overrides the block's ``engine`` (the CLI's ``--engine``); *direction*
+    is the metric's alerting direction, which the profile engine's alert budget
+    counts (``up`` / ``down`` / anything else = both).
+    """
     return TuneSettings(
+        engine=engine or autotune_cfg.engine,
+        alert_budget_per_week=autotune_cfg.alert_budget_per_week,
+        alert_direction=direction if direction in ("up", "down") else None,
         metric=scoring,
         beta=autotune_cfg.beta,
         fold_count=autotune_cfg.folds,
@@ -81,6 +95,8 @@ def autotune_from_data(
     autotune_cfg: AutoTuneConfig,
     scoring_override: str | None = None,
     on_stage: Callable[[str, str], None] | None = None,
+    engine: str | None = None,
+    direction: str | None = None,
 ) -> AutoTuneResult:
     """Run the full autotune engine on an in-memory series + labels.
 
@@ -91,7 +107,9 @@ def autotune_from_data(
     data = cap_history(data, autotune_cfg.max_history)
     scoring = resolve_scoring(scoring_override, autotune_cfg)
     ground_truth = labels.to_ground_truth(data["timestamp"], interval_seconds)
-    settings = build_settings(scoring=scoring, autotune_cfg=autotune_cfg)
+    settings = build_settings(
+        scoring=scoring, autotune_cfg=autotune_cfg, engine=engine, direction=direction
+    )
     return run_autotune_engine(
         metric_name=metric_name,
         data=data,

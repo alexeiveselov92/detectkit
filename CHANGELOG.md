@@ -8,6 +8,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`dtk autotune --engine profile`** (RFC 0003, phase 2): an autotune engine
+  built for metrics without labels. Set it per metric with `autotune: {engine:
+  profile}`. `search` stays the default, so nothing changes unless you opt in.
+  - **It picks the seasonal keys label-free.** Every seasonality column in the
+    data is a candidate. A key is kept only if it predicts held-out values ≥ 5 %
+    better, in both halves. Twin keys (UTC vs local hour) are skipped.
+  - **It builds a recipe.** Metrics with keys get `mad` in `seasonality_mode:
+    baseline`, with a one-week level, a sufficiency-sized lookback, a `log` /
+    `sqrt` transform and clamp. Metrics with no keys get `autoreg`. Both carry the
+    alert rule `consecutive 3` OR ≥ 50 % of the last ~4 h.
+  - **It calibrates the threshold** to `alert_budget_per_week` (default 0.5). The
+    budget counts the excess alerts a week over those that even the highest
+    threshold raises, replayed with the alerting `direction`. Labels only choose
+    among thresholds within the budget.
+  - **Results:** on the audit's product-shaped series it reached 0.91 F1 at 0.02
+    false alerts a week, with the right keys on 26 of 30 series (the `search`
+    engine: 0.14 F1, 4 of 30). It runs in under a second per metric.
+  - **The run log** gains `PROFILE / SEASONAL KEYS / RECIPE / CALIBRATION /
+    BACKTEST` blocks. The tuned config's header names the engine and the
+    backtest.
+  - **Where else it applies.** The `dtk tune` Autotune mode and `dtk serve`'s
+    `run_autotune` use the metric's engine. The cockpit declines to preview a
+    baseline-mode winner, since its port can't draw that band yet.
 - **`seasonality_mode: baseline` and `transform` for `mad` / `zscore` / `iqr`**
   (RFC 0003, phase 1). Both are opt-in and hashed into `detector_id` only when
   set, so existing configs keep their ids.

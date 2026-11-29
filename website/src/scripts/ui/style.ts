@@ -177,6 +177,13 @@ export function injectStyle(): void {
 .dtk-ui-alerts-sub{font-family:var(--mono);font-size:10.5px;color:var(--faint);margin-left:5px;}
 .dtk-ui-lastalert{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap;}
 .dtk-ui-rate{font-family:var(--mono);color:var(--text);white-space:nowrap;}
+.dtk-ui-status{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:600;
+  padding:1px 8px;border-radius:999px;border:1px solid currentColor;cursor:help;white-space:nowrap;}
+.dtk-ui-status.st-alerting,.dtk-ui-status.st-error{color:var(--st-anomaly);background:rgba(214,50,50,0.10);}
+.dtk-ui-status.st-noisy,.dtk-ui-status.st-stale{color:var(--st-nodata);background:rgba(240,173,78,0.12);}
+.dtk-ui-status.st-ok{color:var(--st-recovery);background:rgba(54,166,79,0.10);}
+.dtk-ui-status.st-quiet,.dtk-ui-status.st-no_data,.dtk-ui-status.st-disabled{color:var(--faint);}
+.dtk-ui-status-sub{margin-top:2px;font-size:10.5px;}
 .dtk-ui-quality{white-space:nowrap;cursor:help;}
 .dtk-ui-quality-chip{font-family:var(--mono);font-size:11px;color:var(--muted);}
 .dtk-ui-quality-chip b{color:var(--text);font-weight:600;}

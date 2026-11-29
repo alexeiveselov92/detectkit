@@ -218,14 +218,22 @@ re-run `dtk run` afterward to recompute detections under the new config.
 A **project-wide** localhost cockpit over every selected metric's alerting
 behavior — the live counterpart to a one-off `--report` file. Opens an
 **overview** table (grouped by `metrics/` subfolder, filterable by tag) with,
-per metric: alerts in the selected window + per-day rate + last alert,
-no-data events, anomaly rate, data freshness, and a sparkline — all
-**replayed** from stored detections through the same seam `dtk run --report`
-uses, so the counts match what the pipeline would actually have alerted.
-When `incidents/<metric>/` labels exist (from `dtk tune`'s Label/Review +
-Save incidents), the row also shows recall / false-alert rate / reviewed,
-matched the same way the `dtk tune` cockpit's metrics bar does; without
-labels the row still shows frequency stats to eyeball.
+per metric a **label-free status**: `alerting` (an alert is open now), `noisy`
+(> 3 alerts/week or > 15 % of the time in alert), `stale`, `ok`, `quiet`,
+`no data` or `disabled`, with the reason on hover. Beside it come the share of
+the window **in alert**, alerts in the window with the rate per week, the last
+alert, data freshness, and a sparkline. The tiles lead with Alerting now /
+Alerts a week / Noisy / Quiet / Stale, so it reads like a test suite for the
+product's metrics.
+
+Everything is **replayed** from stored detections through the same seam
+`dtk run --report` uses, so the counts match what the pipeline would actually
+have alerted. Alert ends are counted even with `notify_on_recovery` off. When
+`incidents/<metric>/` labels exist (from `dtk tune`'s Label/Review + Save
+incidents), recall / false-alert rate / reviewed show as a secondary line,
+matched the same way the `dtk tune` cockpit's metrics bar does. Labels stay
+optional. The same status fields come back from the MCP's
+`get_metric_status` / `get_project_status` (plus a per-status summary).
 
 ```bash
 dtk ui [-s/--select "*"] [--window 24h|7d|30d|90d|all] [--profile NAME] [--no-open]

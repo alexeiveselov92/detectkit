@@ -20,6 +20,7 @@ from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 
 import numpy as np
 
@@ -51,6 +52,8 @@ class _ReplayMixin(_OrchestratorBase):
         value_at: dict[np.datetime64, float | None],
         start: datetime,
         end: datetime,
+        *,
+        track_resolution: bool = False,
     ) -> list[ReplayedEvent]:
         """Reconstruct alert/recovery/no-data events over ``[start, end]``.
 
@@ -68,6 +71,12 @@ class _ReplayMixin(_OrchestratorBase):
                 missing / NaN datapoint (drives the no-data check).
             start: first grid boundary to evaluate (inclusive).
             end: last grid boundary to evaluate (inclusive).
+            track_resolution: also emit a ``"resolved"`` event at the grid point
+                where the open anomaly alert would recover, whether or not
+                ``notify_on_recovery`` is set. It never feeds back into the
+                simulated state (cooldown, recovery), so every other event is
+                unchanged. Its ``alert_data`` is the alert it resolves. Used to
+                measure how long alerts stay open (``control/health.py``).
 
         Returns:
             The fired events in chronological order.
@@ -76,6 +85,8 @@ class _ReplayMixin(_OrchestratorBase):
 
         sim_last_alert: np.datetime64 | None = None
         sim_last_recovery: np.datetime64 | None = None
+        last_alert_data: Any = None
+        last_resolved: np.datetime64 | None = None
         events: list[ReplayedEvent] = []
 
         # The causal view grows monotonically as the grid advances, so it is
@@ -144,7 +155,17 @@ class _ReplayMixin(_OrchestratorBase):
                     )
                 events.append(ReplayedEvent("anomaly", t, ad))
                 sim_last_alert = t
-            elif (
+                last_alert_data = ad
+                continue
+            if (
+                track_resolution
+                and sim_last_alert is not None
+                and (last_resolved is None or last_resolved < sim_last_alert)
+                and self._replay_recovered(causal, ts_desc, sim_last_alert)
+            ):
+                events.append(ReplayedEvent("resolved", t, last_alert_data))
+                last_resolved = t
+            if (
                 self.alert_config
                 and getattr(self.alert_config, "notify_on_recovery", False)
                 and sim_last_alert is not None

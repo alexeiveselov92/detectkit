@@ -30,6 +30,7 @@ from detectkit.config.metric_config import (
     resolve_loading_delay_seconds,
 )
 from detectkit.config.project_config import ProjectConfig
+from detectkit.control.health import alert_activity, metric_health
 from detectkit.database.internal_tables import InternalTablesManager
 from detectkit.detectors.factory import DetectorFactory
 from detectkit.reporting.builder import _ms, _num_or_none, record_from_row, replay_alert_events
@@ -310,7 +311,19 @@ def _empty_row(name: str) -> dict[str, Any]:
         "flagged": 0,
         "anomaly_rate": None,
         "stale_detectors": None,
-        "alerts": {"anomaly": 0, "recovery": 0, "no_data": 0, "per_day": None, "last_ts": None},
+        "alerts": {
+            "anomaly": 0,
+            "recovery": 0,
+            "no_data": 0,
+            "per_day": None,
+            "per_week": None,
+            "open": False,
+            "last_ts": None,
+        },
+        # label-free headline numbers (control/health.py)
+        "time_in_alert": None,
+        "longest_quiet_days": None,
+        "health": {"status": "no_data", "reason": "no datapoints loaded yet"},
         "quality": None,
         "budget": DEFAULT_FALSE_ALERT_BUDGET,
         "spark": [],
@@ -425,12 +438,17 @@ def _fill_stats(
         project_name,
         # Resolved by _fill_config_fields before this runs (metric → project → 0).
         loading_delay_seconds=row["loading_delay_seconds"],
+        # "resolved" markers close alert spans even without notify_on_recovery,
+        # for the label-free time-in-alert / open numbers (control/health.py).
+        track_resolution=True,
     )
 
     counts = {"anomaly": 0, "recovery": 0, "no_data": 0}
     anomaly_events: list[tuple[str, ReplayedEvent]] = []
     last_anom_ms: int | None = None
     for config_id, event in event_pairs:
+        if event.kind == "resolved":
+            continue  # a span marker, not an alert anyone receives
         counts[event.kind] += 1
         if event.kind == "anomaly":
             anomaly_events.append((config_id, event))
@@ -440,13 +458,22 @@ def _fill_stats(
 
     window_days_actual = (end - start).total_seconds() / 86400.0
     per_day = (counts["anomaly"] / window_days_actual) if window_days_actual > 0 else None
+    activity = alert_activity(
+        ((cid, _ms(ev.timestamp), ev.kind) for cid, ev in event_pairs),
+        start_ms=_ms(start),
+        end_ms=end_ms,
+    )
     row["alerts"] = {
         "anomaly": counts["anomaly"],
         "recovery": counts["recovery"],
         "no_data": counts["no_data"],
         "per_day": per_day,
+        "per_week": per_day * 7 if per_day is not None else None,
+        "open": activity["open"],
         "last_ts": last_anom_ms,
     }
+    row["time_in_alert"] = activity["time_in_alert"]
+    row["longest_quiet_days"] = activity["longest_quiet_days"]
 
     incidents_dir = project_root / "incidents" / name
     labels_path = newest_labels_file(incidents_dir)
@@ -547,6 +574,7 @@ def _build_metric_row(
         )
     except Exception as exc:  # noqa: BLE001 — one bad metric must not sink the payload
         row["error"] = f"{type(exc).__name__}: {exc}"
+    row["health"] = metric_health(row)
     return row
 
 

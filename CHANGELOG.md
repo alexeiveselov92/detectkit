@@ -8,6 +8,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Label-free headline numbers in `dtk ui` and the MCP status tools** (RFC 0001
+  phase 4, RFC 0003 phase 3). Recall and the false-alert rate need labels, which
+  monitoring with many metrics almost never has, so the overview now leads with
+  numbers that don't.
+  - **Each metric row gains a `health` status:** `alerting` (an alert is open
+    now), `noisy` (> 3 alerts a week or > 15 % of the time in alert), `stale`,
+    `ok`, `quiet`, `no_data`, `disabled`, with a reason. It also gains
+    `alerts.per_week`, `alerts.open`, `time_in_alert` and `longest_quiet_days`,
+    all from the replayed alert timeline.
+  - **The overview's tiles** become Alerting now, Alerts a week, Noisy metrics,
+    Quiet and Stale.
+  - **The table** trades the point-flag rate and the label-only Quality column
+    for **In alert** and **Status**, both sortable. Recall/FDR stays as a second
+    line when labels exist.
+  - **`get_project_status`** adds a per-status `health` summary.
+  - **`AlertOrchestrator.replay(..., track_resolution=True)`** adds `resolved`
+    markers where an open alert would recover, even with `notify_on_recovery`
+    off. It never changes the other events, so the report, the overview counts
+    and the live path are byte-identical without it.
 - **`dtk autotune --engine profile`** (RFC 0003, phase 2): an autotune engine
   built for metrics without labels. Set it per metric with `autotune: {engine:
   profile}`. `search` stays the default, so nothing changes unless you opt in.

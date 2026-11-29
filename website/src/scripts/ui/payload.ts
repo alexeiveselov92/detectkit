@@ -64,7 +64,27 @@ export interface AlertsSummary {
   recovery: number;
   no_data: number;
   per_day: number | null;
+  /** anomaly alerts a week over the window (older servers omit it). */
+  per_week?: number | null;
+  /** an anomaly alert is still open at the window's end — the "failing test". */
+  open?: boolean;
   last_ts: number | null;
+}
+
+/** Label-free per-metric status (control/health.py), in precedence order. */
+export type HealthStatus =
+  | 'disabled'
+  | 'error'
+  | 'no_data'
+  | 'stale'
+  | 'alerting'
+  | 'noisy'
+  | 'quiet'
+  | 'ok';
+
+export interface Health {
+  status: HealthStatus;
+  reason: string;
 }
 
 export interface QualitySummary {
@@ -113,6 +133,12 @@ export interface OverviewMetric {
    */
   stale_detectors?: number | null;
   alerts: AlertsSummary;
+  /** share of the window inside an anomaly alert (fire → recovery / window end). */
+  time_in_alert?: number | null;
+  /** longest stretch with no anomaly alert, in days (window edges included). */
+  longest_quiet_days?: number | null;
+  /** the headline, label-free status; older servers omit it. */
+  health?: Health;
   quality: QualitySummary | null;
   budget: number;
   /** [ms, mean value | null], at most ~160 buckets, ascending by time */

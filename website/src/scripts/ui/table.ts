@@ -5,9 +5,20 @@
 // `paint()` you must call once it's attached to the live DOM (fills in the
 // per-row sparklines — see spark.ts for why that's a separate step).
 
-import { effectiveLagSeconds, esc, fmtAgo, fmtInterval, fmtLag, fmtPct, fmtPerDay, fmtStamp, groupBy } from './format';
+import {
+  effectiveLagSeconds,
+  esc,
+  fmtAgo,
+  fmtInterval,
+  fmtLag,
+  fmtPct,
+  fmtPerDay,
+  fmtPerWeek,
+  fmtStamp,
+  groupBy,
+} from './format';
 import { paintSpark } from './spark';
-import type { BootMetric, OverviewMetric } from './payload';
+import type { BootMetric, HealthStatus, OverviewMetric } from './payload';
 
 /** Muted stand-in for a stat cell whose per-metric fetch hasn't landed yet. */
 const PENDING_CELL = '<span class="dtk-ui-pending">···</span>';
@@ -39,7 +50,9 @@ export function buildPendingRow(bm: BootMetric): OverviewMetric {
     flagged: 0,
     anomaly_rate: null,
     stale_detectors: null,
-    alerts: { anomaly: 0, recovery: 0, no_data: 0, per_day: null, last_ts: null },
+    alerts: { anomaly: 0, recovery: 0, no_data: 0, per_day: null, per_week: null, open: false, last_ts: null },
+    time_in_alert: null,
+    longest_quiet_days: null,
     quality: null,
     budget: 0,
     spark: [],
@@ -49,7 +62,7 @@ export function buildPendingRow(bm: BootMetric): OverviewMetric {
   };
 }
 
-export type SortKey = 'alerts' | 'name' | 'rate' | 'freshness';
+export type SortKey = 'alerts' | 'name' | 'inalert' | 'status' | 'freshness';
 export interface SortState {
   key: SortKey;
   dir: 'asc' | 'desc';
@@ -58,8 +71,31 @@ export interface SortState {
 export const DEFAULT_SORT_DIR: Record<SortKey, 'asc' | 'desc'> = {
   alerts: 'desc',
   name: 'asc',
-  rate: 'desc',
+  inalert: 'desc',
+  status: 'asc',
   freshness: 'desc',
+};
+
+// Status precedence for sorting (most actionable first) and its chip look.
+const STATUS_RANK: Record<HealthStatus, number> = {
+  alerting: 0,
+  noisy: 1,
+  stale: 2,
+  error: 3,
+  no_data: 4,
+  ok: 5,
+  quiet: 6,
+  disabled: 7,
+};
+const STATUS_LABEL: Record<HealthStatus, string> = {
+  alerting: 'alerting',
+  noisy: 'noisy',
+  stale: 'stale',
+  error: 'error',
+  no_data: 'no data',
+  ok: 'ok',
+  quiet: 'quiet',
+  disabled: 'disabled',
 };
 
 export interface TableCallbacks {
@@ -105,6 +141,15 @@ function tagChips(tags: string[]): string {
   return `<div class="dtk-ui-tagchips">${tags
     .map((t) => `<span class="dtk-ui-tagchip">${esc(t)}</span>`)
     .join('')}</div>`;
+}
+
+/** The headline status chip + (when labels exist) a muted recall/FDR line. */
+function statusCell(m: OverviewMetric): string {
+  const h = m.health;
+  const chip = h
+    ? `<span class="dtk-ui-status st-${h.status}" title="${esc(h.reason)}">${esc(STATUS_LABEL[h.status] ?? h.status)}</span>`
+    : '<span class="dtk-ui-quality empty">—</span>';
+  return m.quality ? `${chip}<div class="dtk-ui-status-sub">${qualityCell(m)}</div>` : chip;
 }
 
 function qualityCell(m: OverviewMetric): string {
@@ -197,7 +242,13 @@ function buildRow(
   } else {
     const overBudget = m.quality !== null && m.quality.fdr !== null && m.quality.fdr > m.budget;
     const nCls = 'dtk-ui-alerts-n' + (m.alerts.anomaly > 0 ? ' hasany' : '') + (overBudget ? ' overbudget' : '');
-    const sub = m.alerts.per_day !== null ? `<span class="dtk-ui-alerts-sub">· ${esc(fmtPerDay(m.alerts.per_day))}</span>` : '';
+    const rate =
+      m.alerts.per_week != null
+        ? fmtPerWeek(m.alerts.per_week)
+        : m.alerts.per_day !== null
+          ? fmtPerDay(m.alerts.per_day)
+          : null;
+    const sub = rate !== null ? `<span class="dtk-ui-alerts-sub">· ${esc(rate)}</span>` : '';
     tdAlerts.innerHTML = `<span class="${nCls}">${m.alerts.anomaly}</span>${sub}`;
   }
   tr.appendChild(tdAlerts);
@@ -214,13 +265,20 @@ function buildRow(
   }
   tr.appendChild(tdLast);
 
-  const tdRate = document.createElement('td');
-  tdRate.innerHTML = m.pending ? PENDING_CELL : `<span class="dtk-ui-rate">${esc(fmtPct(m.anomaly_rate))}</span>`;
-  tr.appendChild(tdRate);
+  const tdInAlert = document.createElement('td');
+  if (m.pending) {
+    tdInAlert.innerHTML = PENDING_CELL;
+  } else {
+    const quiet =
+      m.longest_quiet_days != null ? `longest quiet ${m.longest_quiet_days.toFixed(1)} d · ` : '';
+    const title = `${quiet}flagged points ${fmtPct(m.anomaly_rate)}`;
+    tdInAlert.innerHTML = `<span class="dtk-ui-rate" title="${esc(title)}">${esc(fmtPct(m.time_in_alert ?? null))}</span>`;
+  }
+  tr.appendChild(tdInAlert);
 
-  const tdQuality = document.createElement('td');
-  tdQuality.innerHTML = m.pending ? PENDING_CELL : qualityCell(m);
-  tr.appendChild(tdQuality);
+  const tdStatus = document.createElement('td');
+  tdStatus.innerHTML = m.pending ? PENDING_CELL : statusCell(m);
+  tr.appendChild(tdStatus);
 
   const tdLock = document.createElement('td');
   tdLock.innerHTML = m.locked
@@ -262,8 +320,10 @@ function sortValue(m: OverviewMetric, key: SortKey): number | string {
       return m.alerts.anomaly;
     case 'name':
       return m.name.toLowerCase();
-    case 'rate':
-      return m.anomaly_rate ?? -1;
+    case 'inalert':
+      return m.time_in_alert ?? -1;
+    case 'status':
+      return m.health ? STATUS_RANK[m.health.status] ?? 9 : 9;
     case 'freshness':
       return freshness(m).rank;
   }
@@ -296,8 +356,8 @@ const HEADERS: Array<{ label: string; key: SortKey | null; width?: string }> = [
   { label: 'Trend', key: null, width: '160px' },
   { label: 'Alerts', key: 'alerts', width: '96px' },
   { label: 'Last alert', key: null, width: '104px' },
-  { label: 'Rate', key: 'rate', width: '72px' },
-  { label: 'Quality', key: null, width: '150px' },
+  { label: 'In alert', key: 'inalert', width: '78px' },
+  { label: 'Status', key: 'status', width: '150px' },
   { label: '', key: null, width: '44px' },
   { label: '', key: null, width: '244px' },
 ];

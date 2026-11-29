@@ -33,6 +33,12 @@ export function fmtInt(v: number | null | undefined): string {
 }
 
 /** "≈1.4/day" / "≈0.1/day"; "—" for null. */
+export function fmtPerWeek(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '—';
+  const r = v >= 9.5 ? v.toFixed(0) : v.toFixed(1);
+  return `${r}/wk`;
+}
+
 export function fmtPerDay(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—';
   const r = v >= 9.5 ? v.toFixed(0) : v.toFixed(1);

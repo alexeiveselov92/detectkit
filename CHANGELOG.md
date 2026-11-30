@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`dtk serve` gains a read-only JSON API at `/api/v1`** (RFC 0001 phase 4a): the
+  hosted MCP read set as plain `GET` routes, for scripts and for the platform's web app
+  that the next phase-4 releases build on it. The project is always in the path
+  (`/api/v1/projects/{project}/metrics/{metric}/status`, `…/datapoints`,
+  `…/detections`, `…/alerts`, `…/autotune-runs`, `…/incidents`, …). Two routes have
+  no MCP twin: `…/source` (the metric's YAML text as written, plus its `digest`) and
+  `…/report` (the HTML report `dtk run --report` writes). With `--enable-writes`,
+  `…/jobs` and `…/jobs/{id}` read jobs. Every route calls the control-layer query the
+  matching tool calls, so the two doors return the same data with the same refusals.
+  - It sits behind the same bearer as `/mcp`, logs the identity header per request,
+    and is bounded by `--tool-timeout` (a `504` when a request runs out).
+  - Unknown query parameters and malformed numbers or booleans are a `400`. Errors
+    are `{"error": …}` with the control layer's status. Any method but `GET` is a
+    `405`.
+  - `/mcp`, `/health`, `dtk ui` and `dtk mcp` are unchanged.
+
 ## [0.68.0] - 2026-11-29
 
 A large opt-in release. Existing configs behave byte-identically: no `detector_id` or

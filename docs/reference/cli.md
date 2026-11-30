@@ -1560,8 +1560,9 @@ Ten read-only tools: `list_metrics`, `get_metric`, `get_metric_status`,
 ### `dtk serve`
 
 Serve the **hosted platform**: the read-only MCP tools over Streamable HTTP at
-`/mcp`, for a company MCP gateway in front, across several projects. `/mcp`
-requires the bearer in `DTK_SERVE_MCP_TOKEN` (environment only). The person's
+`/mcp`, for a company MCP gateway in front, across several projects, and the same
+reads as a JSON API at `/api/v1` (every route a `GET`). Both require the bearer
+in `DTK_SERVE_MCP_TOKEN` (environment only). The person's
 identity is read from `--identity-header`. `GET /health` takes no auth. The
 state database must be served: a local DuckDB file is refused. Needs the
 `[serve]` extra. See the [Hosted platform guide](../guides/hosted-platform.md).
@@ -1591,10 +1592,10 @@ The state profile for every project. Default: each project's `default_profile`.
 The metrics each project exposes, an access scope like `dtk mcp --select`.
 
 **`--identity-header`** (env `DTK_SERVE_IDENTITY_HEADER`)
-The request header the gateway uses for the person's identity. It is logged with each call.
+The request header the gateway uses for the person's identity. It is logged with each call and each `/api/v1` request.
 
 **`--tool-timeout`** (default `60`; env `DTK_SERVE_TOOL_TIMEOUT`)
-The seconds one tool call may take before it returns an error.
+The seconds one tool call (or one `/api/v1` request, which then answers `504`) may take before it returns an error.
 
 **`--insecure-no-auth`**
 Skip the bearer check. This is for a local trial and is refused on any non-loopback host.

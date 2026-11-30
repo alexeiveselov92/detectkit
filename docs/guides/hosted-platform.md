@@ -10,12 +10,13 @@ pipeline runs, unlock and clean. With `--config-writes`, they can also propose
 config changes, each as a pull request on your config repository. Every action
 is checked against the person's role and written to an audit log. See
 [Actions](#actions---enable-writes) and [Config changes](#config-changes---config-writes).
-A web app comes in a later release. The design is in
+The same reads are also a JSON API at [`/api/v1`](#http-api-apiv1). A web app
+comes in a later release. The design is in
 [RFC 0001](https://github.com/alexeiveselov92/detectkit/blob/main/docs/rfcs/0001-hosted-control-plane.md).
 
 | | `dtk mcp` | `dtk serve` |
 |---|---|---|
-| Transport | stdio, launched by one MCP client | Streamable HTTP at `/mcp` |
+| Transport | stdio, launched by one MCP client | Streamable HTTP at `/mcp`, plus a JSON API at `/api/v1` |
 | Projects | one | several (`list_projects`) |
 | Auth | none (local process) | a bearer token from the gateway, plus the person's identity in a header |
 | Writes | none | opt-in: runs, unlock, clean (`--enable-writes`) |
@@ -124,6 +125,48 @@ Every call is **bounded** by `--tool-timeout` (default 60 s). A gateway
 usually waits on every backend of a route, so one slow query would otherwise
 hold up everyone. A call that runs out of time returns an error that asks you
 to narrow the window or limit.
+
+## HTTP API (`/api/v1`)
+
+The same reads are also plain JSON over HTTP at `/api/v1`, for scripts and for
+the web app the next releases add. Every route is a `GET`, answers with the same
+data as the matching tool (ISO-8601 UTC timestamps, no `NaN`), and sits behind
+the same bearer token. The identity header, when sent, is logged per request.
+The project is always part of the path:
+
+| Route | Same as |
+|---|---|
+| `GET /api/v1/projects` | `list_projects` |
+| `GET /api/v1/projects/{project}` | `get_server_info` |
+| `GET /api/v1/projects/{project}/status?window=&selector=&limit=` | `get_project_status` |
+| `GET /api/v1/projects/{project}/metrics?selector=` | `list_metrics` |
+| `GET /api/v1/projects/{project}/metrics/{metric}` | `get_metric` |
+| `GET /api/v1/projects/{project}/metrics/{metric}/status?window=` | `get_metric_status` |
+| `GET /api/v1/projects/{project}/metrics/{metric}/datapoints?from=&to=&limit=` | `query_datapoints` |
+| `GET /api/v1/projects/{project}/metrics/{metric}/detections?detector_id=&from=&to=&anomalies_only=&limit=` | `query_detections` |
+| `GET /api/v1/projects/{project}/metrics/{metric}/alerts?from=&to=` | `replay_alerts` |
+| `GET /api/v1/projects/{project}/metrics/{metric}/autotune-runs?limit=&include_decision_log=` | `get_autotune_history` |
+| `GET /api/v1/projects/{project}/metrics/{metric}/incidents` | `get_incidents` |
+| `GET /api/v1/projects/{project}/metrics/{metric}/source` | the metric's YAML text, as written, with its `digest` |
+| `GET /api/v1/projects/{project}/metrics/{metric}/report?window=` | the HTML report `dtk run --report` writes |
+| `GET /api/v1/projects/{project}/jobs?limit=` | `list_jobs` (only with `--enable-writes`) |
+| `GET /api/v1/projects/{project}/jobs/{job_id}?tail=` | `get_job` (only with `--enable-writes`) |
+
+```bash
+curl -s -H "Authorization: Bearer $DTK_SERVE_MCP_TOKEN" \
+  "https://dtk.internal/api/v1/projects/monitoring/metrics/orders/status?window=7d"
+```
+
+- **Read-only.** Any other method gets `405`. Actions stay on the MCP
+  [write tools](#actions---enable-writes).
+- **Strict query strings.** An unknown parameter, or a number or boolean that
+  doesn't parse, is a `400` naming what the route accepts. Booleans are
+  `true`/`false` (also `1`/`0`).
+- **Errors** are `{"error": "<message>"}`: `400` for a bad request or a project
+  with no data yet, `403`, `404` for an unknown project, metric, job or route,
+  `504` when the request runs past `--tool-timeout`, `500` for anything
+  unexpected (also logged).
+- Responses carry `Cache-Control: no-store`.
 
 ## Actions (`--enable-writes`)
 

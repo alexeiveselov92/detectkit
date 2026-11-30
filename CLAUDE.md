@@ -113,7 +113,9 @@ machine-local, so it holds only machine-specific setup.
 - **Hosted platform:** `dtk serve` (extra `[serve]` = `mcp` + `uvicorn`; image
   `ghcr.io/alexeiveselov92/detectkit`, built at each tag by `image.yml`) — RFC 0001
   phase 2: `list_projects` + the 10 read tools (optional `project` arg) over
-  **stateless** Streamable HTTP at `/mcp`, several projects (`ProjectRegistry`),
+  **stateless** Streamable HTTP at `/mcp` (phase 4a adds the same reads as
+  `GET`-only JSON at `/api/v1/projects/{p}/…`, `serve/api_v1.py`, + `…/source` /
+  `…/report`, behind the same bearer), several projects (`ProjectRegistry`),
   bearer from env-only `DTK_SERVE_MCP_TOKEN`, identity from `--identity-header`
   (logged per call), each call bounded by `--tool-timeout`, `/health` unauthed and
   DB-free, local DuckDB state refused. Read-only by default; `--enable-writes`

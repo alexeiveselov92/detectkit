@@ -308,7 +308,7 @@ are no pull requests in this mode, so `list_proposals` is always empty.
 and the project names, for liveness and readiness probes:
 
 ```json
-{"status": "ok", "version": "0.68.0", "projects": ["monitoring"], "writes": false}
+{"status": "ok", "version": "0.69.0", "projects": ["monitoring"], "writes": false}
 ```
 
 The container image's `HEALTHCHECK` uses it.

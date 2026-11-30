@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-11-30
+
+Adds a read-only JSON API to `dtk serve`. Nothing else changes: configs, stored tables,
+`detector_id` / `alert_config_id`, alert decisions, exit codes and the MCP tools are the
+same as in 0.68.0.
+
 ### Added
 - **`dtk serve` gains a read-only JSON API at `/api/v1`** (RFC 0001 phase 4a): the
   hosted MCP read set as plain `GET` routes, for scripts and for the platform's web app

@@ -287,3 +287,17 @@ inside the 0.72–0.83 of genuinely different measures. Decided:
   "looks derived" lint is a safety net, not the guarantee.
 - **Incidents are computed on read first**; alert grouping is the last phase, opt-in.
 - Phase 0 is a synthetic benchmark whose headline score is the derived-confusion rate.
+
+
+## 2026-12-01 · Time overlap shows, never merges (RFC 0002 phase 0)
+
+The correlation audit (`benchmarks/correlation_audit.py`) measured "merge every alert
+that overlaps in time": F1 0.91 at 13 metrics, precision 0.18 at 43, because unrelated
+events that happen together get welded into one incident. Decided:
+- **Incidents merge only on an edge with a reason:** lineage, a shared source table, a
+  learned co-anomaly link, or a link a person declared.
+- **Episodes that merely overlap are listed on the incident as "also anomalous at the
+  same time"**, visible to people and agents, never merged.
+- The same audit confirmed the lineage decision: without it 11–22 % of learned links
+  are structural, and with one week of history lineage is what groups at all (F1 0.66
+  vs 0.48).

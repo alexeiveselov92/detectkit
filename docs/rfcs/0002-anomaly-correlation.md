@@ -1,6 +1,6 @@
 # RFC 0002 · Anomaly correlation: metric lineage, incidents, learned links
 
-**Status:** Draft · **Epic:** — · **Cases:** C-003
+**Status:** Accepted 2026-12-01 · **Epic:** — · **Cases:** C-003
 
 ## Problem
 

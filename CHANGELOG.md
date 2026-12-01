@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Metric lineage** (RFC 0002 phase 1): a metric can declare what it counts.
+  - The block is `lineage: {measure, slice}` (the total is `slice: {}`), or
+    `lineage: {ratio: {numerator, denominator}}`.
+  - Metrics sharing a measure form a **family**. A slice moves with its total by
+    construction, so their alerts are one event, never independent evidence.
+  - Lineage is declared, never guessed: a minor slice correlates with its total no
+    more than genuinely different metrics do (`benchmarks/README.md`, correlation
+    audit).
+  - It is metadata only: no `detector_id` or `alert_config_id` changes, and the
+    pipeline never reads it.
+- **Lineage validation at project load.** Two metrics with the same measure and
+  slice, or one slice key or value spelled two ways in a family, now fail to load.
+  - A new project setting, `lineage: required`, also refuses a metric without the
+    block. It is the guarantee for generated metrics.
+  - Without lineage blocks, nothing changes.
+- **`dtk lineage [--json]`** reads the whole project, prints its families and the
+  metrics that declare nothing, and validates them. Exit code 0 / 1 / 2, so
+  automatic onboarding can gate on it.
+- **A new read tool, `get_related_metrics`**, in `dtk mcp`, `dtk serve` and
+  `GET /api/v1/projects/{p}/metrics/{m}/related`.
+  - It returns a metric's family by declared lineage: total, parent, slices,
+    siblings, ratios and parts.
+  - It also lists the metrics whose SQL reads the same table. A table most of the
+    project reads, such as a calendar grid, doesn't count.
+  - Reading tables needs `sqlglot` (`[osi]`).
+  - `get_metric` and `list_metrics` also return `lineage`.
+
 ## [0.70.0] - 2026-12-01
 
 Adds a read-only web app to `dtk serve`. Configs, stored tables, `detector_id` /

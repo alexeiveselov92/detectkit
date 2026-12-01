@@ -14,6 +14,7 @@ from typing import Any
 import click
 
 from detectkit.cli._output import echo_noop
+from detectkit.config.lineage import check_lineage, lineage_required
 from detectkit.config.metric_config import MetricConfig, resolve_source_profile
 from detectkit.config.profile import ProfilesConfig
 from detectkit.config.project_config import ProjectConfig
@@ -853,7 +854,12 @@ def select_metrics(selector: str, project_root: Path) -> list[tuple[Path, Metric
 
     # Validate uniqueness and load configs
     # This will raise ValueError if duplicate metric names found
-    return validate_metric_uniqueness(metric_paths)
+    pairs = validate_metric_uniqueness(metric_paths)
+    # Lineage (RFC 0002) is checked over the metrics this command loads: duplicates
+    # and two spellings of a slice key always; a missing block under
+    # `lineage: required`.
+    check_lineage(pairs, required=lineage_required(project_root))
+    return pairs
 
 
 def find_metrics_by_tag(metrics_dir: Path, tag: str) -> list[Path]:

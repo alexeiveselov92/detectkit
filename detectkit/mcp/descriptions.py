@@ -18,7 +18,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         ``--select`` scope — a selector can narrow that scope but never
         escape it. Returns each metric's name, its directory/file under
         ``metrics/``, tags, enabled flag, interval (seconds), configured
-        detector types, and a one-line alert-rule summary.
+        detector types, a one-line alert-rule summary, and the declared
+        ``lineage`` (``{measure, slice}`` or ``{ratio}``, else null).
         """,
     "get_metric": """Get one metric's full config: description, loading, detectors, alerting, SQL.
 
@@ -27,7 +28,9 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         ``source_profile`` NAME), seasonality columns, every detector's type
         + params, every alerting block (channels listed by NAME only — never
         channel connection details/secrets, which live in ``profiles.yml``
-        and this tool never reads), ``ai_context``, and the metric's SQL text
+        and this tool never reads), ``ai_context``, the declared ``lineage``
+        (what the metric counts: ``{measure, slice}``, or ``{ratio:
+        {numerator, denominator}}``; null when undeclared), and the metric's SQL text
         (inline or read from ``query_file``). Raises if ``name`` isn't in
         this server's session scope.
         """,
@@ -106,6 +109,22 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         point as ``{start, end, label}`` (a point is a degenerate span with
         ``start == end``). Returns an empty list when the metric has never
         been labeled — this is normal, not an error.
+        """,
+    "get_related_metrics": """How other metrics relate to this one by STRUCTURE: its family and its source tables.
+
+        ``structural`` lists every metric related through declared
+        ``lineage``: the family's ``total``, a coarser ``parent`` slice, finer
+        ``slice``s inside this one, ``sibling`` slices of the same measure,
+        ``ratio`` metrics built on the measure (``role`` numerator or
+        denominator), or — for a ratio — each ``part``. These metrics move
+        together BY CONSTRUCTION: their alerts are one event, never
+        independent corroboration of each other. ``same_source`` lists metrics
+        whose SQL reads the same table (a late or broken table takes them down
+        together); tables most of the project reads (``shared_tables``, e.g. a
+        calendar grid) don't count. ``sources_error`` says why tables are
+        unknown (no ``sqlglot``: ``pip install 'detectkit[osi]'``, or SQL that
+        doesn't parse). Relations learned from co-anomaly history are not
+        here. Raises if ``name`` isn't in this server's session scope.
         """,
     "get_server_info": """Get this server's identity: detectkit version, project, profile/backend, scope.
 

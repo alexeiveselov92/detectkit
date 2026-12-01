@@ -11,6 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from detectkit.config.lineage import LineageConfig
 from detectkit.core.interval import Interval
 
 
@@ -847,6 +848,16 @@ class MetricConfig(BaseModel):
             "False-alert-rate budget (a fraction in (0, 1], e.g. 0.3 = 30%) the "
             "`dtk tune` cockpit flags when exceeded. Overrides the project-wide "
             "default; unset → fall back to project, then a built-in default."
+        ),
+    )
+    # What the metric counts (measure + slice) or how it is derived (ratio) — RFC 0002.
+    # Metadata only: never hashed into an id, never read by load/detect/alert.
+    lineage: LineageConfig | None = Field(
+        default=None,
+        description=(
+            "Optional metric lineage: `{measure, slice}` or `{ratio: {numerator, "
+            "denominator}}`. Groups a total with its slices so related alerts are never "
+            "mistaken for independent evidence. Metadata only."
         ),
     )
     enabled: bool = Field(default=True, description="Whether metric is enabled")

@@ -1,6 +1,6 @@
 # RFC 0002 · Anomaly correlation: metric lineage, incidents, learned links
 
-**Status:** In progress (phase 1) — phase 0 (benchmark) ✅ 2026-12-01 · **Epic:** — · **Cases:** C-003
+**Status:** In progress (phase 1) — phase 0 (benchmark) ✅ 2026-12-01 · phase 1 core merged · **Epic:** — · **Cases:** C-003
 
 ## Problem
 
@@ -266,11 +266,19 @@ correlation:
   - **the lint is a net**: it flags the 0.88-share slice 8/8 and every slice at 0.6 or
     below 0/32 (C-003's real series: 0.998 vs 0.84).
 - [ ] **Phase 1 — Lineage.**
-  - the `lineage` block, validation, families, `lineage: required`;
-  - source tables from SQL;
-  - lineage in `get_metric` / `list_metrics`;
-  - `get_related_metrics` (structural);
-  - the Builder section.
+  - [x] the `lineage` block, validation, families, `lineage: required`, and
+    `dtk lineage [--json]` (the whole-project check an onboarding pipeline gates on;
+    project load checks the metrics a command loads);
+  - [x] source tables from SQL (`semantic/sources.py`). On production SQL a
+    calendar grid table turned out to be read by 13 of 14 metrics, so a table read by
+    more than half of the scope (and at least 3 metrics) is a **shared dimension**:
+    listed as `shared_tables`, never a `same_source` relation;
+  - [x] lineage in `get_metric` / `list_metrics`;
+  - [x] `get_related_metrics` (structural), the 11th read tool, also at
+    `/api/v1/…/metrics/{m}/related`;
+  - [ ] the Builder section in the `dtk ui` editor (until then the Builder carries
+    `lineage` through as a preserved field, and the YAML tab edits it);
+  - [ ] `dtk osi import` fills `lineage` from the OSI metric.
 - [ ] **Phase 2 — Incidents on read.**
   - episodes, family collapse with localization, lineage and same-source clusters in a
     scope, time-overlapping neighbours listed but not merged;

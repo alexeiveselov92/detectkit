@@ -16,6 +16,7 @@ Run all commands from a project directory (the one containing
 | `dtk test-alert <metric>` | Send a mock alert to the metric's channels |
 | `dtk unlock --select <sel>` | Clear a stuck pipeline lock |
 | `dtk clean --select <sel>` | Prune internal data that no longer matches the config |
+| `dtk lineage [--json]` | Show the metric families (declared `lineage`) and validate them over the whole project; exit 1 on an error — the gate for generated metrics |
 | `dtk osi import <model>` | Scaffold a native metric from an OSI semantic-model metric (see "OSI interop") |
 | `dtk osi export` | Publish metrics into an OSI fragment (config in `custom_extensions[detectkit]`) |
 | `dtk mcp` | Serve a **read-only** MCP server for an AI assistant (metrics, data, alerts, autotune history — no writes) |
@@ -403,11 +404,13 @@ server, exposing a project to *another* AI assistant (an MCP client — Claude
 Code, Claude Desktop, an IDE extension) rather than being one itself. It is a
 separate, additive command (needs `pip install 'detectkit[mcp]'`) that
 contains **zero write paths**: no config edits, no label writes, no pipeline
-runs, no schema creation. Ten tools: `list_metrics`, `get_metric`,
+runs, no schema creation. Eleven tools: `list_metrics`, `get_metric`,
 `get_metric_status`, `get_project_status`, `query_datapoints`,
 `query_detections`, `replay_alerts` (reconstructs the alert timeline the same
 way `dtk run --report` does — never reads `_dtk_alert_states`, never
-dispatches), `get_autotune_history`, `get_incidents`, `get_server_info`.
+dispatches), `get_autotune_history`, `get_incidents`, `get_related_metrics`
+(a metric's family by declared `lineage` + metrics reading the same table),
+`get_server_info`.
 Channel connection details/secrets in `profiles.yml` are never exposed —
 `get_metric` lists alerting channels by name only.
 

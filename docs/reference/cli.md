@@ -18,6 +18,7 @@ dtk mcp                         # Read-only MCP server for AI assistants
 dtk serve                       # Hosted platform: the MCP tools over HTTP, many projects
 dtk test-alert <metric>         # Test alert channels
 dtk unlock --select <selector>  # Clear a stuck pipeline lock
+dtk lineage [--json]            # Show and validate the metric families
 dtk clean --select <selector>   # Prune data that no longer matches configs
 dtk --version                   # Show version
 dtk --help                      # Show help
@@ -1384,6 +1385,27 @@ Done. Cleared 1 lock(s) of 1 metric(s).
 
 ---
 
+### `dtk lineage`
+
+Show the project's metric **families** and validate their
+[lineage](../guides/configuration-metrics.md#lineage-object-optional).
+
+It reads **every** metric under `metrics/`, never a subset, because lineage is a
+property of the whole pool. It prints each measure with its total and slices
+(indented by depth) and the ratios built on it, then the metrics that declare
+nothing. It checks the lineage the way project load does:
+- duplicate definitions are errors;
+- a slice dimension or value spelled two ways is an error;
+- under `lineage: required`, a metric without the block is an error.
+
+```bash
+dtk lineage           # human-readable tree
+dtk lineage --json    # {lineage, metrics, families, undeclared, errors, warnings}
+```
+
+Exit code: `0` valid, `1` a lineage error, `2` not in a project. Gate automatic
+metric onboarding on it before generated metrics are merged.
+
 ### `dtk clean`
 
 Remove internal data that no longer matches the project's YAML configs.
@@ -1553,9 +1575,10 @@ dtk mcp --project-dir /opt/monitoring --select "tag:critical"
 
 #### Tools
 
-Ten read-only tools: `list_metrics`, `get_metric`, `get_metric_status`,
+Eleven read-only tools: `list_metrics`, `get_metric`, `get_metric_status`,
 `get_project_status`, `query_datapoints`, `query_detections`,
-`replay_alerts`, `get_autotune_history`, `get_incidents`, `get_server_info`.
+`replay_alerts`, `get_autotune_history`, `get_incidents`,
+`get_related_metrics`, `get_server_info`.
 
 ### `dtk serve`
 

@@ -91,6 +91,20 @@ Operation timeouts in seconds:
 - **`detect`** (default: `7200`) - Detection timeout
 - **`alert`** (default: `300`) - Alerting timeout
 
+#### `lineage` (string, optional)
+
+`optional` (default) or `required`. With `required`, every metric must declare a
+[`lineage`](configuration-metrics.md#lineage-object-optional) block, or the project
+fails to load. Use it when metrics are generated: the generator knows the measure and
+the slice it built each query from, so the guarantee costs it nothing, and a metric
+that slips through without its structure is refused instead of being mistaken for an
+independent signal.
+
+```yaml
+# detectkit_project.yml
+lineage: required
+```
+
 #### `error_alerting` (object, optional)
 
 Project-scoped error alerting. Catches any exception

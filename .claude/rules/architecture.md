@@ -94,7 +94,8 @@ detectkit/
 │   ├── metric_config.py         # MetricConfig, DetectorConfig, AlertConfig, QueryColumnsConfig
 │   ├── metric_io.py             # shared metric-YAML seams: nested-form unwrap, safe filename stem,
 │   │                            #   collision-safe metrics/.history archive (tune Apply + ui editor)
-│   └── validator.py             # validate_metric_uniqueness / validate_project_metrics
+│   ├── lineage.py               # metric lineage (RFC 0002): LineageConfig, families, check_lineage, structural_relations
+│   └── validator.py             # validate_metric_uniqueness / validate_project_metrics (+ check_lineage)
 ├── core/
 │   ├── interval.py              # Interval parser ("10min"/"1h"/"1d"/seconds)
 │   └── models.py                # ColumnDefinition, TableModel (DB-agnostic DDL spec)
@@ -167,16 +168,17 @@ detectkit/
 ├── semantic/                    # OSI (Open Semantic Interchange) interop — `dtk osi` (isolated; pipeline never imports it)
 │   ├── osi_model.py             # lenient pydantic OSI models + custom_extensions / ai_context helpers
 │   ├── query_gen.py             # OSI expr → ClickHouse/Cube series SQL (sqlglot; additive allowlist + hard-refuse)
+│   ├── sources.py               # the source tables a metric's SQL reads (sqlglot, Jinja neutralized; RFC 0002)
 │   ├── importer.py              # OSI metric → native MetricConfig scaffold (`dtk osi import`)
 │   └── exporter.py              # MetricConfig → OSI fragment + custom_extensions[detectkit] (`dtk osi export`)
 ├── mcp/                         # `dtk mcp` read-only MCP server (isolated; pipeline never imports it)
 │   ├── context.py               # project discovery + McpContext (= control's read-only ProjectHandle, session --select scope)
-│   ├── tools.py                 # the 10 read-only tools: wrappers over control.queries (ControlError → McpProjectError)
+│   ├── tools.py                 # the 11 read-only tools: wrappers over control.queries (ControlError → McpProjectError)
 │   └── server.py / errors.py    # FastMCP wiring (lazy `mcp` SDK import) + friendly extra-missing error
 ├── serve/                       # `dtk serve` hosted platform, RFC 0001 (isolated; pipeline never imports it)
 │   ├── settings.py              # ServeSettings: flags + env (bearer from DTK_SERVE_MCP_TOKEN only)
 │   ├── projects.py              # open each project read-only into a ProjectRegistry; refuse local DuckDB state
-│   ├── mcp_app.py               # stateless FastMCP: list_projects + the 10 read tools (+ project arg), bounded, identity-logged
+│   ├── mcp_app.py               # stateless FastMCP: list_projects + the 11 read tools (+ project arg), bounded, identity-logged
 │   ├── app.py                   # ASGI: /health (no auth, no DB) + the bearer gate in front of /mcp + /api/v1 + /ui
 │   ├── api_v1.py                # /api/v1: read-only GET JSON routes over control.queries (phase 4a)
 │   ├── web.py                   # /ui/{project}: the dtk ui bundle in platform mode, read-only (phase 4b)
@@ -1720,7 +1722,7 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
 - **`/mcp`** — a FastMCP server in **stateless Streamable HTTP + JSON-response**
   mode (no session affinity; JSON-RPC ids echoed as sent), DNS-rebinding
   protection off (the gateway reaches it under its own host name; the bearer is
-  the guard). Tools: `list_projects` + the 10 `dtk mcp` read tools with an
+  the guard). Tools: `list_projects` + the 11 `dtk mcp` read tools with an
   optional trailing `project` argument, the same descriptions
   (`mcp/descriptions.py`, shared verbatim with stdio `dtk mcp`) plus a project
   note, all annotated `readOnlyHint` and named by read verbs
@@ -1872,6 +1874,47 @@ glob traverses dotdirs (unlike shell globbing) they would otherwise be discovere
 as live metrics and fail uniqueness validation with a spurious `Duplicate metric
 name` error. Autotune's top-level `<metric>__tuned_<id>.yml` files are not hidden,
 so they stay discoverable.
+
+## Metric lineage (RFC 0002)
+
+**What it is.** A metric may declare `lineage: {measure, slice}` or
+`lineage: {ratio: {numerator, denominator}}` (`config/lineage.py`, `LineageConfig`
+on `MetricConfig`).
+- Metrics sharing a `measure` are a **family**. `slice: {}` is the total, a slice
+  whose filter contains another's is its child, and slices that don't contain each
+  other are siblings.
+- A ratio joins its numerator's and denominator's families.
+- **Declared, never inferred.** A minor slice correlates with its total no more than
+  different measures do (Case C-003; the correlation audit in `benchmarks/`).
+- **Metadata.** Lineage is not hashed into any id and never read by load / detect /
+  alert.
+
+**Validation.** `check_lineage` runs wherever metrics are loaded
+(`select_metrics`, `validate_project_metrics`) over the loaded set:
+- a duplicate `measure` + `slice` is an error;
+- a slice key or value spelled two ways in a family (case, `_`, `-` ignored) is an
+  error;
+- under the project's `lineage: required` (read leniently by `lineage_required`),
+  a missing block is an error.
+
+**The whole-project gate.** `dtk lineage [--json]` (`cli/commands/lineage.py`)
+validates every metric and prints the families. Exit 0 / 1 / 2.
+
+**Reads.**
+- `get_metric` / `list_metrics` return `lineage`.
+- The 11th read tool, `get_related_metrics` (`control/queries.py`; MCP stdio +
+  hosted + `/api/v1/…/related`), returns:
+  - the `structural` relations (`structural_relations`: total / parent / slice /
+    sibling / ratio / part);
+  - the metrics that read the same SQL tables (`same_source`).
+- Tables come from `semantic/sources.py`:
+  - sqlglot, imported lazily;
+  - Jinja is neutralized first;
+  - the dialect comes from the resolved source profile's type;
+  - an error leaves the tables unknown, never guessed.
+- A table read by more than half the scope (and at least 3 metrics) is a shared
+  dimension, such as a calendar grid: it shows in `shared_tables` and never
+  relates metrics.
 
 ## Key design decisions
 

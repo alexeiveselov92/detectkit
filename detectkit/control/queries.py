@@ -117,6 +117,7 @@ def list_metrics(project: ProjectHandle, selector: str = "*") -> dict[str, Any]:
                 "interval_seconds": config.get_interval().seconds,
                 "detector_types": [d.type for d in config.detectors],
                 "alert_summary": _alert_rule_summary(config.alerting),
+                "lineage": config.lineage.to_public() if config.lineage else None,
             }
         )
     rows.sort(key=lambda r: str(r["name"]))
@@ -174,6 +175,7 @@ def get_metric(project: ProjectHandle, name: str) -> dict[str, Any]:
         # which this tool never touches.
         "alerting": [a.model_dump(mode="json") for a in (config.alerting or [])],
         "ai_context": config.ai_context.model_dump() if config.ai_context else None,
+        "lineage": config.lineage.to_public() if config.lineage else None,
         "false_alert_budget": config.false_alert_budget,
         "sql_source": "inline" if config.query is not None else "file",
         "query_file": str(config.query_file) if config.query_file else None,
@@ -497,6 +499,80 @@ def get_incidents(project: ProjectHandle, metric: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # 10. get_server_info
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# get_related_metrics (RFC 0002 phase 1: structural relations only)
+# ---------------------------------------------------------------------------
+# A table read by more than this share of the in-scope metrics (and by at least
+# _SHARED_TABLE_MIN of them) is a shared dimension — a calendar grid, a users
+# table — not a common cause, so it doesn't relate metrics.
+_SHARED_TABLE_SHARE = 0.5
+_SHARED_TABLE_MIN = 3
+
+
+def _source_dialect(project: ProjectHandle, config: Any) -> str | None:
+    from detectkit.semantic.sources import dialect_for  # noqa: PLC0415
+
+    profiles = project.profiles_config
+    if profiles is None:
+        return None
+    name = (
+        resolve_source_profile(config.source_profile, project.project_config.source_profile)
+        or project.profile_name
+        or profiles.default_profile
+    )
+    try:
+        return dialect_for(profiles.get_profile(name).type)
+    except Exception:  # noqa: BLE001 - an unknown profile just means "generic SQL"
+        return None
+
+
+def metric_sources(project: ProjectHandle, config: Any) -> tuple[list[str] | None, str | None]:
+    """The tables *config*'s SQL reads, or ``(None, why not)``."""
+    from detectkit.semantic.sources import SourcesUnavailable, source_tables  # noqa: PLC0415
+
+    try:
+        sql = config.get_query_text(project.project_root)
+    except Exception as exc:  # noqa: BLE001 - surfaced as a field
+        return None, f"the query can't be read: {exc}"
+    try:
+        return source_tables(sql, _source_dialect(project, config)), None
+    except SourcesUnavailable as exc:
+        return None, str(exc)
+
+
+def get_related_metrics(project: ProjectHandle, name: str) -> dict[str, Any]:
+    """How the other in-scope metrics relate to *name* by structure (declared + SQL)."""
+    from detectkit.config.lineage import structural_relations  # noqa: PLC0415
+
+    _path, me = project.require_metric(name)
+    configs = [config for _p, config in project.metrics]
+    sources = {config.name: metric_sources(project, config) for config in configs}
+    readers: dict[str, set[str]] = {}
+    for metric, (tables, _err) in sources.items():
+        for table in tables or []:
+            readers.setdefault(table, set()).add(metric)
+    threshold = max(_SHARED_TABLE_MIN, _SHARED_TABLE_SHARE * len(configs))
+    shared = sorted(t for t, who in readers.items() if len(who) > threshold)
+    my_tables, my_error = sources[name]
+    same_source = []
+    for other in sorted(sources):
+        if other == name:
+            continue
+        common = sorted(set(my_tables or []) & set(sources[other][0] or []) - set(shared))
+        if common:
+            same_source.append({"metric": other, "tables": common})
+    return {
+        "metric": name,
+        "lineage": me.lineage.to_public() if me.lineage else None,
+        "structural": structural_relations(name, configs),
+        "sources": my_tables,
+        "sources_error": my_error,
+        "shared_tables": [t for t in shared if t in set(my_tables or [])],
+        "same_source": same_source,
+        "scope_metrics": len(configs),
+    }
+
+
 def get_server_info(project: ProjectHandle) -> dict[str, Any]:
     profiles = project.profiles_config
     profile = profiles.get_profile(project.profile_name) if profiles is not None else None

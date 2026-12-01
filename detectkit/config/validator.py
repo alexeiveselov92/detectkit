@@ -7,6 +7,7 @@ ensuring data integrity and preventing configuration errors.
 
 from pathlib import Path
 
+from detectkit.config.lineage import check_lineage, lineage_required
 from detectkit.config.metric_config import MetricConfig
 
 
@@ -153,5 +154,7 @@ def validate_project_metrics(project_root: Path) -> list[tuple[Path, MetricConfi
             f"Expected at least one *.yml or *.yaml file."
         )
 
-    # Validate uniqueness
-    return validate_metric_uniqueness(metric_paths)
+    # Validate uniqueness, then lineage (RFC 0002) over the whole project
+    pairs = validate_metric_uniqueness(metric_paths)
+    check_lineage(pairs, required=lineage_required(project_root))
+    return pairs

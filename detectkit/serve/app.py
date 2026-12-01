@@ -2,10 +2,10 @@
 
 One process, one address. Phase 2 of RFC 0001 serves the read-only MCP endpoint;
 phase 4a adds ``/api/v1``, the same reads as JSON over plain HTTP
-(:mod:`detectkit.serve.api_v1`), behind the same bearer. The web app joins the
-same app in later phases.
+(:mod:`detectkit.serve.api_v1`), behind the same bearer; phase 4b adds ``/ui``,
+the ``dtk ui`` frontend reading that API (:mod:`detectkit.serve.web`).
 
-**Auth: the trusted gateway.** ``/mcp`` and ``/api/v1`` require ``Authorization: Bearer <token>``
+**Auth: the trusted gateway.** ``/mcp``, ``/api/v1`` and ``/ui`` require ``Authorization: Bearer <token>``
 matching ``DTK_SERVE_MCP_TOKEN`` (compared in constant time) — the credential the
 MCP gateway presents. The gateway authenticates the *person* and forwards their
 identity in the configured header, which this service then trusts. That is safe
@@ -30,6 +30,8 @@ from detectkit.serve.api_v1 import PREFIX as API_PREFIX
 from detectkit.serve.api_v1 import ApiV1
 from detectkit.serve.mcp_app import build_hosted_mcp
 from detectkit.serve.settings import ServeSettings
+from detectkit.serve.web import PREFIX as WEB_PREFIX
+from detectkit.serve.web import Web
 
 if TYPE_CHECKING:
     from detectkit.serve.platform import Platform
@@ -60,9 +62,11 @@ class _Gate:
         *,
         writes: bool,
         api: ASGIApp | None = None,
+        web: ASGIApp | None = None,
     ) -> None:
         self._app = app
         self._api = api
+        self._web = web
         self._registry = registry
         self._expected = f"Bearer {token}".encode() if token else None
         self._writes = writes
@@ -96,6 +100,9 @@ class _Gate:
         path = scope.get("path") or ""
         if self._api is not None and (path == API_PREFIX or path.startswith(API_PREFIX + "/")):
             await self._api(scope, receive, send)
+            return
+        if self._web is not None and (path == WEB_PREFIX or path.startswith(WEB_PREFIX + "/")):
+            await self._web(scope, receive, send)
             return
         await self._app(scope, receive, send)
 
@@ -136,7 +143,8 @@ def build_app(
     inner.router.lifespan_context = lifespan
     token = None if settings.insecure_no_auth else settings.token
     api = ApiV1(registry, settings, platform=platform, log=log)
-    return _Gate(inner, registry, token, writes=platform is not None, api=api)
+    web = Web(registry, settings, log=log)
+    return _Gate(inner, registry, token, writes=platform is not None, api=api, web=web)
 
 
 def _build_platform(

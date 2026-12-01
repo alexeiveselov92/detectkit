@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`dtk serve` serves a read-only web app at `/ui`** (RFC 0001 phase 4b): the
+  `dtk ui` overview for every project the server holds, one page per project
+  (`/ui/{project}`; `/ui` opens the first). It shows the same label-free headline,
+  the metrics table and each metric's report, and reads everything from `/api/v1`.
+  - A header switcher moves between projects. `?window=` picks the window and
+    follows the window buttons, so a link reopens the same view.
+  - It is read-only: no pipeline panel, editor, tune or clean. Runs and config
+    changes stay on the MCP write tools.
+  - It sits behind the same bearer as `/mcp` and `/api/v1`, so a browser reaches it
+    through a proxy that adds the bearer, or with `--insecure-no-auth` on loopback.
+  - `dtk ui` is unchanged; both pages are the same committed bundle.
+
+### Fixed
+- The `dtk ui` page's inline boot data now escapes `</`, so a metric name holding
+  `</script>` can no longer break the page.
+
 ## [0.69.0] - 2026-11-30
 
 Adds a read-only JSON API to `dtk serve`. Nothing else changes: configs, stored tables,

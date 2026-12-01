@@ -1561,7 +1561,8 @@ Ten read-only tools: `list_metrics`, `get_metric`, `get_metric_status`,
 
 Serve the **hosted platform**: the read-only MCP tools over Streamable HTTP at
 `/mcp`, for a company MCP gateway in front, across several projects, and the same
-reads as a JSON API at `/api/v1` (every route a `GET`). Both require the bearer
+reads as a JSON API at `/api/v1` (every route a `GET`) and as a read-only web app
+at `/ui` (one page per project). All three require the bearer
 in `DTK_SERVE_MCP_TOKEN` (environment only). The person's
 identity is read from `--identity-header`. `GET /health` takes no auth. The
 state database must be served: a local DuckDB file is refused. Needs the

@@ -56,6 +56,11 @@ export function injectStyle(): void {
 .dtk-ui-brand-name{font-family:var(--mono);font-size:14px;color:var(--text-strong);
   letter-spacing:-0.01em;}
 .dtk-ui-brand-name b{font-weight:700;}
+.dtk-ui-projectsel{font-family:var(--mono);font-size:14px;font-weight:700;color:var(--text-strong);
+  background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:3px 6px;
+  cursor:pointer;}
+.dtk-ui-readonly{font-family:var(--mono);font-size:11px;white-space:nowrap;color:var(--faint);border:1px solid var(--border);
+  border-radius:999px;padding:2px 8px;}
 .dtk-ui-header-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
 .dtk-ui-seg{display:flex;gap:3px;background:var(--surface);border:1px solid var(--border);
   border-radius:8px;padding:3px;}

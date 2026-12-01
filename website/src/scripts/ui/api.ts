@@ -1,4 +1,6 @@
-// Thin fetch layer for the `dtk ui` cockpit's localhost server.
+// Thin fetch layer for the `dtk ui` cockpit's localhost server — and, when
+// `dtk serve` serves the same page (RFC 0001 phase 4b), for its read-only
+// `/api/v1` (see `usePlatformApi`).
 //
 // Every route is token-guarded (GET and POST), so the token read from
 // location.search rides on every request as a `?token=` query param. Errors
@@ -40,13 +42,69 @@ function buildUrl(path: string, params?: Record<string, string>): string {
   return u.toString();
 }
 
+// ---- platform mode (`dtk serve`'s /api/v1) ----------------------------------
+//
+// Under `dtk serve` the page reads `/api/v1/projects/<p>/…` instead of the
+// local routes. That API speaks the MCP read contract — ISO-8601 timestamps,
+// errors as `{"error": …}` — and refuses unknown query parameters, so no
+// `?token=` rides along: the bearer is the front proxy's business.
+
+let platformApiBase: string | null = null;
+
+/** Switch every read below to `dtk serve`'s `/api/v1` rooted at *apiBase*. */
+export function usePlatformApi(apiBase: string): void {
+  platformApiBase = apiBase.replace(/\/+$/, '');
+}
+
+function platformUrl(path: string, params?: Record<string, string>): string {
+  const u = new URL(`${platformApiBase}${path}`, location.origin);
+  if (params) for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  return u.toString();
+}
+
+/** ISO-8601 (the `/api/v1` contract) → ms-epoch (the cockpit's); `null` stays `null`. */
+function isoToMs(value: unknown): number | null {
+  if (typeof value !== 'string') return typeof value === 'number' ? value : null;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** Adapt a `/api/v1` status row (`get_metric_status`) to the cockpit's ms-epoch row. */
+export function fromPublicRow(row: OverviewMetric): OverviewMetric {
+  const r = row as unknown as Record<string, unknown>;
+  const alerts = { ...(row.alerts ?? {}) } as unknown as Record<string, unknown>;
+  alerts.last_ts = isoToMs(alerts.last_ts);
+  const spark = (r.spark as Array<[unknown, number | null]> | undefined) ?? [];
+  const anoms = (r.spark_anoms as unknown[] | undefined) ?? [];
+  return {
+    ...row,
+    last_point: isoToMs(r.last_point),
+    first_point_in_window: isoToMs(r.first_point_in_window),
+    alerts: alerts as unknown as OverviewMetric['alerts'],
+    spark: spark
+      .map(([t, v]): [number | null, number | null] => [isoToMs(t), v])
+      .filter((p): p is [number, number | null] => p[0] !== null),
+    spark_anoms: anoms.map(isoToMs).filter((t): t is number => t !== null),
+  };
+}
+
 /** Build a fully-qualified metric detail URL (used for the overlay iframe + "Open dashboard"-style links). */
 export function metricUrl(name: string, windowPreset: string): string {
+  if (platformApiBase !== null) {
+    return platformUrl(`/metrics/${encodeURIComponent(name)}/report`, { window: windowPreset });
+  }
   return buildUrl(`/metric/${encodeURIComponent(name)}`, { window: windowPreset });
 }
 
 async function readError(res: Response): Promise<Error> {
   const text = await res.text().catch(() => '');
+  // `/api/v1` answers `{"error": "…"}`; the local server answers plain text.
+  try {
+    const parsed = JSON.parse(text) as { error?: unknown };
+    if (parsed && typeof parsed.error === 'string') return new Error(parsed.error);
+  } catch {
+    // not JSON — use the text as is
+  }
   return new Error(text || `HTTP ${res.status}`);
 }
 
@@ -74,7 +132,14 @@ async function apiPost<T>(path: string, body: unknown): Promise<T> {
 // instead, so the page can load incrementally (see ui.ts's `loadOverview`).
 
 /** One metric's overview row — the incremental unit the cockpit fetches. */
-export function fetchMetricStats(name: string, windowPreset: string): Promise<OverviewMetric> {
+export async function fetchMetricStats(name: string, windowPreset: string): Promise<OverviewMetric> {
+  if (platformApiBase !== null) {
+    const res = await fetch(
+      platformUrl(`/metrics/${encodeURIComponent(name)}/status`, { window: windowPreset }),
+    );
+    if (!res.ok) throw await readError(res);
+    return fromPublicRow((await res.json()) as OverviewMetric);
+  }
   return apiGet<OverviewMetric>(`/api/stats/${encodeURIComponent(name)}`, { window: windowPreset });
 }
 

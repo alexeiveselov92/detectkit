@@ -33,7 +33,7 @@ def run_serve(settings: ServeSettings, *, echo: Callable[[str], None] | None = N
     auth = "none (insecure, loopback only)" if settings.insecure_no_auth else "bearer"
     mode = "writes enabled" if settings.enable_writes else "read-only"
     say(
-        f"dtk serve: http://{settings.host}:{settings.port}  /mcp ({mode})  /api/v1 (read-only)  /health  "
+        f"dtk serve: http://{settings.host}:{settings.port}  /mcp ({mode})  /api/v1 (read-only)  /ui (read-only)  /health  "
         f"projects={','.join(registry.names)}  auth={auth}  "
         f"identity_header={settings.identity_header or '-'}"
     )

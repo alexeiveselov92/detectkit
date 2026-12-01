@@ -37,8 +37,23 @@ export interface FormMeta {
   default_profile: string | null;
 }
 
+/**
+ * Set only when `dtk serve` serves this page (RFC 0001 phase 4b): the page then
+ * reads `/api/v1` instead of the local `dtk ui` routes and is read-only — no
+ * pipeline panel, jobs, editor, tune or clean. Absent under `dtk ui`.
+ */
+export interface PlatformBoot {
+  /** Every project this server holds, for the header's project switcher. */
+  projects: string[];
+  /** This project's `/api/v1` root, URL-encoded (e.g. `/api/v1/projects/monitoring`). */
+  api_base: string;
+  /** Where project pages live; a project's page is `ui_base + encodeURIComponent(name)`. */
+  ui_base: string;
+}
+
 export interface BootPayload {
   project: string;
+  platform?: PlatformBoot;
   initial_window: string;
   version: string;
   metrics: BootMetric[];

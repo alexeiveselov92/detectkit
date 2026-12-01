@@ -254,3 +254,21 @@ not with the cockpit-shaped rows `dtk ui`'s `/api/stats` returns (ms-epoch). Dec
   two-step / audit paths the MCP write tools use, never a second write path.
 - **Strict query strings.** An unknown parameter is a 400, so a typo can't silently
   fall back to a default.
+
+
+## 2026-12-01 · The platform web is the `dtk ui` bundle in a read-only platform mode
+
+RFC 0001 phase 4b. `dtk serve` serves the same committed `ui.js` as `dtk ui` at
+`/ui/{project}`, not a second frontend. Decided:
+- **One bundle, two modes.** The boot payload's `platform` block switches the page to
+  `/api/v1` (ISO rows adapted to the cockpit's ms-epoch shape at the fetch edge) and to
+  read-only. The write callbacks in the table and the detail view became optional, so a
+  read-only page simply doesn't pass them. 4c adds writes by passing them again over
+  `POST /api/v1`, not by forking the page.
+- **One page per project, switched by navigation.** A link names the project and the
+  window (`/ui/{p}?window=`), and a page never holds state for two projects.
+- **The browser goes through a proxy that adds the bearer.** The page doesn't take or
+  store the token itself: the shared bearer stays out of people's browsers. Until the
+  person's identity lands (4e), a trial uses `--insecure-no-auth` on loopback.
+- **Seamless refresh is its own PR (4b·2).** It needs a server-side per-metric summary,
+  which is a new piece of state, not a frontend change.

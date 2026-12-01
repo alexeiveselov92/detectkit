@@ -98,11 +98,12 @@ const STATUS_LABEL: Record<HealthStatus, string> = {
   disabled: 'disabled',
 };
 
+/** The write actions are optional: a read-only page (the `dtk serve` web) omits them and their buttons. */
 export interface TableCallbacks {
   onOpen(name: string): void;
-  onTune(name: string): void;
-  onRun(name: string): void;
-  onEdit(name: string): void;
+  onTune?(name: string): void;
+  onRun?(name: string): void;
+  onEdit?(name: string): void;
   onSortChange(key: SortKey): void;
 }
 
@@ -293,22 +294,21 @@ function buildRow(
   openBtn.className = 'dtk-ui-actionbtn';
   openBtn.textContent = 'Open';
   openBtn.onclick = (): void => cb.onOpen(m.name);
-  const tuneBtn = document.createElement('button');
-  tuneBtn.type = 'button';
-  tuneBtn.className = 'dtk-ui-actionbtn';
-  tuneBtn.textContent = 'Tune';
-  tuneBtn.onclick = (): void => cb.onTune(m.name);
-  const runBtn = document.createElement('button');
-  runBtn.type = 'button';
-  runBtn.className = 'dtk-ui-actionbtn';
-  runBtn.textContent = 'Run';
-  runBtn.onclick = (): void => cb.onRun(m.name);
-  const editBtn = document.createElement('button');
-  editBtn.type = 'button';
-  editBtn.className = 'dtk-ui-actionbtn';
-  editBtn.textContent = 'Edit';
-  editBtn.onclick = (): void => cb.onEdit(m.name);
-  tdActions.append(openBtn, tuneBtn, runBtn, editBtn);
+  tdActions.appendChild(openBtn);
+  const writeActions: Array<[string, ((name: string) => void) | undefined]> = [
+    ['Tune', cb.onTune],
+    ['Run', cb.onRun],
+    ['Edit', cb.onEdit],
+  ];
+  for (const [label, action] of writeActions) {
+    if (!action) continue;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dtk-ui-actionbtn';
+    btn.textContent = label;
+    btn.onclick = (): void => action(m.name);
+    tdActions.appendChild(btn);
+  }
   tr.appendChild(tdActions);
 
   return tr;

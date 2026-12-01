@@ -272,3 +272,18 @@ RFC 0001 phase 4b. `dtk serve` serves the same committed `ui.js` as `dtk ui` at
   person's identity lands (4e), a trial uses `--insecure-no-auth` on loopback.
 - **Seamless refresh is its own PR (4b·2).** It needs a server-side per-metric summary,
   which is a new piece of state, not a frontend change.
+
+
+## 2026-12-01 · Metric lineage is declared, never inferred (RFC 0002 accepted)
+
+Automatic onboarding will bring many metrics built as a measure plus its slices, and
+they correlate by construction. Case C-003 measured why statistics can't sort this out:
+a total correlates with its dominant slice at 0.998 but with a minor slice at 0.84,
+inside the 0.72–0.83 of genuinely different measures. Decided:
+- **Structural relations are declared** in a per-metric `lineage:` block (`measure` +
+  `slice`, or `ratio`), validated at load. `lineage: required` makes it a guarantee for
+  generated metrics, since the generator builds the SQL from the measure and the slice.
+- **Learned co-anomaly links are advisory and never computed inside a family.** A
+  "looks derived" lint is a safety net, not the guarantee.
+- **Incidents are computed on read first**; alert grouping is the last phase, opt-in.
+- Phase 0 is a synthetic benchmark whose headline score is the derived-confusion rate.

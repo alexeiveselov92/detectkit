@@ -1,0 +1,275 @@
+# RFC 0002 · Anomaly correlation: metric lineage, incidents, learned links
+
+**Status:** Accepted 2026-12-01 · **Epic:** — · **Cases:** C-003
+
+## Problem
+
+Every metric alerts alone. When the product has a bad hour, the channel gets one alert
+per metric that noticed: sessions, room entries, rounds, registrations, each in its own
+message, and nothing says they are one event. An agent asking "what else is broken right
+now, and is it the same thing?" has no answer either. RFC 0003 made each metric's
+monitor right out of the box. This RFC is about the step after that: one event, one
+incident, with the reason the metrics belong together.
+
+The shape of the pool is about to change. So far production monitoring has been a small,
+hand-picked set: because onboarding and tuning were manual, people chose metrics that
+are *different* from each other, each lighting up a different kind of problem. With
+automatic onboarding (RFC 0003's goal) the pool grows by the hundred, and much of it is
+a **measure plus its slices**: purchases, purchases per payment provider; sessions,
+sessions per region. Those metrics correlate **by construction**: a slice is literally
+part of the total. Two things go wrong when nobody curates the pool by hand:
+
+1. **Alert storms by arithmetic.** A drop in the total fires the total and every slice
+   it lives in.
+2. **False evidence.** A correlation engine that learns from history "discovers" that a
+   total and its slices move together and counts them as independent confirmation. That
+   inflates every incident they touch and drowns the cross-measure links that carry
+   information.
+
+The platform has to **guarantee** that derived metrics are never mistaken for related
+ones, because nobody will be there to check.
+
+**Case C-003** (generic form). A hand-picked production set of 14 ten-minute product
+metrics. A probe ran each metric's production detectors over 42 days and matched anomaly
+episodes across metrics (±2 intervals, against a circular-shift null):
+- **Activity counts from different event tables break together.** An alert-like
+  episode of one overlaps an episode of another in 0.86–0.98 of cases, against about
+  0.3 by chance (p < 0.001). Their hour-of-day residuals correlate at 0.72–0.83.
+- **A total built from two partition slices of one measure** correlates with its
+  dominant slice at **0.998**, but with its minor slice at only **0.84**. That is
+  inside the range of genuinely different measures.
+
+So statistics can spot derivation from a dominant slice, but derivation from a minor
+slice looks exactly like a real link between different measures. **Lineage has to be
+known, not inferred.**
+
+## Prior art
+
+- **Prometheus Alertmanager.** It groups by declared labels (`group_by`, `group_wait`)
+  and has **inhibition rules**: a source alert mutes target alerts that share labels.
+  Structure is declared, nothing is learned. *Take:* declared structure and parent
+  inhibition (phase 4). *Leave:* everything has to be hand-written per rule.
+- **PagerDuty Event Intelligence / intelligent alert grouping.** Time-window, content
+  and history-learned grouping. *Take:* time windows plus co-occurrence learned from
+  history. *Leave:* opaque models; a grouping must name its reason.
+- **Datadog Watchdog / event correlation.** It leans on topology the platform already
+  knows (service maps, tags) before statistics. *Take:* known structure first.
+- **Anodot.** Groups anomalies across metrics that share dimensions and co-occur.
+  *Take:* dimension-aware grouping, which is what a measure plus slices is.
+- **Multi-dimensional root-cause localization** (Adtributor, NSDI 2014; iDice;
+  HotSpot; Squeeze). Explains a total's anomaly by the slices that account for it
+  (explanatory power, surprise). *Take:* the simple form of explanatory power, to name
+  the slice an incident lives in.
+- **Semantic layers** (dbt MetricFlow, Cube, OSI). A metric is a measure plus filters
+  plus dimensions. That *is* lineage, and an automated onboarding generator has it in
+  hand. *Take:* lineage is written by whoever generates the metric; `dtk osi import`
+  can fill it.
+
+## Design
+
+Two kinds of relation, kept apart everywhere:
+
+- **Structural** — declared from definitions, validated, deterministic. A slice and
+  its total, siblings of one measure, a ratio and its parts, metrics fed by the same
+  source table. **Never learned.**
+- **Observed** — learned from co-anomaly history, statistical and advisory, always
+  shown with its evidence. **Never allowed to stand in for structure.**
+
+Everything is read-side first: a pure computation over stored detections, like the
+alert replay. Alert grouping comes last and is opt-in. No phase changes a `detector_id`,
+an `alert_config_id` or an alert decision until a project turns grouping on.
+
+### 1. Lineage: declared, validated, required when automated
+
+A metric may declare what it counts:
+
+```yaml
+name: purchases__provider_a
+lineage:
+  measure: purchases_completed      # what is counted, independent of how it's sliced
+  slice: {provider: a}              # the filter that makes it a part of the measure
+```
+
+```yaml
+name: sessions_per_user
+lineage:
+  ratio: {numerator: sessions_started, denominator: active_users}
+```
+
+- **Family.** Metrics sharing a `measure` form a family. Within it, slices order by
+  inclusion: `{}` is the total, `{provider: a}` a child, `{provider: a, region: x}` a
+  grandchild. Siblings share a parent slice. A family may have no total in the pool
+  (two partition slices only); it is still one family.
+- **Ratios** link to the families of their numerator and denominator as *derived*
+  members.
+- **Validation at project load** (`validate_project_metrics`):
+  - same `measure` and same `slice` → error, a duplicate definition;
+  - a slice key spelled two ways in one family → error;
+  - a `ratio` naming a measure nobody declares → warning.
+- **The guarantee for automation.** A project setting `lineage: required` makes a
+  metric without a `lineage` block fail to load. An onboarding generator always writes
+  it, because it generates the SQL *from* the measure and the slice. A hand-written
+  metric declares it, or declares `lineage: {measure: <own name>}` to say "standalone".
+  Default: optional. Nothing changes for existing projects.
+- **Source tables.** Table references are extracted from the metric's SQL when the
+  optional `sqlglot` is installed (`[osi]`). Syntax is reliable at that level, unlike
+  measures and filters. They feed *common-cause* grouping: a late or broken upstream
+  table shows up as many metrics going no-data together (Case C-001's shape).
+- **Where it shows.** `get_metric` / `list_metrics` (MCP, `/api/v1`), the `dtk ui`
+  editor (a Builder section, preserved verbatim otherwise), and a new
+  `get_related_metrics(metric)` read: the family tree plus same-source metrics,
+  structural only in phase 1.
+- `lineage` is metadata. It is not hashed into any id.
+
+### 2. Incidents on read: episodes, families, clusters
+
+A pure function over a window, like `replay_alerts`:
+
+- **Episode.** A maximal anomaly streak of one metric, built from the same quorum the
+  alert decision uses (direction, `min_detectors`), plus no-data episodes. Episodes are
+  label-free.
+- **Family collapse.** Overlapping episodes (± a tolerance, default 2 intervals) inside
+  one family merge into one *family episode*:
+  - **headline:** the highest anomalous node;
+  - **localization:** the anomalous slices with their share of the parent's
+    deviation (explanatory power);
+  - a child-only episode reads "localized to slice X, total within band".
+- **Cluster.** Family episodes in one **scope** that overlap in time are joined into an
+  *incident* by connected components over edges. Each edge carries its reason:
+  `lineage`, `same_source`, `co_anomaly` (phase 3) or `time_only`. The scope is the
+  project by default, or the metrics sharing one of `correlation.scope_tags`, so
+  unrelated domains don't merge on coincidence.
+- **The incident's shape:**
+  - an id (a hash of its members and its start);
+  - start, end, open;
+  - the headline metric;
+  - members as `{metric, role: total|slice|derived|correlated, episode, deviation}`;
+  - edges as `{a, b, reason, evidence}`.
+- **Rendered:**
+  - MCP `list_incidents(window, scope)` and `get_incident(id)`;
+  - the same through `/api/v1`;
+  - an incidents view in the web (`dtk ui` and `dtk serve`);
+  - the per-metric report says "part of incident … with …".
+
+  This is the context agents need: what broke together, how it is related, and on
+  what evidence.
+
+### 3. Learned links (advisory) and the "looks derived" lint
+
+- **`dtk correlate`** is an offline job, advisory like autotune. For every pair of
+  families in a scope it measures episode co-occurrence: the share of A's episodes
+  that overlap B's, against a circular-shift null. It also estimates the lag.
+- **Kept links.** A link is kept when p < 0.01, there are at least 5 episodes and the
+  lift is at least 2. Links are directional, because co-breaking is asymmetric.
+- **Stored** in `_dtk_metric_links`, created only when correlation is enabled. Links
+  are re-learned on each run and pruned by `dtk clean`.
+- **Clustering use.** A learned link upgrades a `time_only` edge to `co_anomaly`. An
+  option can require it, so that only proven co-breakers merge.
+- **Never inside a family.** A learned link is not computed inside a family. There the
+  relation is already known, and counting it would be the false evidence this RFC
+  exists to prevent.
+- **"Looks derived" lint.** For pairs without declared lineage, it flags a relation
+  that looks structural:
+  - value(B) ≤ value(A) at ≥ 99 % of points with a stable share, or
+  - residual correlation ≥ 0.95.
+
+  The flag reads "declare lineage, or confirm these are independent". It shows in
+  `dtk ui` / MCP and as a `dtk lineage check` exit code an onboarding pipeline gates
+  on. C-003 shows why this is a **net, not the guarantee**: it catches the dominant
+  slice at 0.998 and misses the minor one at 0.84.
+
+### 4. Alert grouping (opt-in)
+
+```yaml
+# detectkit_project.yml
+correlation:
+  scope_tags: [product]
+  alert_grouping:
+    window: 20min           # how long an incident's first message waits for members
+    inhibit_slices: true    # a firing total folds its slices' alerts into its message
+```
+
+- **Inhibition.** When a family's total fires, its slices' alerts inside the window are
+  folded into the total's message: "also: provider a −80 %, provider b normal"
+  (Alertmanager's inhibition, driven by lineage instead of hand-written rules).
+- **Grouping.** A metric that joins an open incident sends a short follow-up that
+  references the incident instead of a fresh standalone alert.
+- **State.** This needs incident state (`_dtk_incident_state`), so it is a separate
+  phase. Off, the alert step is untouched and every existing project behaves
+  byte-identically.
+
+### Compatibility
+
+- Every piece is opt-in:
+  - the `lineage` block is optional and unhashed;
+  - `lineage: required` and `correlation:` are new project settings;
+  - the new tables are created only when correlation is enabled.
+- Detectors, `detector_id`, `alert_config_id`, the alert decision and the existing MCP
+  tools are unchanged. New reads are new tools.
+- The pipeline never imports the correlation module (the isolation test pattern of
+  `control/`, `mcp/` and `serve/`), except phase 4's dispatch hook, which runs only
+  when grouping is configured.
+
+## Alternatives considered
+
+- **Learn every relation statistically** (cluster the correlation matrix of raw series
+  or residuals). Rejected: C-003 shows a minor slice can't be told from a real
+  cross-measure link, and raw levels correlate through the daily rhythm alone.
+- **Infer measure and slice by parsing SQL.** Rejected as the guarantee: hand-written
+  SQL is arbitrary (joins, CTEs, dialects), and a wrong guess is silent. Used only for
+  table-level sources, where parsing is reliable.
+- **Multi-series metrics** (one config, a dimension, N series). A bigger pipeline change
+  (one config → many detector streams). It may come later; `lineage` stays compatible,
+  since the generated series would carry it implicitly.
+- **Causal discovery** (PC-style graph search). Needs far more incidents than a
+  monitoring pool has, and its output can't be explained in one line.
+- **Correlate raw anomaly flags instead of episodes.** Flags over-count long incidents
+  and under-count short ones; episodes match how people count incidents.
+
+## Open questions
+
+1. **Lineage in each YAML or in one `families.yml`?** Per metric keeps a generated
+   metric self-describing. A family file is easier to review in bulk. *Proposal:* per
+   metric; a family view in the web.
+2. **Episode source.** Alert-level (quorum + consecutive) or detector-level flags?
+   *Proposal:* the alert quorum without the consecutive rule, so short co-breaks still
+   join; the incident marks which members actually alerted.
+3. **Scope.** Tags, an explicit `correlation.scope`, or the whole project? *Proposal:*
+   project by default, `scope_tags` to split.
+4. **Learned links: a table or a PR-reviewed file?** They change with every run.
+   *Proposal:* a table, shown with evidence; a person can pin or ban a link in config.
+5. **Grouping: fold or annotate?** Folding slices into the total's message is quieter.
+   Annotating keeps every metric's own alert. *Proposal:* fold, with a per-metric
+   opt-out.
+6. **Ratios.** Does a ratio join an incident only through its parts, or on its own
+   episodes too?
+
+## Phases
+
+- [ ] **Phase 0 — Benchmark.** A synthetic product generator. Families are a total
+  plus partition slices of unequal shares. Activity measures are driven by one latent
+  factor. Each series gets its own independent noise. Shared-cause outages hit every
+  metric of one source table. The scores:
+  - pairwise precision and recall of episode → incident assignment;
+  - the **derived-confusion rate**: the share of learned links that are actually
+    structural;
+  - alert count per real event.
+
+  C-003's probe is the private real check. It lands in `benchmarks/`, like the
+  autotune audit.
+- [ ] **Phase 1 — Lineage.**
+  - the `lineage` block, validation, families, `lineage: required`;
+  - source tables from SQL;
+  - lineage in `get_metric` / `list_metrics`;
+  - `get_related_metrics` (structural);
+  - the Builder section.
+- [ ] **Phase 2 — Incidents on read.**
+  - episodes, family collapse with localization, time-and-lineage clusters in a scope;
+  - `list_incidents` / `get_incident` in MCP and `/api/v1`;
+  - an incidents view in the web;
+  - a report line on each metric that was part of an incident.
+- [ ] **Phase 3 — Learned links.**
+  - `dtk correlate`, `_dtk_metric_links`, `co_anomaly` edges;
+  - the "looks derived" lint and the `dtk lineage check` gate.
+- [ ] **Phase 4 — Alert grouping** (opt-in): slice inhibition, incident follow-ups,
+  incident state.

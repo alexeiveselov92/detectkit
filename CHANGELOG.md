@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-02
+
+Adds metric lineage (RFC 0002 phase 1). Without `lineage` blocks, configs load and
+behave as in 0.70.0: no `detector_id` / `alert_config_id`, stored-table or alert-decision
+change. New: `dtk lineage` and the `get_related_metrics` read tool.
+
 ### Added
 - **Metric lineage** (RFC 0002 phase 1): a metric can declare what it counts.
   - The block is `lineage: {measure, slice}` (the total is `slice: {}`), or

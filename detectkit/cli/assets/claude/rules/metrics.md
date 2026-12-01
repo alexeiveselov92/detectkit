@@ -61,7 +61,24 @@ tables:                        # optional — per-metric internal table override
   detections: _dtk_detections_api
 
 false_alert_budget: 0.3        # optional — `dtk tune` target false-alert rate (0,1]; overrides project
+
+lineage:                       # optional — what the metric counts (metadata, never in any id)
+  measure: api_requests        #   the measure, independent of slicing
+  slice: {status: error}       #   the part of it this metric is ({} = the total)
+# or: lineage: {ratio: {numerator: api_errors, denominator: api_requests}}
 ```
+
+`lineage` declares the metric's **structure**. Metrics sharing a `measure` form a
+family (the total, its slices, the ratios built on it), and a slice moves with its
+total **by construction**, so their alerts are one event, never independent evidence.
+It is declared, never guessed: a minor slice correlates with its total no more than
+genuinely different metrics do. Project load refuses two metrics with the same
+`measure` + `slice` and a slice key or value spelled two ways in a family. With the
+project's `lineage: required`, it refuses a metric without the block, which is the
+guarantee for generated metrics. `dtk lineage` checks the whole project and prints
+the families. The MCP tool `get_related_metrics` returns a metric's family plus the
+metrics reading the same source table. Metadata only: no id changes, and the pipeline
+never reads it. When the user generates metrics in bulk, write `lineage` on each one.
 
 `false_alert_budget` is a per-metric **target false-alert rate** (a fraction in
 `(0, 1]`) the `dtk tune` cockpit gently flags when exceeded. It overrides the

@@ -1,6 +1,6 @@
 """The hosted MCP endpoint: the read tools over Streamable HTTP, per project.
 
-The same 10 read tools stdio ``dtk mcp`` serves — same names, same descriptions
+The same 11 read tools stdio ``dtk mcp`` serves — same names, same descriptions
 (:data:`~detectkit.mcp.descriptions.TOOL_DESCRIPTIONS`), same control-layer
 queries — plus ``list_projects``, and each taking an optional ``project``
 argument (required only when the server serves several). Every name starts with a
@@ -87,7 +87,7 @@ def build_hosted_mcp(
     log: Callable[[str], None] | None = None,
     platform: Platform | None = None,
 ) -> FastMCP:
-    """A stateless FastMCP server: ``list_projects`` + the 10 read tools, and —
+    """A stateless FastMCP server: ``list_projects`` + the 11 read tools, and —
     when *platform* is given (``--enable-writes``) — the phase-3a write tools."""
     import anyio  # noqa: PLC0415 - an SDK dependency, imported with it
     from mcp.server.transport_security import TransportSecuritySettings  # noqa: PLC0415
@@ -285,6 +285,12 @@ def build_hosted_mcp(
         ctx: Context, metric: str, project: str | None = None
     ) -> dict[str, Any]:
         return await call("get_incidents", ctx, project, _tools.get_incidents, metric)
+
+    @server.tool(description=_describe("get_related_metrics"), annotations=read_only)
+    async def get_related_metrics(
+        ctx: Context, name: str, project: str | None = None
+    ) -> dict[str, Any]:
+        return await call("get_related_metrics", ctx, project, _tools.get_related_metrics, name)
 
     @server.tool(description=_describe("get_server_info"), annotations=read_only)
     async def get_server_info(ctx: Context, project: str | None = None) -> dict[str, Any]:

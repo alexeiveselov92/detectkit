@@ -20,6 +20,7 @@ the web is multi-project — and ``GET /api/v1/projects`` lists them.
     GET /api/v1/projects/{p}/metrics/{m}/alerts            replay_alerts
     GET /api/v1/projects/{p}/metrics/{m}/autotune-runs     get_autotune_history
     GET /api/v1/projects/{p}/metrics/{m}/incidents         get_incidents
+    GET /api/v1/projects/{p}/metrics/{m}/related           get_related_metrics
     GET /api/v1/projects/{p}/metrics/{m}/source            the YAML text + digest
     GET /api/v1/projects/{p}/metrics/{m}/report            the HTML report
     GET /api/v1/projects/{p}/jobs                          list_jobs  (--enable-writes)
@@ -131,6 +132,7 @@ def _metric_routes() -> list[_Route]:
             ),
         ),
         _Route((*base, "incidents"), (), lambda h, a, p: q.get_incidents(h, a["metric"])),
+        _Route((*base, "related"), (), lambda h, a, p: q.get_related_metrics(h, a["metric"])),
         _Route((*base, "source"), (), lambda h, a, p: q.metric_source(h, a["metric"])),
         _Route(
             (*base, "report"),

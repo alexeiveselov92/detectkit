@@ -534,6 +534,33 @@ def unlock(select: str, profile: str):
 
 
 @cli.command()
+@click.option("--json", "as_json", is_flag=True, help="Print the families as JSON")
+def lineage(as_json: bool):
+    """
+    Show the project's metric families and validate their lineage.
+
+    A metric may declare what it counts (`lineage: {measure, slice}`) or how it is
+    derived (`lineage: {ratio: {numerator, denominator}}`). Metrics sharing a measure
+    form a family: the total, its slices, the ratios built on it. This command
+    reads every metric (never a subset), prints the families and the metrics that
+    declare nothing, and checks the lineage the way project load does.
+
+    Exit code: 0 valid, 1 a lineage error (a duplicate definition, two spellings
+    of one slice key, a missing block under `lineage: required`), 2 not in a
+    project. Gate automatic metric onboarding on it.
+
+    Examples:
+        dtk lineage
+        dtk lineage --json
+    """
+    from detectkit.cli.commands.lineage import run_lineage
+
+    rc = run_lineage(as_json=as_json)
+    if rc:
+        raise SystemExit(rc)
+
+
+@cli.command()
 @click.option(
     "--select",
     "-s",

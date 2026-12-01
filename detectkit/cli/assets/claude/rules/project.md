@@ -33,6 +33,7 @@ timeouts:                      # per-step, seconds
 alert_help_url: null           # optional, see below — "How to read this alert" link
 false_alert_budget: null       # optional — `dtk tune` target FDR (0,1]; per-metric override wins
 loading_delay: null            # optional — default data-maturity delay; per-metric override wins
+lineage: optional              # optional — `required`: every metric must declare `lineage` (see metrics.md)
 source_profile: null           # optional — hybrid mode: default source-DB profile; per-metric override wins
 
 error_alerting:                # optional, see below

@@ -5,6 +5,7 @@ Defines configuration structure for detectkit_project.yml.
 """
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -210,6 +211,16 @@ class ProjectConfig(BaseModel):
             "Default false-alert-rate budget (a fraction in (0, 1], e.g. 0.3 = "
             "30%) the `dtk tune` cockpit flags when exceeded. Per-metric "
             "`false_alert_budget` takes priority; unset → a built-in default."
+        ),
+    )
+    # Metric lineage policy (RFC 0002). ``required`` makes a metric without a
+    # ``lineage`` block fail to load — the guarantee for generated metrics, whose
+    # generator knows the measure and the slice it built the SQL from.
+    lineage: Literal["optional", "required"] = Field(
+        default="optional",
+        description=(
+            "`required`: every metric must declare `lineage` (what it counts), or the "
+            "project fails to load. Default `optional`."
         ),
     )
     # Project-wide default data-maturity delay. Useful when every metric reads

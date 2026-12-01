@@ -582,6 +582,52 @@ tables:
 See the [Internal Tables reference](../reference/internal-tables.md) for the full
 schema (columns, primary keys, engines) of every `_dtk_*` table.
 
+### Lineage: what the metric counts
+
+#### `lineage` (object, optional)
+
+Declares the metric's **structure**: what it counts and which part of it. Metrics
+that share a `measure` form a **family**. A slice moves with its total by
+construction, so detectkit treats a family's alerts as one event, never as
+independent evidence of each other.
+
+```yaml
+# metrics/purchases.yml — the total
+lineage:
+  measure: purchases_completed
+
+# metrics/purchases__provider_a.yml — a slice of it
+lineage:
+  measure: purchases_completed
+  slice: {provider: a}
+
+# metrics/sessions_per_user.yml — a ratio
+lineage:
+  ratio: {numerator: sessions_started, denominator: active_users}
+```
+
+- **`measure`** names what is counted, independent of slicing. **`slice`** is the
+  filter that makes this metric a part of it: `{}` (or omitted) is the total, and a
+  slice whose filter contains another's is its child.
+- **`ratio`** names the two measures a ratio is built from (instead of
+  `measure` + `slice`).
+- A standalone metric can declare just `lineage: {measure: <its own name>}`.
+
+Lineage is **declared, never guessed**. A minor slice correlates with its total no
+more than genuinely different metrics do, so statistics can't tell the two apart.
+Project load checks the lineage of the metrics it loads:
+- two metrics with the same `measure` and `slice` are an error (a duplicate
+  definition would alert twice for one event);
+- one slice dimension, or one value, spelled two ways in a family is an error;
+- with the project's [`lineage: required`](configuration.md#lineage-string-optional),
+  a metric without the block is an error.
+
+[`dtk lineage`](../reference/cli.md#dtk-lineage) checks the whole project and prints
+its families. Lineage is metadata: it changes no detector or alert-config id, and the
+load/detect/alert pipeline never reads it. Agents see it through the MCP tools
+`get_metric`, `list_metrics` and
+[`get_related_metrics`](mcp.md#tools).
+
 ### Tuning aids
 
 #### `false_alert_budget` (float, optional)

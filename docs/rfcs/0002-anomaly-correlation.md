@@ -1,6 +1,6 @@
 # RFC 0002 · Anomaly correlation: metric lineage, incidents, learned links
 
-**Status:** Accepted 2026-12-01 · **Epic:** — · **Cases:** C-003
+**Status:** In progress (phase 1) — phase 0 (benchmark) ✅ 2026-12-01 · **Epic:** — · **Cases:** C-003
 
 ## Problem
 
@@ -136,9 +136,14 @@ A pure function over a window, like `replay_alerts`:
   - a child-only episode reads "localized to slice X, total within band".
 - **Cluster.** Family episodes in one **scope** that overlap in time are joined into an
   *incident* by connected components over edges. Each edge carries its reason:
-  `lineage`, `same_source`, `co_anomaly` (phase 3) or `time_only`. The scope is the
-  project by default, or the metrics sharing one of `correlation.scope_tags`, so
-  unrelated domains don't merge on coincidence.
+  `lineage`, `same_source`, `co_anomaly` (a learned link, phase 3) or `declared` (a
+  link a person pinned in config). **Time overlap alone never merges.** Phase 0
+  measured why: "merge whatever overlaps" scores F1 0.91 at 13 metrics but falls to
+  precision 0.18 at 43, because unrelated events that happen together get welded into
+  one incident. Overlapping episodes with no edge are listed on the incident as
+  **"also anomalous at the same time"**: visible to people and agents, but not merged.
+  The scope is the project by default, or the metrics sharing one of
+  `correlation.scope_tags`.
 - **The incident's shape:**
   - an id (a hash of its members and its start);
   - start, end, open;
@@ -163,8 +168,8 @@ A pure function over a window, like `replay_alerts`:
   lift is at least 2. Links are directional, because co-breaking is asymmetric.
 - **Stored** in `_dtk_metric_links`, created only when correlation is enabled. Links
   are re-learned on each run and pruned by `dtk clean`.
-- **Clustering use.** A learned link upgrades a `time_only` edge to `co_anomaly`. An
-  option can require it, so that only proven co-breakers merge.
+- **Clustering use.** A learned link is what merges two families: it turns an "also
+  anomalous at the same time" neighbour into a `co_anomaly` member.
 - **Never inside a family.** A learned link is not computed inside a family. There the
   relation is already known, and counting it would be the false evidence this RFC
   exists to prevent.
@@ -246,17 +251,20 @@ correlation:
 
 ## Phases
 
-- [ ] **Phase 0 — Benchmark.** A synthetic product generator. Families are a total
-  plus partition slices of unequal shares. Activity measures are driven by one latent
-  factor. Each series gets its own independent noise. Shared-cause outages hit every
-  metric of one source table. The scores:
-  - pairwise precision and recall of episode → incident assignment;
-  - the **derived-confusion rate**: the share of learned links that are actually
-    structural;
-  - alert count per real event.
-
-  C-003's probe is the private real check. It lands in `benchmarks/`, like the
-  autotune audit.
+- [x] **Phase 0 — Benchmark** ✅ 2026-12-01. `benchmarks/correlation_audit.py` +
+  `correlation_synth.py`: synthetic products shaped like C-003 plus onboarding (a total
+  with partition slices, a ratio, cross-measure activity, independent metrics, a shared
+  source, background single-metric life), alerts as the unit, pairwise scoring
+  (results in `benchmarks/README.md`). What it settled:
+  - **time overlap alone must not merge** (precision 0.86 → 0.18 as the pool grows from
+    13 to 43 metrics), so phase 2 shows it but doesn't cluster on it;
+  - **without lineage 11–22 % of learned links are structural** (false evidence); with
+    lineage, 0 %, and grouping is as good or better (F1 0.94 vs 0.92; 0.83 vs 0.82);
+  - **lineage carries the cold start**: with one week of history, learned links find
+    28 % of cross-measure relations, and lineage + learned scores F1 0.66 against
+    0.48 for learned alone;
+  - **the lint is a net**: it flags the 0.88-share slice 8/8 and every slice at 0.6 or
+    below 0/32 (C-003's real series: 0.998 vs 0.84).
 - [ ] **Phase 1 — Lineage.**
   - the `lineage` block, validation, families, `lineage: required`;
   - source tables from SQL;
@@ -264,7 +272,8 @@ correlation:
   - `get_related_metrics` (structural);
   - the Builder section.
 - [ ] **Phase 2 — Incidents on read.**
-  - episodes, family collapse with localization, time-and-lineage clusters in a scope;
+  - episodes, family collapse with localization, lineage and same-source clusters in a
+    scope, time-overlapping neighbours listed but not merged;
   - `list_incidents` / `get_incident` in MCP and `/api/v1`;
   - an incidents view in the web;
   - a report line on each metric that was part of an incident.

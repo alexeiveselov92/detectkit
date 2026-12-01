@@ -310,6 +310,118 @@ check: there the recipes lead on F1 (0.20–0.21 against 0.16) but raise 2–3×
 more false alerts than unsupervised autotune, and nothing is good in absolute
 terms. Real series exported from production are the deciding evidence.
 
+## Correlation audit (2026-12-01, RFC 0002 phase 0)
+
+`python -m benchmarks.correlation_audit [--seeds 8] [--extra 0 30] [--cold-weeks 2]`
+(`correlation_audit.py`, products from `correlation_synth.py`). The question: when
+several metrics break at once, how should their alerts become incidents, and can
+statistics tell a slice from a genuinely related metric? It answers for RFC 0002 and
+is the synthetic twin of **Case C-003**.
+
+**A synthetic product** is 13 ten-minute metrics over 8 weeks:
+- two families, each a total plus partition slices of unequal shares:
+  - one with two slices (0.88 / 0.12);
+  - one with three slices (0.6 / 0.3 / 0.1);
+  - each total is the exact sum of its slices;
+- a ratio built on one total;
+- three cross-measure activity metrics driven by the same latent activity;
+- two independent metrics;
+- two metrics sharing a source table.
+
+The injected events are the truth:
+- **activity drops** (2 a week), which move every activity metric;
+- **slice drops**, which move the slice and its total;
+- **provider outages**;
+- **single-metric moves** at random times, overlapping anything;
+- **source outages**, which take two metrics to no-data together;
+- **background life**: every non-derived metric moves on its own about twice a week.
+
+`--extra 30` adds 30 independent metrics to grow the pool the way automatic onboarding
+would.
+
+Every metric runs the label-free keyed baseline (`hour` key, threshold 4) and a 3-point
+consecutive rule; a no-data streak alerts too. **Alerts are the unit**, since alerts are
+what people get. Links are learned on the first 4 weeks, and alerts are grouped and
+scored on the last 4. Five grouping methods:
+- `none`: today, every alert alone;
+- `time`: merge whatever overlaps in time (± 2 points);
+- `lineage`: merge only within a family or a source table;
+- `learned`: merge overlapping alerts whose metrics have a learned co-anomaly link,
+  with no lineage;
+- `lineage+learned`: the RFC's design. Structure merges within families and sources,
+  learned links merge across them, and links are never learned inside a family.
+
+The scores:
+- pairwise precision / recall / F1 of "these two alerts are one event";
+- incidents per event;
+- messages per alert;
+- **derived confusion**: the share of learned links that are structural, i.e. false
+  evidence;
+- the share of the true cross-measure links found.
+
+8 products, 13 metrics:
+
+| method | pair precision | pair recall | pair F1 | incidents per event | messages / alerts | derived confusion | cross-measure links found |
+|---|---|---|---|---|---|---|---|
+| `none` | 1.00 | 0.00 | 0.00 | 1.97 | 1.00 | — | — |
+| `time` | 0.86 | 0.97 | 0.91 | 1.02 | 0.43 | — | — |
+| `lineage` | 0.94 | 0.28 | 0.43 | 1.32 | 0.66 | — | — |
+| `learned` | 0.92 | 0.93 | 0.92 | 1.05 | 0.50 | 30/176 = 17% | 96% |
+| `lineage+learned` | 0.92 | 0.97 | **0.94** | 1.02 | 0.48 | **0/154 = 0%** | 95% |
+
+The same products grown to 43 metrics (`--extra 30`):
+
+| method | pair precision | pair recall | pair F1 | incidents per event | messages / alerts | derived confusion | cross-measure links found |
+|---|---|---|---|---|---|---|---|
+| `none` | 1.00 | 0.00 | 0.00 | 1.26 | 1.00 | — | — |
+| `time` | **0.18** | 0.98 | 0.31 | 1.00 | 0.28 | — | — |
+| `lineage` | 0.80 | 0.28 | 0.42 | 1.08 | 0.85 | — | — |
+| `learned` | 0.74 | 0.92 | 0.82 | 1.02 | 0.76 | 31/275 = 11% | 94% |
+| `lineage+learned` | 0.74 | 0.97 | **0.83** | 1.01 | 0.75 | **0/251 = 0%** | 95% |
+
+Cold start: 13 metrics, links learned on 2 weeks, of which only 1 is past the detector's
+warm-up:
+
+| method | pair precision | pair recall | pair F1 | incidents per event | messages / alerts | derived confusion | cross-measure links found |
+|---|---|---|---|---|---|---|---|
+| `time` | 0.86 | 0.97 | 0.91 | 1.02 | 0.43 | — | — |
+| `lineage` | 0.94 | 0.28 | 0.43 | 1.32 | 0.66 | — | — |
+| `learned` | 0.94 | 0.39 | 0.48 | 1.47 | 0.73 | 11/49 = 22% | 28% |
+| `lineage+learned` | 0.93 | 0.57 | **0.66** | 1.20 | 0.59 | 0/36 = 0% | 28% |
+
+The "looks derived" lint flags residual corr ≥ 0.95, or containment in ≥ 99 % of points
+with a stable share. 8 products:
+
+| pair kind | slice share | flagged | median residual corr |
+|---|---|---|---|
+| not structural | — | 1/528 | 0.18 |
+| other structural (siblings, ratio) | — | 0/56 | 0.32 |
+| slice ↔ its total | 0.88 | 8/8 | 0.99 |
+| slice ↔ its total | 0.60 | 0/8 | 0.85 |
+| slice ↔ its total | 0.30 | 0/8 | 0.61 |
+| slice ↔ its total | 0.12 | 0/8 | 0.53 |
+| slice ↔ its total | 0.10 | 0/8 | 0.35 |
+
+What it shows:
+1. **"Merge whatever overlaps" does not scale.**
+   - At 13 metrics it looks fine (F1 0.91).
+   - At 43, its precision falls to 0.18: unrelated events that happen at the same time
+     get merged into one incident.
+   - So time overlap alone must never merge. It may only *show* "also anomalous now".
+2. **Learned links keep their precision as the pool grows** (F1 0.92 → 0.82). But
+   without lineage, **11–22 % of them are structural**: a total "discovered" to move
+   with its own slice. That is the false evidence RFC 0002 exists to prevent. With
+   lineage, 0 %, and grouping is as good or better.
+3. **Lineage is what works on day one.** On a fresh pool (one week of history), learned
+   links find 28 % of the cross-measure relations. Lineage still groups every family and
+   source, so the RFC's design scores F1 0.66 against 0.48. Automatic onboarding adds
+   metrics with no history, so this is its normal state.
+4. **Lineage alone is precise but fragmented** (recall 0.28). Cross-family links are
+   needed. They are learned or declared, never assumed from time.
+5. **The lint is a net, not the guarantee.** It catches the dominant slice (0.88 share,
+   8/8) and misses every slice at 0.6 or below (0/32), with 1 false positive in 528
+   unrelated pairs. Same picture as C-003's real series (0.998 vs 0.84).
+
 ## MEDIFF: declined without implementation
 
 The same Yandex article that motivated `stabilization: clamp` and the
@@ -363,3 +475,5 @@ gitignored):
   `DetectorFactory`/`detectkit.autotune.crossval.predictions_from_results` (or
   the local SR module) into scored results, and aggregates them.
 - `run.py` — the `python -m benchmarks.run` CLI.
+- `product_synth.py` / `autotune_audit.py` — the autotune audit (product-shaped series, alert-level scoring).
+- `correlation_synth.py` / `correlation_audit.py` — the correlation audit (RFC 0002 phase 0).

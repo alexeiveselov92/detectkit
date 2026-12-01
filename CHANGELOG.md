@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-01
+
+Adds a read-only web app to `dtk serve`. Configs, stored tables, `detector_id` /
+`alert_config_id`, alert decisions, exit codes, the MCP tools, `/api/v1` and `dtk ui`
+behave as in 0.69.0.
+
 ### Added
 - **`dtk serve` serves a read-only web app at `/ui`** (RFC 0001 phase 4b): the
   `dtk ui` overview for every project the server holds, one page per project

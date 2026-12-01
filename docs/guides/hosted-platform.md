@@ -10,13 +10,13 @@ pipeline runs, unlock and clean. With `--config-writes`, they can also propose
 config changes, each as a pull request on your config repository. Every action
 is checked against the person's role and written to an audit log. See
 [Actions](#actions---enable-writes) and [Config changes](#config-changes---config-writes).
-The same reads are also a JSON API at [`/api/v1`](#http-api-apiv1). A web app
-comes in a later release. The design is in
+The same reads are also a JSON API at [`/api/v1`](#http-api-apiv1), and a
+read-only [web app](#web-app-ui) at `/ui` shows them in a browser. The design is in
 [RFC 0001](https://github.com/alexeiveselov92/detectkit/blob/main/docs/rfcs/0001-hosted-control-plane.md).
 
 | | `dtk mcp` | `dtk serve` |
 |---|---|---|
-| Transport | stdio, launched by one MCP client | Streamable HTTP at `/mcp`, plus a JSON API at `/api/v1` |
+| Transport | stdio, launched by one MCP client | Streamable HTTP at `/mcp`, plus a JSON API at `/api/v1` and a web app at `/ui` |
 | Projects | one | several (`list_projects`) |
 | Auth | none (local process) | a bearer token from the gateway, plus the person's identity in a header |
 | Writes | none | opt-in: runs, unlock, clean (`--enable-writes`) |
@@ -129,7 +129,7 @@ to narrow the window or limit.
 ## HTTP API (`/api/v1`)
 
 The same reads are also plain JSON over HTTP at `/api/v1`, for scripts and for
-the web app the next releases add. Every route is a `GET`, answers with the same
+the [web app](#web-app-ui). Every route is a `GET`, answers with the same
 data as the matching tool (ISO-8601 UTC timestamps, no `NaN`), and sits behind
 the same bearer token. The identity header, when sent, is logged per request.
 The project is always part of the path:
@@ -167,6 +167,28 @@ curl -s -H "Authorization: Bearer $DTK_SERVE_MCP_TOKEN" \
   `504` when the request runs past `--tool-timeout`, `500` for anything
   unexpected (also logged).
 - Responses carry `Cache-Control: no-store`.
+
+## Web app (`/ui`)
+
+`/ui` is the [`dtk ui`](../reference/cli.md#dtk-ui) overview served by the
+platform, one page per project: `/ui/{project}`. `/ui` alone opens the first
+project, and a switcher in the header moves between them. The page shows the same
+label-free headline as `dtk ui` (alerting now, alerts a week, noisy, quiet, stale),
+the metrics table grouped by folder and filterable by tag, and each metric's
+report in the detail view. Every number on it comes from [`/api/v1`](#http-api-apiv1).
+
+- **Read-only.** There is no pipeline panel, editor, tune or clean on this page.
+  Runs and config changes go through the MCP [write tools](#actions---enable-writes)
+  for now; the web gains them in a later release.
+- **`?window=`** (`24h`, `7d`, `30d`, `90d`, `all`; default `7d`) picks the window.
+  Changing it updates the address, so a link reopens the same view.
+- **Auth.** The page sits behind the same bearer token as `/mcp` and `/api/v1`, and
+  so do the reads it makes. A browser can't add that header by itself: put the
+  service behind a proxy that authenticates people and adds the bearer and the
+  identity header to every request. Each page load and each read is logged with
+  that identity. For a trial on your own machine,
+  `dtk serve --insecure-no-auth --allow-local-state` and open
+  `http://127.0.0.1:8000/ui`.
 
 ## Actions (`--enable-writes`)
 

@@ -19,7 +19,7 @@ Run all commands from a project directory (the one containing
 | `dtk osi import <model>` | Scaffold a native metric from an OSI semantic-model metric (see "OSI interop") |
 | `dtk osi export` | Publish metrics into an OSI fragment (config in `custom_extensions[detectkit]`) |
 | `dtk mcp` | Serve a **read-only** MCP server for an AI assistant (metrics, data, alerts, autotune history — no writes) |
-| `dtk serve` | Hosted platform: the same read-only MCP tools over HTTP for a team, across several projects, behind an MCP gateway — plus the same reads as a JSON API at `/api/v1` |
+| `dtk serve` | Hosted platform: the same read-only MCP tools over HTTP for a team, across several projects, behind an MCP gateway — plus the same reads as a JSON API at `/api/v1` and a read-only web app at `/ui` |
 | `dtk --version` | Show installed detectkit version |
 
 ## Selectors (`--select` / `-s`)

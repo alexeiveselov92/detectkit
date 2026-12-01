@@ -22,17 +22,18 @@ export interface DetailHandle {
   close(): void;
 }
 
+/** Tune and Clean stale are optional: a read-only page (the `dtk serve` web) omits them and their buttons. */
 export interface DetailCallbacks {
-  onTune(name: string): void;
+  onTune?(name: string): void;
   onClose(): void;
   /**
    * What a clean would delete, for the confirm strip. Resolves `null` when
    * there is nothing to show (nothing stale / pipeline busy / fetch error —
    * the callback owns toasting those).
    */
-  onCleanPreview(name: string): Promise<CleanPreviewResponse | null>;
+  onCleanPreview?(name: string): Promise<CleanPreviewResponse | null>;
   /** Spawn the clean job and resolve once it finishes; `true` = success. */
-  onCleanExecute(name: string): Promise<boolean>;
+  onCleanExecute?(name: string): Promise<boolean>;
 }
 
 /** Open the full-screen metric detail overlay, appended under `root`. */
@@ -63,13 +64,17 @@ export function openDetailOverlay(
   tuneBtn.type = 'button';
   tuneBtn.className = 'dtk-ui-btn';
   tuneBtn.textContent = 'Tune';
-  tuneBtn.onclick = (): void => cb.onTune(metric);
+  const onTune = cb.onTune;
+  if (onTune) tuneBtn.onclick = (): void => onTune(metric);
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'dtk-ui-overlay-close';
   closeBtn.textContent = '✕';
   closeBtn.title = 'Close (Esc)';
-  actions.append(cleanBtn, tuneBtn, closeBtn);
+  const canClean = !!(cb.onCleanPreview && cb.onCleanExecute);
+  if (canClean) actions.appendChild(cleanBtn);
+  if (onTune) actions.appendChild(tuneBtn);
+  actions.appendChild(closeBtn);
   head.appendChild(actions);
   modal.appendChild(head);
 
@@ -155,7 +160,7 @@ export function openDetailOverlay(
       // (see ui.ts), so a user who closes and re-opens this metric mid-clean
       // still gets the fresh report. Here we only tidy our own strip, and only
       // if this overlay is still the attached one.
-      await cb.onCleanExecute(metric);
+      await cb.onCleanExecute?.(metric);
       if (modal.isConnected) removeStrip();
     };
     stripActions.append(cancelBtn, confirmBtn);
@@ -170,7 +175,7 @@ export function openDetailOverlay(
     }
     cleanBtn.disabled = true;
     cleanBtn.textContent = 'Checking…';
-    const preview = await cb.onCleanPreview(metric);
+    const preview = (await cb.onCleanPreview?.(metric)) ?? null;
     cleanBtn.disabled = false;
     cleanBtn.textContent = 'Clean stale';
     if (preview) showStrip(preview);

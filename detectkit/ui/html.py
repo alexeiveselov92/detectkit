@@ -78,7 +78,9 @@ def render_ui_html(payload: dict) -> str:
     html = _TEMPLATE
     html = html.replace("__PROJECT__", project)
     html = html.replace("__FAVICON__", _FAVICON)
-    html = html.replace("__PAYLOAD__", json_dumps_sorted(payload))
+    # "</" -> "<\/" keeps a name holding "</script>" from closing the inline script
+    # (the same JSON value; the page is served to many people under `dtk serve`).
+    html = html.replace("__PAYLOAD__", json_dumps_sorted(payload).replace("</", "<\\/"))
     # JS last: its body must not be re-scanned for the other placeholders.
     html = html.replace("__UI_JS__", _ui_js())
     return html

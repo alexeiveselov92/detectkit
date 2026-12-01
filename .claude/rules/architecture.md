@@ -177,8 +177,9 @@ detectkit/
 │   ├── settings.py              # ServeSettings: flags + env (bearer from DTK_SERVE_MCP_TOKEN only)
 │   ├── projects.py              # open each project read-only into a ProjectRegistry; refuse local DuckDB state
 │   ├── mcp_app.py               # stateless FastMCP: list_projects + the 10 read tools (+ project arg), bounded, identity-logged
-│   ├── app.py                   # ASGI: /health (no auth, no DB) + the bearer gate in front of /mcp + /api/v1
+│   ├── app.py                   # ASGI: /health (no auth, no DB) + the bearer gate in front of /mcp + /api/v1 + /ui
 │   ├── api_v1.py                # /api/v1: read-only GET JSON routes over control.queries (phase 4a)
+│   ├── web.py                   # /ui/{project}: the dtk ui bundle in platform mode, read-only (phase 4b)
 │   ├── platform.py              # --enable-writes: per-project JobManager, _dtk_jobs persistence loop, _dtk_audit_log
 │   ├── write_tools.py           # run_pipeline / get_job / list_jobs / preview_unlock→unlock / preview_clean→clean + proposals
 │   ├── forge.py                 # GitHubStore: pr-mode ConfigStore over the GitHub REST API (branch → commit → PR, bot PAT)
@@ -1743,6 +1744,20 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   malformed int or bool → 400), `{"error"}` bodies with `ControlError.http_status`,
   405 for any other method. The segments are split from `raw_path` before
   decoding, so an encoded `/` stays inside one name.
+- **`/ui`** (`web.py`, phase 4b) — the platform's web app, read side: the **same
+  committed `ui.js` bundle** as `dtk ui`, booted in *platform mode*. `/ui/{p}` bakes
+  a config-only boot payload (`list_metrics` → the `BootMetric` list) plus
+  `platform: {projects, api_base, ui_base}`; `/ui` 307s to the first project
+  (query kept). In platform mode the page reads every row from
+  `/api/v1/…/metrics/{m}/status` (`api.ts` `usePlatformApi` + `fromPublicRow`,
+  ISO → ms at the edge, so the cockpit's renderers are untouched) and points the
+  detail iframe at `…/report`; it is **read-only** — the write callbacks
+  (`TableCallbacks.onTune/onRun/onEdit`, `DetailCallbacks.onTune/onClean*`) are
+  optional and omitted, so their buttons, the pipeline panel, jobs and the editor
+  never render; a header `<select>` switches projects by navigation, and the
+  window rides in `?window=`. `dtk ui` passes every callback, so its page is
+  unchanged. Behind the same gate; each page load logged with the identity
+  header. The inline boot payload escapes `</` (a name can't close the script).
 - **The gate** (`app.py`) is a pure-ASGI wrapper: `/health` answers without
   auth or DB (version + project names; the image's `HEALTHCHECK`), everything
   else needs `Authorization: Bearer <token>` (`hmac.compare_digest`; 401 +

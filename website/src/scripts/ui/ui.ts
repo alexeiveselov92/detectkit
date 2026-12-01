@@ -6,6 +6,11 @@
 // fetched live from the localhost server (detectkit/ui/server.py) — see
 // payload.ts for the wire contracts.
 //
+// `dtk serve` serves the same page (RFC 0001 phase 4b): the boot payload then
+// carries `platform`, every read goes to `/api/v1`, a header switcher moves
+// between projects, and the page is read-only — the pipeline panel, jobs,
+// editor, tune and clean stay out until writes reach the web (phase 4c).
+//
 // Structure mirrors report.ts's "small render functions rebuild the DOM from
 // state" style rather than a diffing framework: state lives in one `State`
 // object here, and each section (tiles/tags/table/drawers) is a pure-ish
@@ -24,6 +29,7 @@ import {
   postStopJob,
   postTune,
   postUnlock,
+  usePlatformApi,
 } from './api';
 import { ROOT_CLASS, injectStyle } from './style';
 import { toast } from './toast';
@@ -101,6 +107,11 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   // payloads may omit it — the editor degrades to free-text inputs).
   const formMeta: FormMeta = boot.form_meta ?? { channels: [], profiles: [], default_profile: null };
 
+  // Served by `dtk serve`: read `/api/v1`, and offer no write action.
+  const platform = boot.platform ?? null;
+  const writable = platform === null;
+  if (platform) usePlatformApi(platform.api_base);
+
   const state: State = {
     windowPreset: boot.initial_window || '30d',
     metrics: metricsList.map(buildPendingRow),
@@ -160,6 +171,37 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     `<span class="dtk-ui-brand-name">detectkit · <b>${esc(boot.project)}</b></span>`;
   header.appendChild(brand);
 
+  if (platform && platform.projects.length > 1) {
+    // One page per project: switching navigates, keeping the window preset.
+    const sel = document.createElement('select');
+    sel.className = 'dtk-ui-projectsel';
+    sel.title = 'Switch project';
+    for (const name of platform.projects) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      opt.selected = name === boot.project;
+      sel.appendChild(opt);
+    }
+    sel.onchange = (): void => {
+      const target = new URL(platform.ui_base + encodeURIComponent(sel.value), location.origin);
+      target.searchParams.set('window', state.windowPreset);
+      location.href = target.toString();
+    };
+    const nameEl = brand.querySelector('.dtk-ui-brand-name');
+    if (nameEl) {
+      nameEl.textContent = 'detectkit · ';
+      nameEl.appendChild(sel);
+    }
+  }
+  if (platform) {
+    const ro = document.createElement('span');
+    ro.className = 'dtk-ui-readonly';
+    ro.textContent = 'read-only';
+    ro.title = 'Served by dtk serve: viewing only. Runs and config changes go through MCP.';
+    brand.appendChild(ro);
+  }
+
   const headerRight = document.createElement('div');
   headerRight.className = 'dtk-ui-header-right';
   header.appendChild(headerRight);
@@ -177,6 +219,12 @@ function render(boot: BootPayload, mount: HTMLElement): void {
       seg.querySelectorAll('.dtk-ui-seg-btn').forEach((b) => b.classList.remove('on'));
       btn.classList.add('on');
       if (detailHandle) detailHandle.setWindow(preset.value);
+      if (platform) {
+        // Keep the window in the address so a reload or a shared link reopens it.
+        const here = new URL(location.href);
+        here.searchParams.set('window', preset.value);
+        history.replaceState(null, '', here.toString());
+      }
       void loadOverview();
     };
     seg.appendChild(btn);
@@ -196,14 +244,14 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   runPipelineBtn.className = 'dtk-ui-runbtn';
   runPipelineBtn.textContent = 'Run pipeline';
   runPipelineBtn.onclick = (): void => openRunPanel();
-  headerRight.appendChild(runPipelineBtn);
+  if (writable) headerRight.appendChild(runPipelineBtn);
 
   const newMetricBtn = document.createElement('button');
   newMetricBtn.type = 'button';
   newMetricBtn.className = 'dtk-ui-newbtn';
   newMetricBtn.textContent = 'New metric';
   newMetricBtn.onclick = (): void => openMetricEditorCreate();
-  headerRight.appendChild(newMetricBtn);
+  if (writable) headerRight.appendChild(newMetricBtn);
 
   // Small "n/N" progress chip — visible only while the incremental per-metric
   // stats load is in flight, hidden the instant it completes.
@@ -229,7 +277,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     if (jobsDrawer.isOpen()) jobsDrawer.close();
     else openJobsDrawer();
   };
-  headerRight.appendChild(jobsChip);
+  if (writable) headerRight.appendChild(jobsChip);
 
   function updateJobsChip(): void {
     const running = state.jobs.find((j) => j.status === 'running');
@@ -346,11 +394,16 @@ function render(boot: BootPayload, mount: HTMLElement): void {
             state.tagFilter === UNTAGGED ? m.tags.length === 0 : m.tags.includes(state.tagFilter as string),
           );
 
+    const writeActions = writable
+      ? {
+          onTune: (name: string) => void submitTune(name),
+          onRun: (name: string) => openRunPanel(name),
+          onEdit: (name: string) => void openMetricEditorEdit(name),
+        }
+      : {};
     const tableResult = buildMetricsTable(filtered, state.sort, Date.now(), {
       onOpen: openDetail,
-      onTune: (name) => void submitTune(name),
-      onRun: (name) => openRunPanel(name),
-      onEdit: (name) => void openMetricEditorEdit(name),
+      ...writeActions,
       onSortChange: (key: SortKey) => {
         state.sort =
           state.sort.key === key
@@ -368,14 +421,19 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     if (!closeEditorIfAllowed()) return; // dirty editor: user chose to keep editing
     if (detailHandle) detailHandle.close();
     detailMetric = name;
+    const writeActions = writable
+      ? {
+          onTune: (n: string) => void submitTune(n),
+          onCleanPreview: (n: string) => cleanPreview(n),
+          onCleanExecute: (n: string) => cleanExecute(n),
+        }
+      : {};
     detailHandle = openDetailOverlay(root, name, state.windowPreset, {
-      onTune: (n) => void submitTune(n),
       onClose: () => {
         detailHandle = null;
         detailMetric = null;
       },
-      onCleanPreview: (n) => cleanPreview(n),
-      onCleanExecute: (n) => cleanExecute(n),
+      ...writeActions,
     });
   }
 
@@ -870,7 +928,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   renderContent();
   runPanel.refreshOptions();
   void loadOverview();
-  void refreshJobs();
+  if (writable) void refreshJobs();
 }
 
 (window as unknown as { __DTK_UI__: DtkUiGlobal }).__DTK_UI__ = { render };

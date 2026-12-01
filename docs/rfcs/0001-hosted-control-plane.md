@@ -1,6 +1,6 @@
 # RFC 0001 · Hosted control plane: a web platform and an MCP that drives it
 
-**Status:** In progress (phase 4) — phases 1–3 shipped in v0.68.0 ✅ 2026-11-29 · 4a (`/api/v1`) shipped in v0.69.0 ✅ 2026-11-30 · **Epic:** — (opened when this RFC is accepted) · **Cases:** —
+**Status:** In progress (phase 4) — phases 1–3 shipped in v0.68.0 ✅ 2026-11-29 · 4a (`/api/v1`) shipped in v0.69.0 ✅ 2026-11-30 · 4b (`/ui`) merged · **Epic:** — (opened when this RFC is accepted) · **Cases:** —
 
 ## Problem
 
@@ -367,10 +367,13 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
     the jobs with `--enable-writes`. Same bearer, identity logged per request,
     bounded by `--tool-timeout`, strict query strings, typed error statuses. One JSON
     contract (ISO-8601), not the cockpit's ms-epoch rows: the web adapts to it.
-  - [ ] **4b · The web app, read side.** `dtk serve` serves the `dtk ui` frontend
-    (a committed bundle, CI-checked) over `/api/v1`: a project switcher, the overview
-    and detail across projects, the label-free headline. Includes the seamless
-    refresh below if it fits, else it gets its own PR.
+  - [x] **4b · The web app, read side.** `dtk serve` serves the `dtk ui` frontend
+    (the same committed bundle, CI-checked) at `/ui/{project}` over `/api/v1`: a
+    project switcher (navigation, one page per project), the overview and detail,
+    the label-free headline, the window in `?window=`. Read-only: the write
+    callbacks are optional, so the platform page omits their buttons and `dtk ui`
+    keeps them. The seamless refresh below did not fit and gets its own PR (4b·2).
+  - [ ] **4b·2 · Seamless refresh at scale** (below).
   - [ ] **4c · Writes from the web.** `/api/v1` gains `POST` routes over the same
     write paths the MCP write tools use (roles, two-step tokens, audit), so the
     editor's Save becomes "open proposal", the pipeline panel starts jobs, and an

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **An Events view in `dtk ui` and in `dtk serve`'s web app** (RFC 0002 phase 2).
+  - A **Metrics | Events** switch in the header lists the window's anomaly events
+    across metrics, newest first. Each event groups the metrics that broke together
+    by structure (a `lineage` family or a shared source table) and shows the headline
+    metric and each member's role.
+  - Metrics that were only anomalous at the same time are counted as "also
+    anomalous".
+  - Expanding a row shows:
+    - each member's streak and deviation;
+    - a slice's share of the total's move;
+    - why the members are one event;
+    - links to the neighbours' own events.
+  - Filters: "several metrics only" and "include unalerted"; `?view=events` opens
+    the page on this view.
+  - `dtk ui` serves it at the new `GET /api/events` and `GET /api/event/<id>` (the
+    same JSON as `/api/v1`).
+
 ## [0.72.0] - 2026-12-02
 
 Adds anomaly events across metrics (RFC 0002 phase 2): two read tools and two

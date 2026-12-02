@@ -290,7 +290,9 @@ correlation:
     keeps only events where a member alerted, because a smoke on a noisy demo metric
     gave 150 unalerted one-point blips in 30 days. `include_unalerted` brings them
     back, and they always join the grouping.
-  - [ ] an events view in the web;
+  - [x] an events view in the web: a **Metrics | Events** switch in the `dtk ui` /
+    `dtk serve` page (the same bundle; `GET /api/events` locally, `/api/v1/…/events`
+    on the platform), expandable rows, links to neighbours' events, `?view=events`;
   - [ ] a report line on each metric that was part of an event;
   - [ ] `correlation.scope_tags` (today the scope is the project, narrowed by `selector`).
 - [ ] **Phase 3 — Learned links.**

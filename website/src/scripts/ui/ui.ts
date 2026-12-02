@@ -30,7 +30,11 @@ import {
   postTune,
   postUnlock,
   usePlatformApi,
+  fetchEvent,
+  fetchEvents,
 } from './api';
+import { buildEventsView } from './events';
+import type { EventsViewState } from './events';
 import { ROOT_CLASS, injectStyle } from './style';
 import { toast } from './toast';
 import { buildTiles } from './tiles';
@@ -206,6 +210,48 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   headerRight.className = 'dtk-ui-header-right';
   header.appendChild(headerRight);
 
+  // ---- view switch: the metrics overview, or the anomaly events across them ----
+  let view: 'metrics' | 'events' =
+    new URLSearchParams(location.search).get('view') === 'events' ? 'events' : 'metrics';
+  const evState: EventsViewState = {
+    data: null,
+    loading: false,
+    error: null,
+    multiMetric: false,
+    includeUnalerted: false,
+    expanded: new Set(),
+    details: new Map(),
+  };
+  const viewSeg = document.createElement('div');
+  viewSeg.className = 'dtk-ui-seg';
+  for (const [value, label] of [
+    ['metrics', 'Metrics'],
+    ['events', 'Events'],
+  ] as const) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dtk-ui-seg-btn' + (view === value ? ' on' : '');
+    btn.textContent = label;
+    btn.title =
+      value === 'events'
+        ? 'What broke, grouped across metrics by family and source table'
+        : 'Every metric, one row each';
+    btn.onclick = (): void => {
+      if (view === value) return;
+      view = value;
+      viewSeg.querySelectorAll('.dtk-ui-seg-btn').forEach((b) => b.classList.remove('on'));
+      btn.classList.add('on');
+      const here = new URL(location.href);
+      if (value === 'events') here.searchParams.set('view', 'events');
+      else here.searchParams.delete('view');
+      history.replaceState(null, '', here.toString());
+      if (value === 'events' && !evState.data && !evState.loading) void loadEvents();
+      renderContent();
+    };
+    viewSeg.appendChild(btn);
+  }
+  headerRight.appendChild(viewSeg);
+
   const seg = document.createElement('div');
   seg.className = 'dtk-ui-seg';
   for (const preset of WINDOW_PRESETS) {
@@ -225,6 +271,8 @@ function render(boot: BootPayload, mount: HTMLElement): void {
         here.searchParams.set('window', preset.value);
         history.replaceState(null, '', here.toString());
       }
+      evState.data = null;
+      if (view === 'events') void loadEvents();
       void loadOverview();
     };
     seg.appendChild(btn);
@@ -236,7 +284,10 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   refreshBtn.className = 'dtk-ui-iconbtn';
   refreshBtn.title = 'Refresh overview';
   refreshBtn.textContent = '⟳';
-  refreshBtn.onclick = (): void => void loadOverview();
+  refreshBtn.onclick = (): void => {
+    if (view === 'events') void loadEvents();
+    void loadOverview();
+  };
   headerRight.appendChild(refreshBtn);
 
   const runPipelineBtn = document.createElement('button');
@@ -347,6 +398,28 @@ function render(boot: BootPayload, mount: HTMLElement): void {
 
   function renderContent(): void {
     content.innerHTML = '';
+
+    if (view === 'events') {
+      content.appendChild(
+        buildEventsView(evState, {
+          onOpenMetric: (name) => openDetail(name),
+          onToggle: (key) => {
+            evState[key] = !evState[key];
+            void loadEvents();
+          },
+          loadDetail: async (id) => {
+            try {
+              return await fetchEvent(id, state.windowPreset);
+            } catch (e) {
+              toast(root, 'error', (e as Error).message);
+              return null;
+            }
+          },
+          repaint: () => renderContent(),
+        }),
+      );
+      return;
+    }
 
     const total = metricsList.length;
     if (total === 0) {
@@ -924,9 +997,39 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     }
   }
 
+  // ---- events load: one request for the window (the server groups them) ----
+  let eventsGeneration = 0;
+
+  async function loadEvents(): Promise<void> {
+    const generation = ++eventsGeneration;
+    evState.loading = true;
+    evState.error = null;
+    evState.expanded.clear();
+    evState.details.clear();
+    if (view === 'events') renderContent();
+    try {
+      const data = await fetchEvents(state.windowPreset, {
+        multiMetric: evState.multiMetric,
+        includeUnalerted: evState.includeUnalerted,
+      });
+      if (generation !== eventsGeneration) return;
+      evState.data = data;
+    } catch (e) {
+      if (generation !== eventsGeneration) return;
+      evState.data = null;
+      evState.error = (e as Error).message;
+    } finally {
+      if (generation === eventsGeneration) {
+        evState.loading = false;
+        if (view === 'events') renderContent();
+      }
+    }
+  }
+
   // ---- boot ---------------------------------------------------------------
   renderContent();
   runPanel.refreshOptions();
+  if (view === 'events') void loadEvents();
   void loadOverview();
   if (writable) void refreshJobs();
 }

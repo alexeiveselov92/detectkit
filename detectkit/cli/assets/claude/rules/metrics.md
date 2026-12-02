@@ -79,6 +79,10 @@ guarantee for generated metrics. `dtk lineage` checks the whole project and prin
 the families. The MCP tool `get_related_metrics` returns a metric's family plus the
 metrics reading the same source table. Metadata only: no id changes, and the pipeline
 never reads it. When the user generates metrics in bulk, write `lineage` on each one.
+On a big project, the project-level `correlation: {scope_tags: [product_a, ...]}`
+splits same-source relations and event neighbours into scopes: a metric belongs to the
+scope of each listed tag in its `tags` (none listed = one shared "rest" scope).
+Declared `lineage` crosses scopes. Metadata only.
 
 `false_alert_budget` is a per-metric **target false-alert rate** (a fraction in
 `(0, 1]`) the `dtk tune` cockpit gently flags when exceeded. It overrides the

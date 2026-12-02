@@ -41,6 +41,7 @@ import type {
   AlertKind,
   ReportAlert,
   ReportDetector,
+  ReportEvent,
   ReportPayload,
 } from './payload';
 
@@ -206,6 +207,17 @@ function render(payload: ReportPayload, mount: HTMLElement): void {
   zeroLabel.appendChild(document.createTextNode(' y = 0'));
   presets.appendChild(zeroLabel);
 
+  // --- anomaly events shared with other metrics (dtk ui / dtk serve only) ----
+  if (payload.events && payload.events.length > 0) {
+    root.appendChild(
+      buildEventsList(payload.events, (ev) => {
+        const pad = Math.max(6 * payload.interval_seconds * 1000, 0.2 * (ev.end - ev.start));
+        chart.setView(ev.start - pad, ev.end + pad);
+        presets.querySelectorAll('.dtk-preset').forEach((b) => b.classList.remove('active'));
+      }),
+    );
+  }
+
   // --- alerts list -----------------------------------------------------------
   root.appendChild(buildAlertsList(payload, (al) => chart.focusAlert(al)));
 
@@ -348,6 +360,69 @@ function buildAlertsList(payload: ReportPayload, onClick: (al: ReportAlert) => v
       )}</span>` +
       `</span>`;
     row.onclick = () => onClick(al);
+    list.appendChild(row);
+  }
+  wrap.appendChild(list);
+  return wrap;
+}
+
+// ----------------------------------------------------------------------------
+// Anomaly events (RFC 0002): "part of event … with …"
+// ----------------------------------------------------------------------------
+
+function roleLabel(role: string): string {
+  return role.replace(/_/g, ' ');
+}
+
+function pct(x: number): string {
+  const v = x * 100;
+  return (v > 0 ? '+' : '') + (Math.abs(v) < 10 ? v.toFixed(1) : v.toFixed(0)) + '%';
+}
+
+function buildEventsList(events: ReportEvent[], onClick: (ev: ReportEvent) => void): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'dtk-alerts dtk-events';
+
+  const head = document.createElement('div');
+  head.className = 'dtk-alerts-head';
+  head.textContent = `Part of anomaly events with other metrics (${events.length})`;
+  wrap.appendChild(head);
+
+  const list = document.createElement('div');
+  list.className = 'dtk-alerts-list';
+  for (const ev of [...events].sort((a, b) => b.start - a.start)) {
+    const row = document.createElement('button');
+    row.className = 'dtk-alert-row';
+    row.title = `event ${ev.id} — click to zoom the chart to it`;
+    const share = ev.share_of_headline_deviation;
+    const lead =
+      ev.role !== 'headline'
+        ? `${roleLabel(ev.role)} of ${ev.headline}` +
+          (share !== null ? ` · ${Math.round(share * 100)}% of its deviation` : '')
+        : ev.with.length
+          ? 'leads the event'
+          : 'no related metric broke with it';
+    const dev = ev.deviation !== null ? ` · ${pct(ev.deviation)} off the band center` : '';
+    const withStr = ev.with.length
+      ? 'with ' +
+        ev.with
+          .map((m) => `${m.metric} (${roleLabel(m.role)}${m.alerted ? ', alerted' : ''})`)
+          .join(', ')
+      : '';
+    const also = ev.also_anomalous.length
+      ? `also anomalous, unrelated: ${ev.also_anomalous.join(', ')}`
+      : '';
+    const sub = [withStr, also].filter(Boolean).join(' · ');
+    const span = `${fmtTs(ev.start)} · ${fmtDur(Math.max(0, ev.end - ev.start))}${
+      ev.open ? ' · ongoing' : ''
+    }`;
+    row.innerHTML =
+      `<span class="dtk-alert-time">${esc(span)}</span>` +
+      `<span class="dtk-alert-body">` +
+      `<span class="dtk-alert-rule">${esc(lead + dev)}</span>` +
+      `<span class="dtk-alert-sub">${esc(sub)}</span>` +
+      `</span>`;
+    row.onclick = () => onClick(ev);
     list.appendChild(row);
   }
   wrap.appendChild(list);
@@ -841,6 +916,10 @@ function injectStyle(): void {
 .${ROOT_CLASS} .dtk-alert-rule{font-size:12px;color:var(--ink);
   font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .${ROOT_CLASS} .dtk-alert-sub{font-size:11px;color:var(--muted);}
+.${ROOT_CLASS} .dtk-events .dtk-alert-row{flex-direction:column;align-items:flex-start;gap:3px;}
+.${ROOT_CLASS} .dtk-events .dtk-alert-time{min-width:0;}
+.${ROOT_CLASS} .dtk-events .dtk-alert-rule,.${ROOT_CLASS} .dtk-events .dtk-alert-sub{
+  white-space:normal;}
 `;
   const style = document.createElement('style');
   style.setAttribute('data-dtk-report', '');

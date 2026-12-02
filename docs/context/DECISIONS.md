@@ -301,3 +301,22 @@ events that happen together get welded into one incident. Decided:
 - The same audit confirmed the lineage decision: without it 11–22 % of learned links
   are structural, and with one week of history lineage is what groups at all (F1 0.66
   vs 0.48).
+
+
+## 2026-12-03 · Correlation scopes bound inference, not declarations (RFC 0002 phase 2)
+
+`correlation.scope_tags` splits a project into scopes (a metric is in the scope of each
+listed tag it carries, else in one "rest" scope). Decided:
+- **Same-source relations and the shared-dimension rule are judged per scope.** A
+  calendar grid every metric of one product joins is a dimension of that product even
+  when it is under half of the whole project; judged project-wide it would weld the
+  product's metrics together.
+- **Declared lineage crosses scopes.** It is a statement about what a metric counts;
+  a scope exists to stop *inferred* edges and overlap listings from spanning unrelated
+  products, not to override a declaration.
+- **`also_anomalous` stays within a scope**: two products breaking at once is noise
+  for each other's events.
+- **The report's events list is computed only by doors that see the project** (`dtk
+  ui`, `dtk serve`). `build_report_payload` stays project-free, so `dtk run --report`
+  (often one selected metric) is unchanged rather than showing a misleadingly empty
+  list.

@@ -412,7 +412,10 @@ dispatches), `get_autotune_history`, `get_incidents`, `get_related_metrics`
 (a metric's family by declared `lineage` + metrics reading the same table),
 `list_anomaly_events` / `get_anomaly_event` (what broke, grouped into events
 across metrics by `lineage` and shared source tables — metrics that only
-overlapped in time are listed as `also_anomalous`, never merged),
+overlapped in time are listed as `also_anomalous`, never merged; the project's
+`correlation.scope_tags` limits same-source/neighbour reads to metrics sharing a
+scope, and the `dtk ui` / `dtk serve` per-metric report shows a "Part of anomaly
+events" section),
 `get_server_info`.
 Channel connection details/secrets in `profiles.yml` are never exposed —
 `get_metric` lists alerting channels by name only.

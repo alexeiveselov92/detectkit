@@ -129,6 +129,47 @@ class ProjectErrorAlertingConfig(BaseModel):
     )
 
 
+class ProjectCorrelationConfig(BaseModel):
+    """How metrics are grouped for cross-metric reads (RFC 0002).
+
+    ``scope_tags`` splits the project into **scopes**: a metric belongs to the
+    scope of each listed tag it carries, and a metric carrying none of them
+    belongs to one shared "rest" scope. Same-source relations (and the "also
+    anomalous" neighbours of an anomaly event) are found only between metrics
+    that share a scope, and a shared-dimension table is judged per scope.
+    Declared ``lineage`` crosses scopes: it is a statement, not an inference.
+    Unset or empty, the whole project is one scope (the default).
+    """
+
+    scope_tags: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Metric tags that split the project into correlation scopes. Unset: "
+            "the whole project is one scope."
+        ),
+    )
+
+    @field_validator("scope_tags")
+    @classmethod
+    def validate_scope_tags(cls, v: list[str]) -> list[str]:
+        """Tags are non-empty strings; order is kept, duplicates dropped."""
+        out: list[str] = []
+        for tag in v:
+            tag = tag.strip() if isinstance(tag, str) else tag
+            if not isinstance(tag, str) or not tag:
+                raise ValueError("correlation.scope_tags entries must be non-empty tag names")
+            if tag not in out:
+                out.append(tag)
+        return out
+
+    def scopes_of(self, tags: "list[str] | None") -> frozenset[str]:
+        """The scopes a metric with *tags* belongs to (``""`` = the rest scope)."""
+        if not self.scope_tags:
+            return frozenset({""})
+        mine = frozenset(t for t in self.scope_tags if t in (tags or []))
+        return mine or frozenset({""})
+
+
 class ProjectConfig(BaseModel):
     """
     Project configuration loaded from detectkit_project.yml.
@@ -222,6 +263,12 @@ class ProjectConfig(BaseModel):
             "`required`: every metric must declare `lineage` (what it counts), or the "
             "project fails to load. Default `optional`."
         ),
+    )
+    # Correlation scopes for the cross-metric reads (RFC 0002): anomaly events and
+    # get_related_metrics. Read-only metadata — the pipeline never consults it.
+    correlation: ProjectCorrelationConfig = Field(
+        default_factory=ProjectCorrelationConfig,
+        description="Cross-metric correlation settings (scope_tags).",
     )
     # Project-wide default data-maturity delay. Useful when every metric reads
     # from the same upstream pipeline (e.g. one dbt project that finishes a few

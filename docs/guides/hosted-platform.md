@@ -152,7 +152,7 @@ The project is always part of the path:
 | `GET /api/v1/projects/{project}/events?window=&selector=&limit=&multi_metric=&include_unalerted=` | `list_anomaly_events` |
 | `GET /api/v1/projects/{project}/events/{event_id}?window=` | `get_anomaly_event` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/source` | the metric's YAML text, as written, with its `digest` |
-| `GET /api/v1/projects/{project}/metrics/{metric}/report?window=` | the HTML report `dtk run --report` writes |
+| `GET /api/v1/projects/{project}/metrics/{metric}/report?window=` | the HTML report `dtk run --report` writes, plus a "Part of anomaly events with other metrics" section for the window (see [Project UI](project-ui.md#events-what-broke-together)) |
 | `GET /api/v1/projects/{project}/jobs?limit=` | `list_jobs` (only with `--enable-writes`) |
 | `GET /api/v1/projects/{project}/jobs/{job_id}?tail=` | `get_job` (only with `--enable-writes`) |
 

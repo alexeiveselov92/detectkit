@@ -75,6 +75,38 @@ export interface ReportSummary {
   no_data: number;
 }
 
+/** Another metric in an anomaly event this metric took part in. */
+export interface ReportEventMember {
+  metric: string;
+  /** relation to the event's headline: headline | total | slice | sibling | lineage | same_source … */
+  role: string;
+  alerted: boolean;
+}
+
+/**
+ * An anomaly event (RFC 0002) this metric was part of together with other
+ * metrics. Set only by the doors that know the whole project (`dtk ui`,
+ * `dtk serve`); `dtk run --report` leaves `events` absent.
+ */
+export interface ReportEvent {
+  /** the event id, as in list_anomaly_events */
+  id: string;
+  start: number;
+  end: number;
+  open: boolean;
+  headline: string;
+  /** this metric's role in the event (`headline` when it leads) */
+  role: string;
+  /** this metric's median relative deviation over its episode */
+  deviation: number | null;
+  /** a slice's share of the headline's deviation */
+  share_of_headline_deviation: number | null;
+  /** the other members, headline first */
+  with: ReportEventMember[];
+  /** metrics anomalous at the same time with no structural relation */
+  also_anomalous: string[];
+}
+
 export interface ReportPayload {
   metric: string;
   project: string | null;
@@ -88,6 +120,8 @@ export interface ReportPayload {
   detectors: ReportDetector[];
   alerts: ReportAlert[];
   summary: ReportSummary;
+  /** anomaly events shared with other metrics; absent when not computed */
+  events?: ReportEvent[];
 }
 
 /** The report renderer's global entry, exposed by the bundled IIFE. */

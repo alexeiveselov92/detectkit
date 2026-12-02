@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-02
+
+Adds anomaly events across metrics (RFC 0002 phase 2): two read tools and two
+`/api/v1` routes. Configs, stored tables, `detector_id` / `alert_config_id` and alert
+decisions behave as in 0.71.0.
+
 ### Added
 - **Anomaly events across metrics** (RFC 0002 phase 2): two new read tools,
   `list_anomaly_events` and `get_anomaly_event`. They are in `dtk mcp` and `dtk serve`,

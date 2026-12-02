@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-03
+
+Adds an Events view to `dtk ui` and to `dtk serve`'s web app (RFC 0002 phase 2).
+Configs, stored tables, `detector_id` / `alert_config_id`, alert decisions and the MCP
+tools behave as in 0.72.0.
+
 ### Added
 - **An Events view in `dtk ui` and in `dtk serve`'s web app** (RFC 0002 phase 2).
   - A **Metrics | Events** switch in the header lists the window's anomaly events

@@ -1,6 +1,6 @@
 # RFC 0002 · Anomaly correlation: metric lineage, incidents, learned links
 
-**Status:** In progress (phase 1) — phase 0 (benchmark) ✅ 2026-12-01 · phase 1 core shipped in v0.71.0 ✅ 2026-12-02 · **Epic:** — · **Cases:** C-003
+**Status:** In progress (phases 1–2) — phase 0 (benchmark) ✅ 2026-12-01 · phase 1 core shipped in v0.71.0 ✅ 2026-12-02 · phase 2 server side shipped in v0.72.0 ✅ 2026-12-02 · **Epic:** — · **Cases:** C-003
 
 ## Problem
 

@@ -1938,6 +1938,11 @@ validates every metric and prints the families. Exit 0 / 1 / 2.
 - **Ids** hash the start plus the members, so they are stable for a given window.
 - **Listing** keeps only events with an alerted member unless `include_unalerted`.
 - Pure and DB-free past the loader, like the alert replay. No state, no writes.
+- **The web view.** `website/src/scripts/ui/events.ts` renders the **Events** view of
+  the `dtk ui` bundle (a Metrics | Events header switch, `?view=events`). It reads
+  `GET /api/events` and `/api/event/<id>` in `dtk ui`, and `/api/v1/…/events` on the
+  platform. It is one ISO contract with no ms adapter, and is read-only in both
+  modes.
 
 ## Key design decisions
 

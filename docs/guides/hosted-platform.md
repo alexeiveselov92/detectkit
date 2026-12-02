@@ -181,6 +181,9 @@ label-free headline as `dtk ui` (alerting now, alerts a week, noisy, quiet, stal
 the metrics table grouped by folder and filterable by tag, and each metric's
 report in the detail view. Every number on it comes from [`/api/v1`](#http-api-apiv1).
 
+- **Events.** The header's **Metrics | Events** switch shows the anomaly events across
+  metrics, read from `/api/v1/…/events`. See
+  [Events in `dtk ui`](project-ui.md#events-what-broke-together).
 - **Read-only.** There is no pipeline panel, editor, tune or clean on this page.
   Runs and config changes go through the MCP [write tools](#actions---enable-writes)
   for now; the web gains them in a later release.

@@ -198,6 +198,22 @@ class _Handler(BaseHTTPRequestHandler):
         elif path.startswith("/api/clean-preview/"):
             name = unquote(path[len("/api/clean-preview/") :])
             self._reply_json(queries.clean_preview(project, srv.jobs, name))
+        elif path == "/api/events":
+            # Anomaly events across metrics (RFC 0002) — the same ISO contract as
+            # the MCP tool and dtk serve's /api/v1/…/events, so one renderer reads both.
+            self._reply_json(
+                queries.list_anomaly_events(
+                    project,
+                    window,
+                    "*",
+                    _parse_int(query.get("limit", ["200"])[0], default=200),
+                    query.get("multi_metric", ["false"])[0] == "true",
+                    query.get("include_unalerted", ["false"])[0] == "true",
+                )
+            )
+        elif path.startswith("/api/event/"):
+            event_id = unquote(path[len("/api/event/") :])
+            self._reply_json(queries.get_anomaly_event(project, event_id, window))
         else:
             self._reply_error(404, "not found")
 

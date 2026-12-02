@@ -10,6 +10,8 @@
 
 import type {
   AutotuneRequest,
+  EventDetail,
+  EventsListResponse,
   CleanPreviewResponse,
   CleanRequest,
   JobDetail,
@@ -223,4 +225,36 @@ export function postOsiInspect(text: string): Promise<OsiInspectResponse> {
 /** Compile one OSI model metric into a native metric scaffold (query + seeded fields). */
 export function postOsiImport(req: OsiImportRequest): Promise<OsiImportResponse> {
   return apiPost<OsiImportResponse>('/api/osi-import', req);
+}
+
+// ---- anomaly events across metrics (RFC 0002) — the same ISO contract on both doors ----
+
+export interface EventsQuery {
+  multiMetric: boolean;
+  includeUnalerted: boolean;
+}
+
+/** The window's anomaly events, newest first. */
+export async function fetchEvents(windowPreset: string, q: EventsQuery): Promise<EventsListResponse> {
+  const params: Record<string, string> = {
+    window: windowPreset,
+    multi_metric: String(q.multiMetric),
+    include_unalerted: String(q.includeUnalerted),
+  };
+  if (platformApiBase !== null) {
+    const res = await fetch(platformUrl('/events', { ...params, limit: '200' }));
+    if (!res.ok) throw await readError(res);
+    return (await res.json()) as EventsListResponse;
+  }
+  return apiGet<EventsListResponse>('/api/events', { ...params, limit: '200' });
+}
+
+/** One event in full (members, edges, neighbours). Use the listing's window. */
+export async function fetchEvent(id: string, windowPreset: string): Promise<EventDetail> {
+  if (platformApiBase !== null) {
+    const res = await fetch(platformUrl(`/events/${encodeURIComponent(id)}`, { window: windowPreset }));
+    if (!res.ok) throw await readError(res);
+    return (await res.json()) as EventDetail;
+  }
+  return apiGet<EventDetail>(`/api/event/${encodeURIComponent(id)}`, { window: windowPreset });
 }

@@ -396,3 +396,80 @@ export interface OsiImportResponse {
 export interface DtkUiGlobal {
   render(payload: BootPayload, mount: HTMLElement): void;
 }
+
+// ----------------------------------------------------------------------------
+// Anomaly events across metrics (RFC 0002) — GET /api/events (dtk ui) and
+// /api/v1/projects/<p>/events (dtk serve). One ISO-8601 contract for both
+// doors (the MCP tools' shape), so no ms-epoch adapter is needed here.
+// ----------------------------------------------------------------------------
+
+export interface EventMemberBrief {
+  metric: string;
+  /** "headline" | "slice" | "total" | "parent" | "sibling" | "ratio" | "part" | "same_source" | … */
+  role: string;
+  kind: 'anomaly' | 'no_data';
+  alerted: boolean;
+}
+
+export interface EventSummary {
+  id: string;
+  start: string;
+  end: string;
+  open: boolean;
+  headline: string;
+  metric_count: number;
+  alerted: boolean;
+  members: EventMemberBrief[];
+  /** metrics anomalous at the same time with no structural link (never merged) */
+  also_anomalous: string[];
+}
+
+export interface EventsListResponse {
+  window: string;
+  metrics_scanned: number;
+  events_total: number;
+  returned: number;
+  events: EventSummary[];
+}
+
+export interface EventMember extends EventMemberBrief {
+  start: string;
+  end: string;
+  points: number;
+  direction: string | null;
+  /** median (value − band center) / |center| over the streak */
+  deviation: number | null;
+  open: boolean;
+  /** a slice's share of the headline total's deviation */
+  share_of_headline_deviation?: number | null;
+}
+
+export interface EventEdge {
+  a: string;
+  b: string;
+  reason: 'lineage' | 'same_source' | string;
+  measure?: string;
+  tables?: string[];
+}
+
+export interface EventNeighbour {
+  metric: string;
+  kind: string;
+  start: string;
+  end: string;
+  event: string | null;
+}
+
+export interface EventDetail {
+  window: string;
+  id: string;
+  start: string;
+  end: string;
+  open: boolean;
+  headline: string;
+  metric_count: number;
+  alerted: boolean;
+  members: EventMember[];
+  edges: EventEdge[];
+  also_anomalous: EventNeighbour[];
+}

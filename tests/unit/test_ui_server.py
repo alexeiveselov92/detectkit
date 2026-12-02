@@ -251,6 +251,26 @@ def test_overview_returns_metric_rows(tmp_path):
         _teardown(server)
 
 
+def test_events_routes_answer_the_control_queries(tmp_path):
+    from detectkit.control.events import Episode
+
+    server, url = _build(tmp_path, metrics=_real_metrics(tmp_path, ["orders"]))
+    _serve(server)
+    try:
+        base, token = url.split("/?")[0], url.split("token=")[1]
+        listing = json.loads(
+            _get(f"{base}/api/events?token={token}&window=all&include_unalerted=true").read()
+        )
+        assert listing["window"] == "all" and listing["metrics_scanned"] == 1
+        assert isinstance(listing["events"], list)
+        with pytest.raises(urllib.error.HTTPError) as ei:
+            _get(f"{base}/api/event/nope?token={token}&window=all")
+        assert ei.value.code == 404
+        assert Episode  # the module the routes read through imports cleanly
+    finally:
+        _teardown(server)
+
+
 def test_overview_bad_window_returns_400(tmp_path):
     server, url = _build(tmp_path)
     _serve(server)

@@ -153,6 +153,43 @@ own judgment on whether what's flagged looks real. Labeling only adds a
 second, quantified read (recall/FDR) on top of that — it's the same
 eyeball-first workflow `dtk tune` supports with no incidents marked.
 
+## Events: what broke together
+
+The **Metrics | Events** switch in the header turns the page into a list of
+**anomaly events across metrics** for the window, newest first. It reads the same data
+as the MCP tool [`list_anomaly_events`](mcp.md#tools).
+
+**What groups metrics into one event.** An event groups the anomaly (and no-data)
+streaks of metrics that overlap in time **and** are related by structure:
+- a declared [`lineage`](configuration-metrics.md#lineage-object-optional) family: a
+  total and its slices, or a ratio and its parts;
+- or a source table their SQL shares.
+
+**Each row** shows:
+- when it happened and how long it lasted;
+- the **headline** metric, which is the family's total when the total is in the event;
+- the other members, each with its role (`slice`, `sibling`, `same source`, …) and a
+  red dot when it actually alerted;
+- how many other metrics were **also anomalous** at the same time.
+
+Those last metrics are not merged into the event: being anomalous at the same moment
+is not proof of one cause. On a growing project, merging on time alone welds
+unrelated things together.
+
+**Click a row** to expand it:
+- each member's streak, its deviation from the expected band, and for a slice its
+  share of the total's move, which tells which slice the event lives in;
+- why the members are one event;
+- the "also anomalous" metrics, each with a link to its own event.
+
+Click any metric name to open its usual detail view.
+
+**Filters.**
+- By default only events where some metric alerted are listed. **Include unalerted**
+  adds the smaller blips the alert rules judged too small.
+- **Several metrics only** keeps the events that span more than one metric.
+- `?view=events` in the address opens the page on this view.
+
 ## Tags and folder grouping
 
 The metrics table groups rows by their `metrics/` subfolder (root metrics

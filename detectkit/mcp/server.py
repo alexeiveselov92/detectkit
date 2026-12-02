@@ -10,7 +10,7 @@ when the optional ``[mcp]`` extra isn't installed (mirroring
 or *running* the server needs the SDK. Pin: ``mcp>=1.27,<2`` (SDK v2 renames
 ``FastMCP`` to ``MCPServer`` — a migration point, not a drop-in).
 
-**The 11 tools** (registered by :func:`build_server`) are thin closures over
+**The 13 tools** (registered by :func:`build_server`) are thin closures over
 the plain functions in :mod:`detectkit.mcp.tools`, described by the shared
 :data:`~detectkit.mcp.descriptions.TOOL_DESCRIPTIONS` — see the tools module's
 docstring for the session-scope and read-only-exclusion contract shared by
@@ -52,7 +52,7 @@ def _fastmcp_class() -> type[FastMCP]:
 
 
 def build_server(ctx: McpContext) -> FastMCP:
-    """Build a :class:`FastMCP` server with the 11 read-only tools bound to *ctx*.
+    """Build a :class:`FastMCP` server with the 13 read-only tools bound to *ctx*.
 
     Raises :class:`~detectkit.mcp.errors.McpDependencyMissing` if the ``mcp``
     SDK isn't installed.
@@ -129,6 +129,22 @@ def build_server(ctx: McpContext) -> FastMCP:
     @mcp_server.tool(description=TOOL_DESCRIPTIONS["get_related_metrics"])
     def get_related_metrics(name: str) -> dict[str, Any]:
         return _tools.get_related_metrics(ctx, name)
+
+    @mcp_server.tool(description=TOOL_DESCRIPTIONS["list_anomaly_events"])
+    def list_anomaly_events(
+        window: str = "7d",
+        selector: str = "*",
+        limit: int = 50,
+        multi_metric: bool = False,
+        include_unalerted: bool = False,
+    ) -> dict[str, Any]:
+        return _tools.list_anomaly_events(
+            ctx, window, selector, limit, multi_metric, include_unalerted
+        )
+
+    @mcp_server.tool(description=TOOL_DESCRIPTIONS["get_anomaly_event"])
+    def get_anomaly_event(event_id: str, window: str = "7d") -> dict[str, Any]:
+        return _tools.get_anomaly_event(ctx, event_id, window)
 
     @mcp_server.tool(description=TOOL_DESCRIPTIONS["get_server_info"])
     def get_server_info() -> dict[str, Any]:

@@ -404,12 +404,15 @@ server, exposing a project to *another* AI assistant (an MCP client — Claude
 Code, Claude Desktop, an IDE extension) rather than being one itself. It is a
 separate, additive command (needs `pip install 'detectkit[mcp]'`) that
 contains **zero write paths**: no config edits, no label writes, no pipeline
-runs, no schema creation. Eleven tools: `list_metrics`, `get_metric`,
+runs, no schema creation. Thirteen tools: `list_metrics`, `get_metric`,
 `get_metric_status`, `get_project_status`, `query_datapoints`,
 `query_detections`, `replay_alerts` (reconstructs the alert timeline the same
 way `dtk run --report` does — never reads `_dtk_alert_states`, never
 dispatches), `get_autotune_history`, `get_incidents`, `get_related_metrics`
 (a metric's family by declared `lineage` + metrics reading the same table),
+`list_anomaly_events` / `get_anomaly_event` (what broke, grouped into events
+across metrics by `lineage` and shared source tables — metrics that only
+overlapped in time are listed as `also_anomalous`, never merged),
 `get_server_info`.
 Channel connection details/secrets in `profiles.yml` are never exposed —
 `get_metric` lists alerting channels by name only.

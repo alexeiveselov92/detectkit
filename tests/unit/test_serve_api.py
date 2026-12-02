@@ -204,6 +204,10 @@ def test_projects_lists_every_project_and_identity_is_logged(api) -> None:
             "/api/v1/projects/alpha/metrics/orders/related",
             lambda h: queries.get_related_metrics(h, "orders"),
         ),
+        (
+            "/api/v1/projects/alpha/events?window=all&include_unalerted=true",
+            lambda h: queries.list_anomaly_events(h, "all", "*", 50, False, True),
+        ),
     ],
 )
 def test_each_route_answers_what_its_control_query_returns(api, path, expected) -> None:

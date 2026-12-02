@@ -1,0 +1,290 @@
+"""Anomaly events on read (RFC 0002 phase 2): episodes, structural grouping, the tools."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+import yaml
+
+from detectkit.control.events import Episode, build_events, metric_episodes
+
+T0 = datetime(2026, 1, 1)
+STEP = 600
+
+
+def _ep(
+    metric: str, a: int, b: int, *, kind: str = "anomaly", dev: float | None = -0.3, absdev=None
+):
+    return Episode(
+        metric=metric,
+        kind=kind,
+        start=T0 + timedelta(seconds=a * STEP),
+        end=T0 + timedelta(seconds=b * STEP),
+        interval_seconds=STEP,
+        points=b - a + 1,
+        direction="down",
+        deviation=dev,
+        abs_deviation=absdev,
+        alerted=True,
+    )
+
+
+PAIRS = {
+    frozenset({"total", "slice_a"}): {"reason": "lineage", "measure": "m"},
+    frozenset({"total", "slice_b"}): {"reason": "lineage", "measure": "m"},
+    frozenset({"slice_a", "slice_b"}): {"reason": "lineage", "measure": "m"},
+    frozenset({"rooms", "rounds"}): {"reason": "same_source", "tables": ["raw.rooms"]},
+}
+ROLES = {
+    "total": {"slice_a": "slice", "slice_b": "slice"},
+    "slice_a": {"total": "total", "slice_b": "sibling"},
+    "slice_b": {"total": "total", "slice_a": "sibling"},
+}
+TOTALS = {"total"}
+
+
+def _build(*eps: Episode):
+    return build_events(list(eps), PAIRS, ROLES, TOTALS)
+
+
+# ── the pure core ───────────────────────────────────────────────────────────
+
+
+def test_a_total_and_its_slice_are_one_event_headed_by_the_total() -> None:
+    events = _build(
+        _ep("slice_a", 10, 14, dev=-0.6, absdev=-80.0),
+        _ep("total", 11, 14, dev=-0.1, absdev=-100.0),
+    )
+    assert len(events) == 1
+    ev = events[0]
+    assert ev.headline == "total"
+    roles = {m["metric"]: m["role"] for m in ev.members}
+    assert roles == {"total": "headline", "slice_a": "slice"}
+    slice_member = next(m for m in ev.members if m["metric"] == "slice_a")
+    assert slice_member["share_of_headline_deviation"] == pytest.approx(0.8)
+    assert ev.edges == [{"a": "slice_a", "b": "total", "reason": "lineage", "measure": "m"}]
+    assert ev.start == T0 + timedelta(seconds=10 * STEP)
+
+
+def test_siblings_alone_group_and_the_bigger_move_leads() -> None:
+    (ev,) = _build(_ep("slice_a", 10, 12, dev=-0.2), _ep("slice_b", 11, 13, dev=-0.7))
+    assert ev.headline == "slice_b"
+    assert {m["metric"]: m["role"] for m in ev.members}["slice_a"] == "sibling"
+
+
+def test_overlap_without_structure_never_merges_but_is_listed() -> None:
+    events = _build(_ep("total", 10, 14), _ep("rooms", 11, 13))
+    assert len(events) == 2
+    by_head = {e.headline: e for e in events}
+    assert [n["metric"] for n in by_head["total"].also_anomalous] == ["rooms"]
+    assert by_head["total"].also_anomalous[0]["event"] == by_head["rooms"].id
+
+
+def test_related_but_apart_in_time_stays_apart() -> None:
+    events = _build(_ep("total", 10, 12), _ep("slice_a", 40, 42))
+    assert len(events) == 2 and all(e.also_anomalous == [] for e in events)
+
+
+def test_overlap_tolerance_is_two_points() -> None:
+    assert len(_build(_ep("total", 10, 12), _ep("slice_a", 14, 16))) == 1
+    assert len(_build(_ep("total", 10, 12), _ep("slice_a", 15, 16))) == 2
+
+
+def test_a_source_outage_groups_its_no_data_episodes() -> None:
+    (ev,) = _build(
+        _ep("rooms", 10, 12, kind="no_data", dev=None),
+        _ep("rounds", 10, 12, kind="no_data", dev=None),
+    )
+    assert {m["metric"] for m in ev.members} == {"rooms", "rounds"}
+    assert ev.edges[0]["reason"] == "same_source"
+
+
+def test_ids_are_stable_and_events_are_newest_first() -> None:
+    a = _build(_ep("total", 50, 52), _ep("rooms", 10, 12))
+    b = _build(_ep("rooms", 10, 12), _ep("total", 50, 52))
+    assert [e.id for e in a] == [e.id for e in b]
+    assert [e.headline for e in a] == ["total", "rooms"]
+
+
+# ── episodes from records ───────────────────────────────────────────────────
+
+
+@dataclass
+class _Rec:
+    timestamp: np.datetime64
+    is_anomaly: bool
+    direction: str
+    value: float = 50.0
+    confidence_lower: float | None = 90.0
+    confidence_upper: float | None = 110.0
+
+
+def _ts(i: int) -> np.datetime64:
+    return np.datetime64(T0 + timedelta(seconds=i * STEP), "ms")
+
+
+def _episodes(records, *, min_detectors=1, direction="any", alerts=(), values=None, n=30):
+    ts = np.array([_ts(i) for i in range(n)])
+    vals = np.array(values if values is not None else [100.0] * n, dtype=object)
+    return metric_episodes(
+        metric="m",
+        interval_seconds=STEP,
+        records=records,
+        timestamps=ts,
+        values=vals,
+        min_detectors=min_detectors,
+        direction=direction,
+        alert_times=alerts,
+        window_end=T0 + timedelta(seconds=(n - 1) * STEP),
+    )
+
+
+def test_streaks_bridge_one_missing_point_and_carry_the_deviation() -> None:
+    recs = [_Rec(_ts(i), True, "down") for i in (5, 6, 8, 9)] + [_Rec(_ts(20), True, "down")]
+    eps = _episodes(recs, alerts=[T0 + timedelta(seconds=9 * STEP)])
+    assert [(e.points, e.alerted) for e in eps] == [(4, True), (1, False)]
+    assert eps[0].start == T0 + timedelta(seconds=5 * STEP)
+    assert eps[0].deviation == pytest.approx(-0.5)
+    assert eps[0].abs_deviation == pytest.approx(-200.0)
+    assert eps[0].direction == "down"
+
+
+def test_the_quorum_and_direction_of_the_alert_rule_apply() -> None:
+    recs = [
+        _Rec(_ts(5), True, "up"),
+        _Rec(_ts(5), False, "none"),
+        _Rec(_ts(6), True, "down"),
+        _Rec(_ts(6), True, "down"),
+    ]
+    assert [e.start for e in _episodes(recs, min_detectors=2)] == [T0 + timedelta(seconds=6 * STEP)]
+    assert [e.direction for e in _episodes(recs, direction="up")] == ["up"]
+
+
+def test_no_data_streaks_and_open_episodes() -> None:
+    values = [100.0] * 30
+    values[3] = values[4] = None
+    values[29] = None
+    recs = [_Rec(_ts(28), True, "up", value=150.0)]
+    eps = _episodes(recs, values=values)
+    kinds = [(e.kind, e.points, e.open) for e in eps]
+    assert kinds == [("no_data", 2, False), ("anomaly", 1, True), ("no_data", 1, True)]
+
+
+# ── end to end through the control layer ────────────────────────────────────
+
+duckdb = pytest.importorskip("duckdb")
+
+
+def _project(tmp_path: Path):
+    from detectkit.cli.commands.run import select_metrics
+    from detectkit.config.project_config import ProjectConfig
+    from detectkit.control.project import ProjectHandle
+    from detectkit.database.duckdb_manager import DuckDBDatabaseManager
+    from detectkit.database.internal_tables import InternalTablesManager
+    from detectkit.detectors.factory import DetectorFactory
+
+    (tmp_path / "metrics").mkdir()
+    (tmp_path / "detectkit_project.yml").write_text("name: p\ndefault_profile: x\n")
+    specs: dict[str, dict[str, Any] | None] = {
+        "orders": {"measure": "orders"},
+        "orders__eu": {"measure": "orders", "slice": {"region": "eu"}},
+        "signups": None,
+    }
+    for name, lineage in specs.items():
+        body: dict[str, Any] = {
+            "name": name,
+            "interval": STEP,
+            "query": "SELECT 1",
+            "detectors": [{"type": "mad", "params": {"threshold": 3.0}}],
+            "alerting": [{"channels": ["c"], "consecutive_anomalies": 2}],
+        }
+        if lineage:
+            body["lineage"] = lineage
+        (tmp_path / "metrics" / f"{name}.yml").write_text(yaml.safe_dump(body))
+    selected = select_metrics("*", tmp_path)
+    internal = InternalTablesManager(DuckDBDatabaseManager(path=":memory:"))
+    internal.ensure_tables()
+    n = 24
+    ts = np.array([_ts(i) for i in range(n)]).astype("datetime64[ms]")
+    for _path, config in selected:
+        values = np.full(n, 100.0)
+        flags = np.zeros(n, dtype=bool)
+        broken = range(10, 14) if config.name != "signups" else range(11, 13)
+        for i in broken:
+            values[i] = 40.0
+            flags[i] = True
+        internal.save_datapoints(
+            config.name,
+            {
+                "timestamp": ts,
+                "value": values,
+                "seasonality_data": np.array(["{}"] * n, dtype=object),
+            },
+            STEP,
+            [],
+        )
+        meta = np.array(
+            [json.dumps({"direction": "below", "severity": 5.0}) if f else "{}" for f in flags],
+            dtype=object,
+        )
+        internal.save_detections(
+            config.name,
+            DetectorFactory.detector_id_for_config(config.detectors[0]),
+            "MADDetector",
+            {
+                "timestamp": ts,
+                "is_anomaly": flags,
+                "confidence_lower": np.full(n, 90.0),
+                "confidence_upper": np.full(n, 110.0),
+                "value": values,
+                "processed_value": values,
+                "detection_metadata": meta,
+            },
+            "{}",
+        )
+    return ProjectHandle(
+        project_root=tmp_path,
+        project_config=ProjectConfig(name="p", default_profile="x"),
+        profiles_config=None,
+        internal=internal,
+        profile_name=None,
+        selector="*",
+        metrics_by_name={c.name: (p, c) for p, c in selected},
+        tables_ready=True,
+    )
+
+
+def test_list_and_get_anomaly_events(tmp_path: Path) -> None:
+    from detectkit.control.errors import NotFoundError
+    from detectkit.control.queries import get_anomaly_event, list_anomaly_events
+
+    h = _project(tmp_path)
+    listing = list_anomaly_events(h, "all")
+    assert listing["metrics_scanned"] == 3 and listing["events_total"] == 2
+    by_head = {e["headline"]: e for e in listing["events"]}
+    family = by_head["orders"]
+    assert family["metric_count"] == 2 and family["alerted"] is True
+    assert {m["metric"]: m["role"] for m in family["members"]} == {
+        "orders": "headline",
+        "orders__eu": "slice",
+    }
+    assert family["also_anomalous"] == ["signups"]
+    assert list_anomaly_events(h, "all", multi_metric=True)["events_total"] == 1
+    assert list_anomaly_events(h, "all", include_unalerted=True)["events_total"] == 2
+
+    full = get_anomaly_event(h, family["id"], "all")
+    assert full["start"] == "2026-01-01T01:40:00Z" and full["end"] == "2026-01-01T02:10:00Z"
+    slice_member = next(m for m in full["members"] if m["metric"] == "orders__eu")
+    assert slice_member["deviation"] == pytest.approx(-0.6)
+    assert slice_member["share_of_headline_deviation"] == pytest.approx(1.0)
+    assert full["edges"][0]["reason"] == "lineage"
+    assert full["also_anomalous"][0]["event"] == by_head["signups"]["id"]
+    json.dumps(full)  # JSON-safe
+    with pytest.raises(NotFoundError, match="list_anomaly_events"):
+        get_anomaly_event(h, "nope", "all")

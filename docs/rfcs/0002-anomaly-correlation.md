@@ -279,12 +279,20 @@ correlation:
   - [ ] the Builder section in the `dtk ui` editor (until then the Builder carries
     `lineage` through as a preserved field, and the YAML tab edits it);
   - [ ] `dtk osi import` fills `lineage` from the OSI metric.
-- [ ] **Phase 2 — Incidents on read.**
-  - episodes, family collapse with localization, lineage and same-source clusters in a
-    scope, time-overlapping neighbours listed but not merged;
-  - `list_incidents` / `get_incident` in MCP and `/api/v1`;
-  - an incidents view in the web;
-  - a report line on each metric that was part of an incident.
+- [ ] **Phase 2 — Incidents on read.** The tools are named **`list_anomaly_events` /
+  `get_anomaly_event`**, because `get_incidents` already means the labeled incidents
+  of `dtk tune`.
+  - [x] episodes, family collapse with localization, lineage and same-source clusters
+    in a scope, time-overlapping neighbours listed but not merged (`control/events.py`).
+    Episodes use the first enabled alerting block's quorum without the consecutive
+    rule (open question 2), plus no-data streaks.
+  - [x] `list_anomaly_events` / `get_anomaly_event` in MCP and `/api/v1`. A listing
+    keeps only events where a member alerted, because a smoke on a noisy demo metric
+    gave 150 unalerted one-point blips in 30 days. `include_unalerted` brings them
+    back, and they always join the grouping.
+  - [ ] an events view in the web;
+  - [ ] a report line on each metric that was part of an event;
+  - [ ] `correlation.scope_tags` (today the scope is the project, narrowed by `selector`).
 - [ ] **Phase 3 — Learned links.**
   - `dtk correlate`, `_dtk_metric_links`, `co_anomaly` edges;
   - the "looks derived" lint and the `dtk lineage check` gate.

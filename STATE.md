@@ -58,7 +58,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## The next step
 
-1. **Try the events on real data**, once `kiss2-prod` is authorized or the author runs
+1. **Try the events on real data**, once the prod-state MCP is authorized or the author runs
    `dtk ui` on the prod state with `lineage` declared. This is the first real check of
    phase 2, report line included.
 2. Then pick one:
@@ -80,7 +80,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 1. **Pin detectkit in production** (see the private STATE). The next image build will
    otherwise pull 0.74.0 by itself. That is safe, but upgrade when you choose.
-2. **Authorize the `kiss2-prod` MCP** in Claude Code (`/mcp`), or run `dtk ui` against
+2. **Authorize the prod-state MCP** (named in the private STATE) in Claude Code (`/mcp`), or run `dtk ui` against
    the prod state. Real-data checks need one of the two.
 3. **Declare `lineage`** on the partition slices in the production configs. Events need
    it to group a total with its slices.

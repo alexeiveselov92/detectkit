@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-03
+
+Finishes RFC 0002 phase 2: the per-metric report shows the anomaly events a metric
+shared with others, and `correlation.scope_tags` splits a project into correlation
+scopes. Both are opt-in or read-only. Configs without `correlation:`, stored tables,
+`detector_id` / `alert_config_id`, alert decisions and the MCP tools behave as in
+0.73.0, and `dtk run --report` is unchanged.
+
+### Added
+- **"Part of anomaly events" in the metric report** of `dtk ui`'s detail overlay and
+  `dtk serve`'s `/api/v1/…/report` (and its web app). Above the alerts, one row per
+  anomaly event in the page's window that the metric shared with another metric
+  (a member or an "also anomalous" neighbour) and where a member alerted:
+  - the span, and "ongoing" when it runs to the window's end;
+  - the metric's role ("leads the event", or "slice of X · 40% of its deviation")
+    and its deviation off the band center;
+  - the other members with their role and whether they alerted, and the unrelated
+    metrics that were anomalous at the same time.
+
+  Clicking a row zooms the chart to the event. `dtk run --report` sees one metric at a
+  time, so it doesn't compute events.
+- **`correlation.scope_tags`** in `detectkit_project.yml`:
+  ```yaml
+  correlation:
+    scope_tags: [product_a, product_b]
+  ```
+  - A metric is in the scope of each listed tag it carries; a metric with none of
+    them is in one "rest" scope.
+  - Same-source relations (`get_related_metrics`, the edges that join anomaly
+    events) are found only within a scope, and a table read by most of a scope is
+    that scope's shared dimension. `scope_metrics` is the size of the metric's
+    scope(s).
+  - An event's `also_anomalous` neighbours are limited to its scope.
+  - Declared `lineage` crosses scopes.
+  - Unset or empty, the project is one scope and every output is as before.
+
 ## [0.73.0] - 2026-12-03
 
 Adds an Events view to `dtk ui` and to `dtk serve`'s web app (RFC 0002 phase 2).

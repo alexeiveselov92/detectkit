@@ -161,7 +161,11 @@ machine-local, so it holds only machine-specific setup.
   episodes (the alert quorum, one gap bridged; plus no-data streaks) joined into
   events ONLY along lineage / same-source edges; time overlap alone never merges
   (the correlation audit), it's listed as `also_anomalous`. Listed only when a member
-  alerted unless `include_unalerted`.
+  alerted unless `include_unalerted`. The per-metric report in `dtk ui` / `dtk serve`
+  lists the events the metric shared with others (`dtk run --report` doesn't).
+  `correlation.scope_tags` (project) splits the project into scopes: same-source
+  relations, shared dimensions and `also_anomalous` stay within a scope; lineage
+  crosses them; unset = one scope, as before.
 - **Hybrid mode:** `source_profile` (metric → project → unset) runs a
   metric's **load** SQL against a different profile's database while all
   `_dtk_*` state stays in the state profile (`--profile`/`default_profile`,

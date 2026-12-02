@@ -21,7 +21,7 @@ alert replay: no state, no writes.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -213,12 +213,15 @@ def build_events(
     pairs: dict[frozenset[str], dict[str, Any]],
     roles: dict[str, dict[str, str]],
     totals: set[str],
+    same_scope: Callable[[str, str], bool] | None = None,
 ) -> list[Event]:
     """Group *episodes* into events along structural edges; newest first.
 
     *pairs* is :func:`~detectkit.control.relations.relation_pairs`; *roles* maps a
     metric to ``{other: relation}`` from its own point of view (``total``, ``slice``,
     ``sibling``, …); *totals* are the metrics that are a family's total.
+    *same_scope* (``correlation.scope_tags``) limits the ``also_anomalous``
+    neighbours to metrics sharing a scope with a member; ``None`` = one scope.
     """
     n = len(episodes)
     uf = _Union(n)
@@ -302,7 +305,10 @@ def build_events(
         for k, other in enumerate(episodes):
             if comp_of[k] == root or other.metric in metrics:
                 continue
-            if any(other.overlaps(e) for e in eps):
+            if any(
+                other.overlaps(e) and (same_scope is None or same_scope(e.metric, other.metric))
+                for e in eps
+            ):
                 neighbours.append(
                     {
                         "metric": other.metric,

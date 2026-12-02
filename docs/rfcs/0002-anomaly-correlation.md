@@ -279,7 +279,7 @@ correlation:
   - [ ] the Builder section in the `dtk ui` editor (until then the Builder carries
     `lineage` through as a preserved field, and the YAML tab edits it);
   - [ ] `dtk osi import` fills `lineage` from the OSI metric.
-- [ ] **Phase 2 — Incidents on read.** The tools are named **`list_anomaly_events` /
+- [x] **Phase 2 — Incidents on read.** ✅ 2026-12-03. The tools are named **`list_anomaly_events` /
   `get_anomaly_event`**, because `get_incidents` already means the labeled incidents
   of `dtk tune`.
   - [x] episodes, family collapse with localization, lineage and same-source clusters
@@ -293,8 +293,14 @@ correlation:
   - [x] an events view in the web: a **Metrics | Events** switch in the `dtk ui` /
     `dtk serve` page (the same bundle; `GET /api/events` locally, `/api/v1/…/events`
     on the platform), expandable rows, links to neighbours' events, `?view=events`;
-  - [ ] a report line on each metric that was part of an event;
-  - [ ] `correlation.scope_tags` (today the scope is the project, narrowed by `selector`).
+  - [x] a report line on each metric that was part of an event: a "Part of anomaly
+    events" list in the report `dtk ui` and `dtk serve` show (events the metric
+    shared with another metric, where a member alerted; a row zooms the chart).
+    `dtk run --report` sees one metric at a time, so it doesn't compute them;
+  - [x] `correlation.scope_tags`: a metric is in the scope of each listed tag it
+    carries, else in one "rest" scope. Same-source relations, the shared-dimension
+    rule and `also_anomalous` work within a scope; **declared lineage crosses
+    scopes** (it is a statement, not an inference). Unset: one scope, as before.
 - [ ] **Phase 3 — Learned links.**
   - `dtk correlate`, `_dtk_metric_links`, `co_anomaly` edges;
   - the "looks derived" lint and the `dtk lineage check` gate.

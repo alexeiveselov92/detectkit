@@ -288,3 +288,52 @@ def test_list_and_get_anomaly_events(tmp_path: Path) -> None:
     json.dumps(full)  # JSON-safe
     with pytest.raises(NotFoundError, match="list_anomaly_events"):
         get_anomaly_event(h, "nope", "all")
+
+
+def test_scopes_limit_the_also_anomalous_neighbours() -> None:
+    scopes = {"total": "a", "slice_a": "a", "rooms": "b", "rounds": "b"}
+    eps = [_ep("total", 10, 13), _ep("slice_a", 10, 13), _ep("rooms", 11, 12)]
+    one_scope = build_events(list(eps), PAIRS, ROLES, TOTALS)
+    split = build_events(list(eps), PAIRS, ROLES, TOTALS, lambda a, b: scopes[a] == scopes[b])
+    head = next(e for e in one_scope if e.headline == "total")
+    assert [n["metric"] for n in head.also_anomalous] == ["rooms"]
+    head = next(e for e in split if e.headline == "total")
+    assert head.also_anomalous == []
+    assert [m["metric"] for m in head.members] == ["total", "slice_a"]  # lineage still joins
+
+
+def test_report_events_line(tmp_path: Path) -> None:
+    from detectkit.control.queries import metric_report_events, metric_report_html
+    from detectkit.reporting import build_report_payload
+
+    h = _project(tmp_path)
+    lines = metric_report_events(h, "orders__eu", "all")
+    assert len(lines) == 1
+    line = lines[0]
+    assert line["headline"] == "orders" and line["role"] == "slice"
+    assert line["with"] == [{"metric": "orders", "role": "headline", "alerted": True}]
+    assert line["also_anomalous"] == ["signups"]
+    assert line["share_of_headline_deviation"] == pytest.approx(1.0)
+    assert isinstance(line["start"], int) and line["end"] - line["start"] == 3 * STEP * 1000
+    json.dumps(lines)
+
+    # a metric alone in its event still shows when something else broke with it
+    alone = metric_report_events(h, "signups", "all")
+    assert alone[0]["with"] == [] and alone[0]["also_anomalous"] == ["orders", "orders__eu"]
+
+    html = metric_report_html(h, "orders", "all")
+    assert line["id"] in html and '"events"' in html
+
+    # `dtk run --report` builds the payload without a project: no events key
+    payload = build_report_payload(
+        metric_config=h.metrics_by_name["orders"][1], internal=h.internal
+    )
+    assert "events" not in payload
+
+
+def test_report_has_no_events_when_nothing_broke_together(tmp_path: Path) -> None:
+    from detectkit.control.queries import metric_report_events
+
+    h = _project(tmp_path)
+    h.replace_metrics([h.metrics_by_name["orders"]])
+    assert metric_report_events(h, "orders", "all") == []

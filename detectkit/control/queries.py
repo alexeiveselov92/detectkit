@@ -505,24 +505,31 @@ def get_incidents(project: ProjectHandle, metric: str) -> dict[str, Any]:
 def get_related_metrics(project: ProjectHandle, name: str) -> dict[str, Any]:
     """How the other in-scope metrics relate to *name* by structure (declared + SQL)."""
     from detectkit.config.lineage import structural_relations  # noqa: PLC0415
-    from detectkit.control.relations import source_index  # noqa: PLC0415
+    from detectkit.control.relations import metric_scopes, scope_source_indexes  # noqa: PLC0415
 
     _path, me = project.require_metric(name)
     configs = [config for _p, config in project.metrics]
-    index = source_index(project, configs)
-    my_tables, my_error = index.sources[name]
-    same_source = [
-        {"metric": other, "tables": tables} for other, tables in index.same_source(name).items()
-    ]
+    indexes = scope_source_indexes(project, configs)
+    mine = [indexes[scope] for scope in sorted(metric_scopes(project, me))]
+    my_tables, my_error = mine[0].sources[name]
+    found: dict[str, set[str]] = {}
+    shared: set[str] = set()
+    peers: set[str] = set()
+    for index in mine:
+        for other, tables in index.same_source(name).items():
+            found.setdefault(other, set()).update(tables)
+        shared.update(index.shared)
+        peers.update(index.sources)
+    same_source = [{"metric": other, "tables": sorted(found[other])} for other in sorted(found)]
     return {
         "metric": name,
         "lineage": me.lineage.to_public() if me.lineage else None,
         "structural": structural_relations(name, configs),
         "sources": my_tables,
         "sources_error": my_error,
-        "shared_tables": [t for t in index.shared if t in set(my_tables or [])],
+        "shared_tables": sorted(t for t in shared if t in set(my_tables or [])),
         "same_source": same_source,
-        "scope_metrics": len(configs),
+        "scope_metrics": len(peers),
     }
 
 
@@ -606,7 +613,7 @@ def _event_episodes(
 def _anomaly_events(project: ProjectHandle, window: str, selector: str) -> tuple[list[Any], int]:
     from detectkit.config.lineage import structural_relations  # noqa: PLC0415
     from detectkit.control.events import build_events  # noqa: PLC0415
-    from detectkit.control.relations import relation_pairs  # noqa: PLC0415
+    from detectkit.control.relations import relation_pairs, scope_peers  # noqa: PLC0415
 
     episodes, configs, scanned = _event_episodes(project, window, selector)
     pairs = relation_pairs(project, configs)
@@ -619,7 +626,10 @@ def _anomaly_events(project: ProjectHandle, window: str, selector: str) -> tuple
         for c in configs
         if c.lineage is not None and c.lineage.measure is not None and not c.lineage.slice
     }
-    return build_events(episodes, pairs, roles, totals), scanned
+    same_scope = (
+        scope_peers(project, configs) if project.project_config.correlation.scope_tags else None
+    )
+    return build_events(episodes, pairs, roles, totals, same_scope), scanned
 
 
 def _event_public(event: Any, *, full: bool) -> dict[str, Any]:
@@ -689,6 +699,48 @@ def get_anomaly_event(project: ProjectHandle, event_id: str, window: str = "7d")
         f"no anomaly event {event_id!r} in window {window!r}. An id depends on the "
         "event's start and members, so list_anomaly_events with the same window again."
     )
+
+
+def metric_report_events(project: ProjectHandle, name: str, window: str) -> list[dict[str, Any]]:
+    """The anomaly events *name* took part in with other metrics, shaped for its report.
+
+    Only events the listing would show (a member alerted) that involve another
+    metric — as a member or as an ``also_anomalous`` neighbour; a metric alone
+    is already told by the report's own alerts. Timestamps are ms epoch, the
+    report payload's unit. Newest first.
+    """
+    events, _scanned = _anomaly_events(project, window, "*")
+    out: list[dict[str, Any]] = []
+    for event in events:
+        mine = [m for m in event.members if m["metric"] == name]
+        if not mine or not any(m["alerted"] for m in event.members):
+            continue
+        others = []
+        seen: set[str] = {name}
+        for m in event.members:
+            if m["metric"] in seen:
+                continue
+            seen.add(m["metric"])
+            others.append({"metric": m["metric"], "role": m["role"], "alerted": m["alerted"]})
+        also = sorted({n["metric"] for n in event.also_anomalous})
+        if not others and not also:
+            continue
+        me = mine[0]
+        out.append(
+            {
+                "id": event.id,
+                "start": _ms(event.start),
+                "end": _ms(event.end),
+                "open": event.open,
+                "headline": event.headline,
+                "role": me["role"],
+                "deviation": num_or_none(me.get("deviation")),
+                "share_of_headline_deviation": num_or_none(me.get("share_of_headline_deviation")),
+                "with": others,
+                "also_anomalous": also,
+            }
+        )
+    return out
 
 
 def get_server_info(project: ProjectHandle) -> dict[str, Any]:
@@ -812,6 +864,15 @@ def metric_report_html(project: ProjectHandle, name: str, window: str) -> str:
             generated_at=now_utc_naive().strftime("%Y-%m-%d %H:%M UTC"),
             project_loading_delay=project.project_config.loading_delay,
         )
+    period = payload.get("period") or {}
+    if period.get("end"):
+        try:
+            events = metric_report_events(project, name, window)
+        except Exception:  # noqa: BLE001 - the report never fails over its events line
+            events = []
+        events = [e for e in events if e["end"] >= period["start"] and e["start"] <= period["end"]]
+        if events:
+            payload["events"] = events
     return render_report_html(payload)
 
 

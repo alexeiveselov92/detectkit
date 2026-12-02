@@ -184,6 +184,22 @@ unrelated things together.
 
 Click any metric name to open its usual detail view.
 
+**Scopes.** On a large project, set
+[`correlation.scope_tags`](configuration.md#correlation-object-optional) so same-source
+edges and "also anomalous" neighbours are only sought between metrics sharing a scope
+(for example one product); declared lineage still crosses scopes.
+
+**In a metric's detail view.** The report has a section **Part of anomaly events with
+other metrics (N)** above the alerts list: one row per event in the page's window that
+the metric took part in, where some member alerted and at least one other metric was
+involved (as a member or an "also anomalous" neighbour). Each row shows the span (and
+"ongoing"), the metric's role (`leads the event`, or e.g. `slice of orders · 40% of its
+deviation`), its deviation off the band center, the other members with their role and
+whether they alerted, and the unrelated also-anomalous metrics. Click a row to zoom the
+chart to the event. A metric with no shared event shows no section. The same section
+appears in `dtk serve`'s report and web view; `dtk run --report` has no project-wide
+view, so its report is unchanged.
+
 **Filters.**
 - By default only events where some metric alerted are listed. **Include unalerted**
   adds the smaller blips the alert rules judged too small.

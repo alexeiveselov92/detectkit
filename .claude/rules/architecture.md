@@ -1943,6 +1943,21 @@ validates every metric and prints the families. Exit 0 / 1 / 2.
   `GET /api/events` and `/api/event/<id>` in `dtk ui`, and `/api/v1/…/events` on the
   platform. It is one ISO contract with no ms adapter, and is read-only in both
   modes.
+- **The report line.** `queries.metric_report_events` picks the events a metric took
+  part in with another metric (a member, or an `also_anomalous` neighbour) where some
+  member alerted, in ms for the report payload. `metric_report_html` adds them as the
+  optional `events` field, so the `dtk ui` detail overlay and `/api/v1/…/report` show
+  a "Part of anomaly events" list above the alerts; a row zooms the chart to the
+  event. A failure there never fails the report. `build_report_payload` stays
+  project-free, so `dtk run --report` has no events and is unchanged.
+- **Scopes.** `correlation.scope_tags` (project, `ProjectCorrelationConfig`) splits
+  the project: a metric is in the scope of each listed tag it carries, else in one
+  "rest" scope. `relations.scope_source_indexes` parses every metric's SQL once and
+  builds a `SourceIndex` per scope, so same-source pairs and shared dimensions are
+  judged within a scope (`relation_pairs`, `get_related_metrics`); `build_events`
+  takes a `same_scope` predicate that limits `also_anomalous`. Declared lineage
+  crosses scopes. Without `scope_tags` there is one scope and every output is as
+  before.
 
 ## Key design decisions
 

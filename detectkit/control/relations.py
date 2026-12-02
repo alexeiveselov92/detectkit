@@ -6,6 +6,11 @@ other's measure), and by **same source** when their SQL reads a common table tha
 not a shared dimension. A table read by more than half of the scope (and by at least
 :data:`SHARED_TABLE_MIN` metrics) is a shared dimension — a calendar grid, a users
 table — and relates nothing.
+
+``correlation.scope_tags`` (project config) splits the project into **scopes**:
+same-source relations and shared dimensions are worked out inside each scope, and
+two metrics in no common scope are never same-source related. Declared lineage
+ignores scopes. Without ``scope_tags`` the whole project is one scope.
 """
 
 from __future__ import annotations
@@ -76,8 +81,16 @@ class SourceIndex:
         return out
 
 
-def source_index(project: ProjectHandle, configs: list[MetricConfig]) -> SourceIndex:
-    sources = {config.name: metric_sources(project, config) for config in configs}
+def source_index(
+    project: ProjectHandle,
+    configs: list[MetricConfig],
+    sources: dict[str, tuple[list[str] | None, str | None]] | None = None,
+) -> SourceIndex:
+    """The source index over *configs* (one scope); *sources* reuses parsed SQL."""
+    if sources is None:
+        sources = {config.name: metric_sources(project, config) for config in configs}
+    else:
+        sources = {config.name: sources[config.name] for config in configs}
     readers: dict[str, set[str]] = {}
     for metric, (tables, _err) in sources.items():
         for table in tables or []:
@@ -87,23 +100,61 @@ def source_index(project: ProjectHandle, configs: list[MetricConfig]) -> SourceI
     return SourceIndex(sources=sources, shared=shared)
 
 
+def metric_scopes(project: ProjectHandle, config: MetricConfig) -> frozenset[str]:
+    """The correlation scopes *config* belongs to (``""`` = the rest scope)."""
+    return project.project_config.correlation.scopes_of(config.tags)
+
+
+def scoped_configs(
+    project: ProjectHandle, configs: list[MetricConfig]
+) -> dict[str, list[MetricConfig]]:
+    """*configs* grouped by scope; one ``""`` scope when no ``scope_tags`` are set."""
+    groups: dict[str, list[MetricConfig]] = {}
+    for config in configs:
+        for scope in sorted(metric_scopes(project, config)):
+            groups.setdefault(scope, []).append(config)
+    return groups
+
+
+def scope_peers(project: ProjectHandle, configs: list[MetricConfig]) -> Any:
+    """A ``same_scope(a, b) -> bool`` predicate over metric names in *configs*."""
+    scopes = {config.name: metric_scopes(project, config) for config in configs}
+
+    def same_scope(a: str, b: str) -> bool:
+        return bool(scopes.get(a, frozenset({""})) & scopes.get(b, frozenset({""})))
+
+    return same_scope
+
+
+def scope_source_indexes(
+    project: ProjectHandle, configs: list[MetricConfig]
+) -> dict[str, SourceIndex]:
+    """One :class:`SourceIndex` per scope, every metric's SQL parsed once."""
+    sources = {config.name: metric_sources(project, config) for config in configs}
+    return {
+        scope: source_index(project, members, sources)
+        for scope, members in scoped_configs(project, configs).items()
+    }
+
+
 def relation_pairs(
     project: ProjectHandle, configs: list[MetricConfig]
 ) -> dict[frozenset[str], dict[str, Any]]:
     """Every related pair in *configs*: ``{frozenset({a, b}): {reason, detail}}``.
 
     ``reason`` is ``lineage`` (one family, or a ratio and its parts) or
-    ``same_source`` (a common non-shared table); lineage wins when both hold.
+    ``same_source`` (a common non-shared table, within a scope); lineage wins when
+    both hold.
     """
     from detectkit.config.lineage import structural_relations  # noqa: PLC0415
 
     pairs: dict[frozenset[str], dict[str, Any]] = {}
-    index = source_index(project, configs)
-    for config in configs:
-        for other, tables in index.same_source(config.name).items():
-            pairs.setdefault(
-                frozenset({config.name, other}), {"reason": "same_source", "tables": tables}
-            )
+    for index in scope_source_indexes(project, configs).values():
+        for name in index.sources:
+            for other, tables in index.same_source(name).items():
+                pairs.setdefault(
+                    frozenset({name, other}), {"reason": "same_source", "tables": tables}
+                )
     for config in configs:
         for rel in structural_relations(config.name, configs):
             key = frozenset({config.name, rel["metric"]})

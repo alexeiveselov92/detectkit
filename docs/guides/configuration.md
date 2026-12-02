@@ -105,6 +105,29 @@ independent signal.
 lineage: required
 ```
 
+#### `correlation` (object, optional)
+
+Splits a large project into **correlation scopes** for the cross-metric reads
+(`get_related_metrics` and anomaly events).
+
+```yaml
+# detectkit_project.yml
+correlation:
+  scope_tags: [product_a, product_b]
+```
+
+A metric belongs to the scope of each listed tag it carries (its metric-level `tags`);
+a metric carrying none of them belongs to one shared "rest" scope. Same-source
+relations are only found between metrics that share a scope, and the "shared
+dimension" rule (a table read by more than half the scope and at least 3 metrics never
+relates metrics) is judged per scope, so a calendar grid that every metric of one
+product joins counts as a shared dimension within that product. An event's
+`also_anomalous` neighbours are limited the same way. Declared
+[`lineage`](configuration-metrics.md#lineage-object-optional) crosses scopes, since it
+is a statement, not an inference. Unset or empty, the whole project is one scope.
+Entries must be non-empty strings; duplicates are dropped. It is read-only metadata:
+load, detect, alert, ids and alert decisions never read it.
+
 #### `error_alerting` (object, optional)
 
 Project-scoped error alerting. Catches any exception

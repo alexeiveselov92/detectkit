@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Anomaly events across metrics** (RFC 0002 phase 2): two new read tools,
+  `list_anomaly_events` and `get_anomaly_event`. They are in `dtk mcp` and `dtk serve`,
+  and in `/api/v1` as `GET /api/v1/projects/{p}/events` and `…/events/{id}`.
+  - **What an event is.** It groups the anomaly and no-data episodes of different
+    metrics that overlap in time **and** are related by structure: one `lineage`
+    family (a total and its slices, a ratio and its parts) or a common source table.
+  - **The headline** is the family's total when it's in the event. A slice carries
+    its share of the total's deviation, which tells which slice the event lives in.
+  - **Time overlap alone never merges.** The correlation audit showed it falls apart
+    as the pool grows. Metrics that were anomalous at the same time without a
+    structural link are listed as `also_anomalous`, with their own event ids.
+  - **The listing** keeps events where a member actually alerted. Use
+    `include_unalerted` for the rest, and `multi_metric` to keep only events across
+    several metrics.
+  - Events are computed from stored detections, like `replay_alerts`. They add no
+    state and change no alert.
+
 ## [0.71.0] - 2026-12-02
 
 Adds metric lineage (RFC 0002 phase 1). Without `lineage` blocks, configs load and

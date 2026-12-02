@@ -166,7 +166,7 @@ def test_tool_surface_is_read_only_and_named_by_read_verbs(two_projects) -> None
     with _client(_settings(*two_projects)) as client:
         tools = _rpc(client, "tools/list").json()["result"]["tools"]
     names = sorted(t["name"] for t in tools)
-    assert len(names) == 12 and "list_projects" in names
+    assert len(names) == 14 and "list_projects" in names
     assert all(READ_VERBS.match(n) for n in names)
     assert all(t["annotations"]["readOnlyHint"] is True for t in tools)
     for tool in tools:

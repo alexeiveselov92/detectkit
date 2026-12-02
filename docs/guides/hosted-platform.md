@@ -115,11 +115,12 @@ a long-lived server would fight your scheduler's `dtk run` for it.
 
 ## Tools
 
-`list_projects` plus the eleven [`dtk mcp` tools](mcp.md#tools), each with an
+`list_projects` plus the thirteen [`dtk mcp` tools](mcp.md#tools), each with an
 optional `project` argument: `list_metrics`, `get_metric`,
 `get_metric_status`, `get_project_status`, `query_datapoints`,
 `query_detections`, `replay_alerts`, `get_autotune_history`, `get_incidents`,
-`get_related_metrics`, `get_server_info`.
+`get_related_metrics`, `list_anomaly_events`, `get_anomaly_event`,
+`get_server_info`.
 
 Every call is **bounded** by `--tool-timeout` (default 60 s). A gateway
 usually waits on every backend of a route, so one slow query would otherwise
@@ -148,6 +149,8 @@ The project is always part of the path:
 | `GET /api/v1/projects/{project}/metrics/{metric}/autotune-runs?limit=&include_decision_log=` | `get_autotune_history` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/incidents` | `get_incidents` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/related` | `get_related_metrics` |
+| `GET /api/v1/projects/{project}/events?window=&selector=&limit=&multi_metric=&include_unalerted=` | `list_anomaly_events` |
+| `GET /api/v1/projects/{project}/events/{event_id}?window=` | `get_anomaly_event` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/source` | the metric's YAML text, as written, with its `digest` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/report?window=` | the HTML report `dtk run --report` writes |
 | `GET /api/v1/projects/{project}/jobs?limit=` | `list_jobs` (only with `--enable-writes`) |

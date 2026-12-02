@@ -502,75 +502,193 @@ def get_incidents(project: ProjectHandle, metric: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # get_related_metrics (RFC 0002 phase 1: structural relations only)
 # ---------------------------------------------------------------------------
-# A table read by more than this share of the in-scope metrics (and by at least
-# _SHARED_TABLE_MIN of them) is a shared dimension — a calendar grid, a users
-# table — not a common cause, so it doesn't relate metrics.
-_SHARED_TABLE_SHARE = 0.5
-_SHARED_TABLE_MIN = 3
-
-
-def _source_dialect(project: ProjectHandle, config: Any) -> str | None:
-    from detectkit.semantic.sources import dialect_for  # noqa: PLC0415
-
-    profiles = project.profiles_config
-    if profiles is None:
-        return None
-    name = (
-        resolve_source_profile(config.source_profile, project.project_config.source_profile)
-        or project.profile_name
-        or profiles.default_profile
-    )
-    try:
-        return dialect_for(profiles.get_profile(name).type)
-    except Exception:  # noqa: BLE001 - an unknown profile just means "generic SQL"
-        return None
-
-
-def metric_sources(project: ProjectHandle, config: Any) -> tuple[list[str] | None, str | None]:
-    """The tables *config*'s SQL reads, or ``(None, why not)``."""
-    from detectkit.semantic.sources import SourcesUnavailable, source_tables  # noqa: PLC0415
-
-    try:
-        sql = config.get_query_text(project.project_root)
-    except Exception as exc:  # noqa: BLE001 - surfaced as a field
-        return None, f"the query can't be read: {exc}"
-    try:
-        return source_tables(sql, _source_dialect(project, config)), None
-    except SourcesUnavailable as exc:
-        return None, str(exc)
-
-
 def get_related_metrics(project: ProjectHandle, name: str) -> dict[str, Any]:
     """How the other in-scope metrics relate to *name* by structure (declared + SQL)."""
     from detectkit.config.lineage import structural_relations  # noqa: PLC0415
+    from detectkit.control.relations import source_index  # noqa: PLC0415
 
     _path, me = project.require_metric(name)
     configs = [config for _p, config in project.metrics]
-    sources = {config.name: metric_sources(project, config) for config in configs}
-    readers: dict[str, set[str]] = {}
-    for metric, (tables, _err) in sources.items():
-        for table in tables or []:
-            readers.setdefault(table, set()).add(metric)
-    threshold = max(_SHARED_TABLE_MIN, _SHARED_TABLE_SHARE * len(configs))
-    shared = sorted(t for t, who in readers.items() if len(who) > threshold)
-    my_tables, my_error = sources[name]
-    same_source = []
-    for other in sorted(sources):
-        if other == name:
-            continue
-        common = sorted(set(my_tables or []) & set(sources[other][0] or []) - set(shared))
-        if common:
-            same_source.append({"metric": other, "tables": common})
+    index = source_index(project, configs)
+    my_tables, my_error = index.sources[name]
+    same_source = [
+        {"metric": other, "tables": tables} for other, tables in index.same_source(name).items()
+    ]
     return {
         "metric": name,
         "lineage": me.lineage.to_public() if me.lineage else None,
         "structural": structural_relations(name, configs),
         "sources": my_tables,
         "sources_error": my_error,
-        "shared_tables": [t for t in shared if t in set(my_tables or [])],
+        "shared_tables": [t for t in index.shared if t in set(my_tables or [])],
         "same_source": same_source,
         "scope_metrics": len(configs),
     }
+
+
+# ---------------------------------------------------------------------------
+# list_anomaly_events / get_anomaly_event (RFC 0002 phase 2: events on read)
+# ---------------------------------------------------------------------------
+_EVENTS_DEFAULT_LIMIT = 50
+_EVENTS_HARD_CAP = 500
+
+
+def _event_episodes(
+    project: ProjectHandle, window: str, selector: str
+) -> tuple[list[Any], list[Any], int]:
+    """Every in-scope (and selected) enabled metric's episodes over *window*."""
+    from detectkit.control.events import metric_episodes  # noqa: PLC0415
+    from detectkit.control.overview import (  # noqa: PLC0415
+        _configured_detector_ids,
+        _load_window_detections,
+        _resolve_metric_window,
+    )
+
+    internal = project.require_internal()
+    _require_window(window)
+    try:
+        matched = select_metrics(selector, project.project_root)
+    except ValueError as exc:
+        raise InvalidRequestError(f"Error in selector {selector!r}: {exc}") from exc
+    chosen = {c.name for _p, c in matched if c.name in project.metric_names}
+    configs = [config for _p, config in project.metrics]
+    now = now_utc_naive()
+    episodes: list[Any] = []
+    scanned = 0
+    for config in configs:
+        if config.name not in chosen or not config.enabled:
+            continue
+        interval = config.get_interval().seconds
+        with project.lock:
+            start, end = _resolve_metric_window(internal, config.name, interval, window, now)
+            if start is None or end is None:
+                continue
+            to_exclusive = end + timedelta(seconds=interval)
+            dp = internal.load_datapoints(config.name, start, to_exclusive)
+            ids = _configured_detector_ids(config)
+            rows = _load_window_detections(internal, config.name, ids, start, to_exclusive)
+        scanned += 1
+        records = [record_from_row(r) for r in rows]
+        value_at = {
+            np.datetime64(t, "ms"): num_or_none(v)
+            for t, v in zip(dp["timestamp"], dp["value"], strict=False)
+        }
+        replayed = replay_alert_events(
+            config,
+            internal,
+            records,
+            value_at,
+            start,
+            end,
+            project.project_config.name,
+            loading_delay_seconds=resolve_loading_delay_seconds(
+                config.loading_delay, project.project_config.loading_delay
+            ),
+        )
+        alert_times = [ev.timestamp for _cid, ev in replayed if ev.kind in ("anomaly", "no_data")]
+        block = next((a for a in (config.alerting or []) if a.enabled), None)
+        episodes.extend(
+            metric_episodes(
+                metric=config.name,
+                interval_seconds=interval,
+                records=records,
+                timestamps=dp["timestamp"],
+                values=np.array([num_or_none(v) for v in dp["value"]], dtype=object),
+                min_detectors=block.min_detectors if block else 1,
+                direction=block.direction if block else "any",
+                alert_times=alert_times,
+                window_end=end,
+            )
+        )
+    return episodes, configs, scanned
+
+
+def _anomaly_events(project: ProjectHandle, window: str, selector: str) -> tuple[list[Any], int]:
+    from detectkit.config.lineage import structural_relations  # noqa: PLC0415
+    from detectkit.control.events import build_events  # noqa: PLC0415
+    from detectkit.control.relations import relation_pairs  # noqa: PLC0415
+
+    episodes, configs, scanned = _event_episodes(project, window, selector)
+    pairs = relation_pairs(project, configs)
+    roles = {
+        c.name: {r["metric"]: r["relation"] for r in structural_relations(c.name, configs)}
+        for c in configs
+    }
+    totals = {
+        c.name
+        for c in configs
+        if c.lineage is not None and c.lineage.measure is not None and not c.lineage.slice
+    }
+    return build_events(episodes, pairs, roles, totals), scanned
+
+
+def _event_public(event: Any, *, full: bool) -> dict[str, Any]:
+    def member(m: dict[str, Any]) -> dict[str, Any]:
+        out = {k: v for k, v in m.items() if k not in ("start", "end")}
+        out["start"], out["end"] = to_iso(m["start"]), to_iso(m["end"])
+        for key in ("deviation", "share_of_headline_deviation"):
+            if key in out:
+                out[key] = num_or_none(out[key])
+        return out
+
+    base: dict[str, Any] = {
+        "id": event.id,
+        "start": to_iso(event.start),
+        "end": to_iso(event.end),
+        "open": event.open,
+        "headline": event.headline,
+        "metric_count": len({m["metric"] for m in event.members}),
+        "alerted": any(m["alerted"] for m in event.members),
+    }
+    if not full:
+        base["members"] = [
+            {k: m[k] for k in ("metric", "role", "kind", "alerted")} for m in event.members
+        ]
+        base["also_anomalous"] = sorted({n["metric"] for n in event.also_anomalous})
+        return base
+    base["members"] = [member(m) for m in event.members]
+    base["edges"] = event.edges
+    base["also_anomalous"] = [
+        {**n, "start": to_iso(n["start"]), "end": to_iso(n["end"])} for n in event.also_anomalous
+    ]
+    return base
+
+
+def list_anomaly_events(
+    project: ProjectHandle,
+    window: str = "7d",
+    selector: str = "*",
+    limit: int = _EVENTS_DEFAULT_LIMIT,
+    multi_metric: bool = False,
+    include_unalerted: bool = False,
+) -> dict[str, Any]:
+    events, scanned = _anomaly_events(project, window, selector)
+    if not include_unalerted:
+        # An event no member alerted on is a blip the alert rule already judged
+        # too small; its episodes still joined the grouping above.
+        events = [e for e in events if any(m["alerted"] for m in e.members)]
+    if multi_metric:
+        events = [e for e in events if len({m["metric"] for m in e.members}) > 1]
+    effective = clamp_limit(limit, default=_EVENTS_DEFAULT_LIMIT, hard_cap=_EVENTS_HARD_CAP)
+    return {
+        "window": window,
+        "selector": selector,
+        "metrics_scanned": scanned,
+        "events_total": len(events),
+        "returned": min(len(events), effective),
+        "events": [_event_public(e, full=False) for e in events[:effective]],
+    }
+
+
+def get_anomaly_event(project: ProjectHandle, event_id: str, window: str = "7d") -> dict[str, Any]:
+    events, _scanned = _anomaly_events(project, window, "*")
+    for event in events:
+        if event.id == event_id:
+            return {"window": window, **_event_public(event, full=True)}
+    raise NotFoundError(
+        f"no anomaly event {event_id!r} in window {window!r}. An id depends on the "
+        "event's start and members, so list_anomaly_events with the same window again."
+    )
 
 
 def get_server_info(project: ProjectHandle) -> dict[str, Any]:

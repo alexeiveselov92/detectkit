@@ -112,7 +112,7 @@ machine-local, so it holds only machine-specific setup.
   New interactive behavior goes here, not into a door.
 - **Hosted platform:** `dtk serve` (extra `[serve]` = `mcp` + `uvicorn`; image
   `ghcr.io/alexeiveselov92/detectkit`, built at each tag by `image.yml`) — RFC 0001
-  phase 2: `list_projects` + the 11 read tools (optional `project` arg) over
+  phase 2: `list_projects` + the 13 read tools (optional `project` arg) over
   **stateless** Streamable HTTP at `/mcp` (phase 4a adds the same reads as
   `GET`-only JSON at `/api/v1/projects/{p}/…`, `serve/api_v1.py`, + `…/source` /
   `…/report`, behind the same bearer; phase 4b serves the `dtk ui` bundle read-only
@@ -140,7 +140,7 @@ machine-local, so it holds only machine-specific setup.
   `_dtk_jobs.result_json`; `get_job` adds the merged-YAML `proposal`, and
   `propose_autotune_result(job_id)` submits it.
 - **MCP server:** `dtk mcp` (extra `[mcp]`, SDK pinned `>=1.27,<2`) — a
-  strictly read-only MCP stdio server over `_dtk_*` (11 tools: list/get
+  strictly read-only MCP stdio server over `_dtk_*` (13 tools: list/get
   metric+status, bounded query_datapoints/detections, replay_alerts via the
   pure replay seam, autotune history, incidents, server info). Read-only is
   enforced: `create_manager(ensure_locations=False)`, no `ensure_tables`, no
@@ -156,7 +156,12 @@ machine-local, so it holds only machine-specific setup.
   two-spelling slice keys; `lineage: required` (project) refuses a metric without the
   block. `dtk lineage` validates the whole project. The 11th read tool,
   `get_related_metrics`, returns the family plus same-source-table metrics (sqlglot;
-  a table most metrics read, such as a calendar grid, doesn't count).
+  a table most metrics read, such as a calendar grid, doesn't count). Phase 2:
+  `list_anomaly_events` / `get_anomaly_event` (`control/events.py`): per-metric
+  episodes (the alert quorum, one gap bridged; plus no-data streaks) joined into
+  events ONLY along lineage / same-source edges; time overlap alone never merges
+  (the correlation audit), it's listed as `also_anomalous`. Listed only when a member
+  alerted unless `include_unalerted`.
 - **Hybrid mode:** `source_profile` (metric → project → unset) runs a
   metric's **load** SQL against a different profile's database while all
   `_dtk_*` state stays in the state profile (`--profile`/`default_profile`,

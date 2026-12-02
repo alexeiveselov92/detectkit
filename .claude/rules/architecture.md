@@ -160,6 +160,7 @@ detectkit/
 │   ├── jobs.py / commands.py    # JobManager: subprocess registry + output pumping / the dtk argv each job runs
 │   ├── metric_files.py          # metric YAML create/update/delete: validate → archive to .history → write
 │   ├── drafts.py                # project-free editor helpers: validate a draft, OSI inspect/import
+│   ├── relations.py / events.py  # structural relations (lineage + shared source tables) / anomaly events on read (RFC 0002)
 │   └── overview.py / serialize.py  # build_overview_payload (replay-based stats) / ISO-8601 + numpy→JSON-safe conversion
 ├── ui/                          # `dtk ui` project-wide monitoring cockpit (a door over control/)
 │   ├── server.py                # build_ui_server/serve_ui: routes + token auth → control queries/actions (no pipeline lock)
@@ -173,12 +174,12 @@ detectkit/
 │   └── exporter.py              # MetricConfig → OSI fragment + custom_extensions[detectkit] (`dtk osi export`)
 ├── mcp/                         # `dtk mcp` read-only MCP server (isolated; pipeline never imports it)
 │   ├── context.py               # project discovery + McpContext (= control's read-only ProjectHandle, session --select scope)
-│   ├── tools.py                 # the 11 read-only tools: wrappers over control.queries (ControlError → McpProjectError)
+│   ├── tools.py                 # the 13 read-only tools: wrappers over control.queries (ControlError → McpProjectError)
 │   └── server.py / errors.py    # FastMCP wiring (lazy `mcp` SDK import) + friendly extra-missing error
 ├── serve/                       # `dtk serve` hosted platform, RFC 0001 (isolated; pipeline never imports it)
 │   ├── settings.py              # ServeSettings: flags + env (bearer from DTK_SERVE_MCP_TOKEN only)
 │   ├── projects.py              # open each project read-only into a ProjectRegistry; refuse local DuckDB state
-│   ├── mcp_app.py               # stateless FastMCP: list_projects + the 11 read tools (+ project arg), bounded, identity-logged
+│   ├── mcp_app.py               # stateless FastMCP: list_projects + the 13 read tools (+ project arg), bounded, identity-logged
 │   ├── app.py                   # ASGI: /health (no auth, no DB) + the bearer gate in front of /mcp + /api/v1 + /ui
 │   ├── api_v1.py                # /api/v1: read-only GET JSON routes over control.queries (phase 4a)
 │   ├── web.py                   # /ui/{project}: the dtk ui bundle in platform mode, read-only (phase 4b)
@@ -1722,7 +1723,7 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
 - **`/mcp`** — a FastMCP server in **stateless Streamable HTTP + JSON-response**
   mode (no session affinity; JSON-RPC ids echoed as sent), DNS-rebinding
   protection off (the gateway reaches it under its own host name; the bearer is
-  the guard). Tools: `list_projects` + the 11 `dtk mcp` read tools with an
+  the guard). Tools: `list_projects` + the 13 `dtk mcp` read tools with an
   optional trailing `project` argument, the same descriptions
   (`mcp/descriptions.py`, shared verbatim with stdio `dtk mcp`) plus a project
   note, all annotated `readOnlyHint` and named by read verbs
@@ -1915,6 +1916,28 @@ validates every metric and prints the families. Exit 0 / 1 / 2.
 - A table read by more than half the scope (and at least 3 metrics) is a shared
   dimension, such as a calendar grid: it shows in `shared_tables` and never
   relates metrics.
+- The source and pair logic lives in `control/relations.py`
+  (`source_index`, `relation_pairs`), shared with the anomaly events.
+
+**Anomaly events (RFC 0002 phase 2).** `control/events.py`, read through
+`list_anomaly_events` / `get_anomaly_event`:
+- **Episodes.** `metric_episodes` builds them per metric from the current-config
+  detections over the window. An episode is a run where the first enabled alerting
+  block's quorum (`min_detectors` + `direction`) holds, with one missing grid point
+  bridged. Missing values give `no_data` streaks.
+- **Episode fields:**
+  - `deviation`: the median of (value − band center) / |center|;
+  - `abs_deviation`: the sum of (value − band center);
+  - `alerted`: whether a replayed alert falls inside the episode;
+  - `open`: whether it runs to the window's end.
+- **Events.** `build_events` joins overlapping episodes (± 2 points) **only** along a
+  `relation_pairs` edge: lineage or same source. Time overlap alone never merges; it
+  is listed in `also_anomalous`, with the neighbour's own event id.
+- **Headline:** the family total when it's in the event, else the largest
+  `|deviation|`. A slice member gets `share_of_headline_deviation`.
+- **Ids** hash the start plus the members, so they are stable for a given window.
+- **Listing** keeps only events with an alerted member unless `include_unalerted`.
+- Pure and DB-free past the loader, like the alert replay. No state, no writes.
 
 ## Key design decisions
 

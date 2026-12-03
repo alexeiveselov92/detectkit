@@ -166,6 +166,11 @@ machine-local, so it holds only machine-specific setup.
   `correlation.scope_tags` (project) splits the project into scopes: same-source
   relations, shared dimensions and `also_anomalous` stay within a scope; lineage
   crosses them; unset = one scope, as before.
+  Phase 3a: `dtk correlate` learns co-anomaly links (alert-like episodes, circular-shift
+  null, ≥ 5 episodes / p < 0.01 / lift ≥ 2, never inside a lineage family or across
+  scopes) into `_dtk_metric_links` (created only by that command, replaced each run);
+  `get_related_metrics.learned` shows them; they join events as `co_anomaly` only under
+  `correlation.learned_links: true`.
 - **Hybrid mode:** `source_profile` (metric → project → unset) runs a
   metric's **load** SQL against a different profile's database while all
   `_dtk_*` state stays in the state profile (`--profile`/`default_profile`,

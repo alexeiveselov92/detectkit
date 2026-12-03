@@ -389,6 +389,51 @@ def get_audit_log_table_model() -> TableModel:
     )
 
 
+def get_metric_links_table_model() -> TableModel:
+    """
+    Get TableModel for _dtk_metric_links table (RFC 0002 phase 3a).
+
+    One row per learned co-anomaly link A → B (B tends to be anomalous when A
+    is), written by ``dtk correlate``, which replaces the whole set on each run.
+    Created only by that command — never by the pipeline's ``ensure_tables()`` —
+    and never read by load / detect / alert. ``dtk clean`` removes the rows of a
+    purged metric on either side.
+
+    Schema:
+        - metric_name: A, the metric whose episodes were tested
+        - linked_metric: B, the metric found anomalous with them
+        - share: Fraction of A's episodes a B episode overlapped
+        - lift: share / the circular-shift null's mean share
+        - p_value: Fraction of shifted shares at least as large
+        - episodes / co_episodes: A's episodes in the span / overlapped by B
+        - lag_seconds: Median B onset minus A onset over the overlaps (nullable)
+        - window_start / window_end: The span both metrics covered
+        - created_at: When the link was learned (version column)
+
+    Primary Key: (metric_name, linked_metric)
+    Engine: ReplacingMergeTree(created_at)
+    """
+    return TableModel(
+        columns=[
+            ColumnDefinition("metric_name", "String"),
+            ColumnDefinition("linked_metric", "String"),
+            ColumnDefinition("share", "Float64"),
+            ColumnDefinition("lift", "Float64"),
+            ColumnDefinition("p_value", "Float64"),
+            ColumnDefinition("episodes", "Int32"),
+            ColumnDefinition("co_episodes", "Int32"),
+            ColumnDefinition("lag_seconds", "Nullable(Float64)", nullable=True),
+            ColumnDefinition("window_start", "DateTime64(3, 'UTC')"),
+            ColumnDefinition("window_end", "DateTime64(3, 'UTC')"),
+            ColumnDefinition("created_at", "DateTime64(3, 'UTC')"),
+        ],
+        primary_key=["metric_name", "linked_metric"],
+        engine="ReplacingMergeTree(created_at)",
+        order_by=["metric_name", "linked_metric"],
+        version_column="created_at",
+    )
+
+
 # Table names as constants
 TABLE_DATAPOINTS = "_dtk_datapoints"
 TABLE_DETECTIONS = "_dtk_detections"
@@ -398,6 +443,7 @@ TABLE_ALERT_STATES = "_dtk_alert_states"
 TABLE_AUTOTUNE_RUNS = "_dtk_autotune_runs"
 TABLE_JOBS = "_dtk_jobs"
 TABLE_AUDIT_LOG = "_dtk_audit_log"
+TABLE_METRIC_LINKS = "_dtk_metric_links"
 
 # Map of table names to model factories
 INTERNAL_TABLES = {

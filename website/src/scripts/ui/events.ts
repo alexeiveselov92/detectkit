@@ -40,6 +40,7 @@ const ROLE_LABEL: Record<string, string> = {
   part: 'part',
   same_source: 'same source',
   lineage: 'family',
+  co_anomaly: 'breaks with it (learned)',
 };
 
 const ms = (iso: string): number => Date.parse(iso);
@@ -98,7 +99,11 @@ function detailHtml(d: EventDetail): string {
               ? `one family${e.measure ? ` (measure ${esc(e.measure)})` : ''}`
               : e.reason === 'same_source'
                 ? `same source table${e.tables && e.tables.length ? ` ${esc(e.tables.join(', '))}` : ''}`
-                : esc(e.reason);
+                : e.reason === 'co_anomaly'
+                  ? `learned link: ${esc(e.to ?? e.b)} broke with ${esc(e.from ?? e.a)} in ${
+                      e.share != null ? Math.round(e.share * 100) + '% of its episodes' : 'its episodes'
+                    }${e.lift != null ? `, ${e.lift.toFixed(1)}× chance` : ''}`
+                  : esc(e.reason);
           return `<li><b>${esc(e.a)}</b> ↔ <b>${esc(e.b)}</b>: ${why}</li>`;
         })
         .join('')

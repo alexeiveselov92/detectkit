@@ -371,6 +371,7 @@ function buildAlertsList(payload: ReportPayload, onClick: (al: ReportAlert) => v
 // ----------------------------------------------------------------------------
 
 function roleLabel(role: string): string {
+  if (role === 'co_anomaly') return 'learned link';
   return role.replace(/_/g, ' ');
 }
 

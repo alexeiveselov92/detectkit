@@ -19,6 +19,7 @@ dtk serve                       # Hosted platform: the MCP tools over HTTP, many
 dtk test-alert <metric>         # Test alert channels
 dtk unlock --select <selector>  # Clear a stuck pipeline lock
 dtk lineage [--json]            # Show and validate the metric families
+dtk correlate [--window 30d]    # Learn co-anomaly links between metrics
 dtk clean --select <selector>   # Prune data that no longer matches configs
 dtk --version                   # Show version
 dtk --help                      # Show help
@@ -1405,6 +1406,43 @@ dtk lineage --json    # {lineage, metrics, families, undeclared, errors, warning
 
 Exit code: `0` valid, `1` a lineage error, `2` not in a project. Gate automatic
 metric onboarding on it before generated metrics are merged.
+
+### `dtk correlate`
+
+Learn **co-anomaly links**: pairs of metrics that break together more often than
+chance, with no declared relation. Run it on a schedule (for example daily) after
+`dtk run`.
+
+For every ordered pair A → B of enabled metrics that share a
+[correlation scope](../guides/configuration.md#correlation-object-optional) and are
+**not** in one lineage family, it takes the share of A's alert-like episodes (the alert
+quorum held for at least the block's `consecutive_anomalies` points; no-data episodes
+never count) that a B episode overlaps (± 2 points), and compares it with 200 circular
+shifts of B's history. A link is kept when A has at least 5 episodes, `p < 0.01` and
+lift (share over chance) is at least 2. It also records the median lag (B onset minus A
+onset). The result is deterministic.
+
+Each run **replaces** the whole `_dtk_metric_links` table, so a link that stopped holding
+disappears. The table is created only by this command. It takes no pipeline lock and
+never touches detectors, alerts or ids.
+
+| Option | Description |
+|---|---|
+| `--window 7d\|30d\|90d\|all` | History to learn from (default `30d`) |
+| `--profile P` | Profile to use |
+| `--dry-run` | Compute and print, write nothing |
+| `--json` | One summary on stdout (`schema_version: 1`; `links`, `written`, `metrics_scanned`, `learned_links_enabled`); human logs go to stderr |
+
+```bash
+dtk correlate --dry-run
+dtk correlate --window 90d --json
+```
+
+Exit code: `0` success, `1` failure (project, database, or no stored datapoints in the
+window, in which case nothing is written), `2` usage error. Links are read through
+`get_related_metrics` (`learned`); with
+[`correlation.learned_links: true`](../guides/configuration.md#correlation-object-optional)
+they also join anomaly events.
 
 ### `dtk clean`
 

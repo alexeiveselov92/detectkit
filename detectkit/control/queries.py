@@ -529,8 +529,40 @@ def get_related_metrics(project: ProjectHandle, name: str) -> dict[str, Any]:
         "sources_error": my_error,
         "shared_tables": sorted(t for t in shared if t in set(my_tables or [])),
         "same_source": same_source,
+        "learned": _learned_for(project, name),
         "scope_metrics": len(peers),
     }
+
+
+def _learned_for(project: ProjectHandle, name: str) -> list[dict[str, Any]]:
+    """*name*'s learned co-anomaly links, both directions (``[]`` without the table)."""
+    internal = project.internal
+    if internal is None:
+        return []
+    with project.lock:
+        rows = internal.load_metric_links()
+    out = []
+    for r in rows:
+        if name not in (r["metric_name"], r["linked_metric"]):
+            continue
+        outgoing = r["metric_name"] == name
+        out.append(
+            {
+                "metric": r["linked_metric"] if outgoing else r["metric_name"],
+                # out: the other metric breaks when this one does; in: the reverse
+                "direction": "out" if outgoing else "in",
+                "share": num_or_none(r["share"]),
+                "lift": num_or_none(r["lift"]),
+                "p_value": num_or_none(r["p_value"]),
+                "episodes": int(r["episodes"]),
+                "co_episodes": int(r["co_episodes"]),
+                "lag_seconds": num_or_none(r.get("lag_seconds")),
+                "learned_at": to_iso(r.get("created_at")),
+                "window_start": to_iso(r.get("window_start")),
+                "window_end": to_iso(r.get("window_end")),
+            }
+        )
+    return sorted(out, key=lambda x: (x["metric"], x["direction"]))
 
 
 # ---------------------------------------------------------------------------
@@ -541,9 +573,16 @@ _EVENTS_HARD_CAP = 500
 
 
 def _event_episodes(
-    project: ProjectHandle, window: str, selector: str
+    project: ProjectHandle,
+    window: str,
+    selector: str,
+    spans: dict[str, tuple[datetime, datetime, int]] | None = None,
 ) -> tuple[list[Any], list[Any], int]:
-    """Every in-scope (and selected) enabled metric's episodes over *window*."""
+    """Every in-scope (and selected) enabled metric's episodes over *window*.
+
+    *spans*, when given, is filled with each scanned metric's
+    ``(window start, window end, interval seconds)``.
+    """
     from detectkit.control.events import metric_episodes  # noqa: PLC0415
     from detectkit.control.overview import (  # noqa: PLC0415
         _configured_detector_ids,
@@ -575,6 +614,8 @@ def _event_episodes(
             ids = _configured_detector_ids(config)
             rows = _load_window_detections(internal, config.name, ids, start, to_exclusive)
         scanned += 1
+        if spans is not None:
+            spans[config.name] = (start, end, interval)
         records = [record_from_row(r) for r in rows]
         value_at = {
             np.datetime64(t, "ms"): num_or_none(v)
@@ -699,6 +740,36 @@ def get_anomaly_event(project: ProjectHandle, event_id: str, window: str = "7d")
         f"no anomaly event {event_id!r} in window {window!r}. An id depends on the "
         "event's start and members, so list_anomaly_events with the same window again."
     )
+
+
+def learn_project_links(project: ProjectHandle, window: str = "30d") -> dict[str, Any]:
+    """Learn co-anomaly links over *window* (RFC 0002 phase 3a); writes nothing.
+
+    Returns ``{"links": [Link, …], "metrics_scanned": n, "pairs_skipped_lineage": k}``.
+    """
+    from detectkit.config.lineage import structural_relations  # noqa: PLC0415
+    from detectkit.control.links import learn_links  # noqa: PLC0415
+    from detectkit.control.relations import scope_peers  # noqa: PLC0415
+
+    spans: dict[str, tuple[datetime, datetime, int]] = {}
+    episodes, configs, scanned = _event_episodes(project, window, "*", spans)
+    family = {
+        frozenset({c.name, r["metric"]})
+        for c in configs
+        for r in structural_relations(c.name, configs)
+    }
+    same_scope = scope_peers(project, configs)
+    min_points: dict[str, int] = {}
+    for config in configs:
+        block = next((a for a in (config.alerting or []) if a.enabled), None)
+        min_points[config.name] = block.consecutive_anomalies if block else 1
+    links = learn_links(
+        episodes,
+        spans,
+        min_points,
+        lambda a, b: frozenset({a, b}) in family or not same_scope(a, b),
+    )
+    return {"links": links, "metrics_scanned": scanned, "lineage_pairs_skipped": len(family)}
 
 
 def metric_report_events(project: ProjectHandle, name: str, window: str) -> list[dict[str, Any]]:

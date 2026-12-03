@@ -139,6 +139,10 @@ class ProjectCorrelationConfig(BaseModel):
     that share a scope, and a shared-dimension table is judged per scope.
     Declared ``lineage`` crosses scopes: it is a statement, not an inference.
     Unset or empty, the whole project is one scope (the default).
+
+    ``learned_links`` lets the links ``dtk correlate`` learned join anomaly events as
+    ``co_anomaly`` edges (RFC 0002 phase 3a). Off by default: the links are shown by
+    ``get_related_metrics`` but never group anything.
     """
 
     scope_tags: list[str] = Field(
@@ -146,6 +150,14 @@ class ProjectCorrelationConfig(BaseModel):
         description=(
             "Metric tags that split the project into correlation scopes. Unset: "
             "the whole project is one scope."
+        ),
+    )
+
+    learned_links: bool = Field(
+        default=False,
+        description=(
+            "Let links learned by `dtk correlate` join anomaly events as "
+            "`co_anomaly` edges. Off: they are shown, never used to group."
         ),
     )
 

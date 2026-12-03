@@ -82,7 +82,9 @@ never reads it. When the user generates metrics in bulk, write `lineage` on each
 On a big project, the project-level `correlation: {scope_tags: [product_a, ...]}`
 splits same-source relations and event neighbours into scopes: a metric belongs to the
 scope of each listed tag in its `tags` (none listed = one shared "rest" scope).
-Declared `lineage` crosses scopes. Metadata only.
+Declared `lineage` crosses scopes. Metadata only. `correlation.learned_links: true`
+(default false) lets links learned by `dtk correlate` join anomaly events as
+`co_anomaly` edges; off, they are only shown by `get_related_metrics`.
 
 `false_alert_budget` is a per-metric **target false-alert rate** (a fraction in
 `(0, 1]`) the `dtk tune` cockpit gently flags when exceeded. It overrides the

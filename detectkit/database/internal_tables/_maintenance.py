@@ -13,6 +13,7 @@ from detectkit.database.tables import (
     TABLE_ALERT_STATES,
     TABLE_DATAPOINTS,
     TABLE_DETECTIONS,
+    TABLE_METRIC_LINKS,
     TABLE_METRICS,
     TABLE_TASKS,
 )
@@ -52,6 +53,11 @@ class _MaintenanceMixin(_InternalTablesBase):
             query = f"SELECT count(*) AS cnt FROM {full_table_name} WHERE metric_name = %(m)s"
             result = self._manager.execute_query(query, {"m": metric_name})
             counts[table] = int(result[0]["cnt"]) if result else 0
+        # Learned links (`dtk correlate`) live in their own optional table and name
+        # the metric on either side.
+        links = self.count_metric_links(metric_name)  # type: ignore[attr-defined]
+        if links:
+            counts[TABLE_METRIC_LINKS] = links
         return counts
 
     def purge_metric(self, metric_name: str) -> None:
@@ -65,3 +71,4 @@ class _MaintenanceMixin(_InternalTablesBase):
             self._manager.delete_rows(
                 full_table_name, "metric_name = %(m)s", {"m": metric_name}, sync=True
             )
+        self.purge_metric_links(metric_name)  # type: ignore[attr-defined]

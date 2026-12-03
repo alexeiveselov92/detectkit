@@ -301,8 +301,43 @@ correlation:
     carries, else in one "rest" scope. Same-source relations, the shared-dimension
     rule and `also_anomalous` work within a scope; **declared lineage crosses
     scopes** (it is a statement, not an inference). Unset: one scope, as before.
-- [ ] **Phase 3 — Learned links.**
-  - `dtk correlate`, `_dtk_metric_links`, `co_anomaly` edges;
-  - the "looks derived" lint and the `dtk lineage check` gate.
+- [ ] **Phase 3 — Learned links.** Split in two releases.
+  - [ ] **3a · `dtk correlate`, `_dtk_metric_links`, `co_anomaly` edges.** Design as
+    built (it refines section 3):
+    - **The unit** is an anomaly episode of the events read (quorum of the first
+      enabled alerting block, one gap bridged) that lasts at least that block's
+      `consecutive_anomalies` points — about what alerts, as in the phase 0 audit,
+      without the one-point blips a noisy metric makes by the hundred. No-data
+      episodes don't teach links: an outage co-occurs with everything on one
+      database, which is infrastructure, not product behaviour.
+    - **The test**, per ordered pair A → B in one scope with no lineage relation:
+      the share of A's episodes that a B episode overlaps (± 2 points), against
+      200 circular shifts of B's coverage by one day to (window − one day), on a
+      grid of the finer of the two intervals. Kept when A has ≥ 5 episodes,
+      p < 0.01 and lift ≥ 2 (the phase 0 constants). The lag is the median of
+      B's onset minus A's over the overlapping pairs. The RNG is seeded from the
+      pair, so a rerun on the same data gives the same links.
+    - **Never inside a family** (pairs with a `lineage` relation are skipped), and
+      never across scopes. Same-source pairs are learned: they already join
+      events, and the link adds evidence and the lag.
+    - **`dtk correlate [--window 30d] [--dry-run] [--json] [--profile]`** learns
+      over the whole project's enabled metrics and **replaces** the table's rows
+      (a link that stopped holding disappears). Exit 0 / 1 / 2. No pipeline lock: it
+      reads the stored state and writes only its own table.
+    - **`_dtk_metric_links`** (`metric_name` → `linked_metric`, share, lift,
+      p-value, episodes, lag, the learning window, `created_at`) is created only by
+      `dtk correlate`, never by `ensure_tables()`. `dtk clean` removes rows for a
+      purged metric on either side.
+    - **Reads.** `get_related_metrics` gains `learned` (both directions, with the
+      evidence; empty without the table). Events use a learned link as a
+      `co_anomaly` edge only under the project's `correlation.learned_links: true`
+      (default off); lineage and same-source still win when they hold.
+    - **Checked against the phase 0 prototype** (`benchmarks/correlation_audit.py`
+      `learn_links`, 8 seeds, the audit's alerts as episodes): 279 links against
+      283, 268 shared (Jaccard 0.91). Every disagreement is a boundary case (few
+      episodes, p near 0.01 under a different RNG and shift range). There are 0
+      structural links on either side, and cross-measure recall is equal or
+      higher on 8 of 8 seeds.
+  - [ ] **3b · the "looks derived" lint and the `dtk lineage check` gate.**
 - [ ] **Phase 4 — Alert grouping** (opt-in): slice inhibition, incident follow-ups,
   incident state.

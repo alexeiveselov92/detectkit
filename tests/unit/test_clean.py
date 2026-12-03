@@ -94,17 +94,31 @@ class TestMaintenanceHelpers:
         assert mock_manager.execute_query.call_count == len(METRIC_KEYED_TABLES)
 
     def test_count_metric_rows(self, internal_manager, mock_manager):
+        mock_manager.table_exists.return_value = False  # no learned links table
         mock_manager.execute_query.side_effect = lambda *a, **k: [{"cnt": 7}]
         counts = internal_manager.count_metric_rows("gone")
         assert set(counts.keys()) == set(METRIC_KEYED_TABLES)
         assert all(v == 7 for v in counts.values())
 
     def test_purge_metric_deletes_every_table(self, internal_manager, mock_manager):
+        mock_manager.table_exists.return_value = False  # no learned links table
         internal_manager.purge_metric("gone")
         assert mock_manager.delete_rows.call_count == len(METRIC_KEYED_TABLES)
         for call in mock_manager.delete_rows.call_args_list:
             assert "metric_name = %(m)s" in call[0][1]
             assert call.kwargs["sync"] is True
+
+    def test_learned_links_are_counted_and_purged_on_either_side(
+        self, internal_manager, mock_manager
+    ):
+        mock_manager.table_exists.return_value = True
+        mock_manager.execute_query.side_effect = lambda *a, **k: [{"cnt": 2}]
+        counts = internal_manager.count_metric_rows("gone")
+        assert counts["_dtk_metric_links"] == 2
+        internal_manager.purge_metric("gone")
+        last = mock_manager.delete_rows.call_args_list[-1]
+        assert "_dtk_metric_links" in last[0][0]
+        assert "linked_metric = %(m)s" in last[0][1]
 
 
 # ── valid-hash helpers (use the real factory / hashing) ──────────────────────

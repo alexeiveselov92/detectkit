@@ -1959,6 +1959,25 @@ validates every metric and prints the families. Exit 0 / 1 / 2.
   crosses scopes. Without `scope_tags` there is one scope and every output is as
   before.
 
+**Learned links (RFC 0002 phase 3a).** `control/links.py` (`learn_links`, pure numpy)
+learns directional co-anomaly links A → B:
+- **The unit.** Alert-like anomaly episodes from the events read (quorum ≥ the block's
+  `consecutive_anomalies` points). No-data episodes never count.
+- **The test.** The share of A's episodes a B episode overlaps (± the events'
+  tolerance), on the finer of the two grids over the span both cover. The null is 200
+  circular shifts of B's coverage (one day to span − one day), vectorized through a
+  doubled cumsum, with the RNG seeded from the pair. Kept: ≥ 5 episodes, p < 0.01,
+  lift ≥ 2. Lineage pairs and pairs in no common scope are skipped.
+- **The command.** `queries.learn_project_links` feeds it from `_event_episodes`
+  (which now also reports each metric's span). `dtk correlate`
+  (`cli/commands/correlate.py`) **replaces** `_dtk_metric_links`. The `_links.py`
+  mixin creates the table only on demand (`ensure_links_table`), never via
+  `ensure_tables()`, and every reader treats a missing table as no links.
+- **Reads.** `get_related_metrics` returns `learned` (both directions).
+  `relations.relation_pairs` adds `co_anomaly` pairs (strongest lift per pair) only
+  under `correlation.learned_links`, and same-source then lineage override them.
+- **Clean.** `dtk clean` purges links naming an orphan on either side.
+
 ## Key design decisions
 
 1. **Generic database manager** — `BaseDatabaseManager` exposes only universal

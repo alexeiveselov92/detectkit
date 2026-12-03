@@ -447,9 +447,15 @@ export interface EventMember extends EventMemberBrief {
 export interface EventEdge {
   a: string;
   b: string;
-  reason: 'lineage' | 'same_source' | string;
+  reason: 'lineage' | 'same_source' | 'co_anomaly' | string;
   measure?: string;
   tables?: string[];
+  /** co_anomaly: the learned link's direction and evidence (`dtk correlate`) */
+  from?: string;
+  to?: string;
+  share?: number;
+  lift?: number;
+  lag_seconds?: number | null;
 }
 
 export interface EventNeighbour {

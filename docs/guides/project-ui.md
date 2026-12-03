@@ -163,7 +163,8 @@ as the MCP tool [`list_anomaly_events`](mcp.md#tools).
 streaks of metrics that overlap in time **and** are related by structure:
 - a declared [`lineage`](configuration-metrics.md#lineage-object-optional) family: a
   total and its slices, or a ratio and its parts;
-- or a source table their SQL shares.
+- or a source table their SQL shares;
+- or, with [`correlation.learned_links`](configuration.md#correlation-object-optional) on, a link [`dtk correlate`](../reference/cli.md#dtk-correlate) learned, shown as "learned link: B broke with A in N% of its episodes, X× chance".
 
 **Each row** shows:
 - when it happened and how long it lasted;

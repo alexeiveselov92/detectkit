@@ -128,6 +128,18 @@ is a statement, not an inference. Unset or empty, the whole project is one scope
 Entries must be non-empty strings; duplicates are dropped. It is read-only metadata:
 load, detect, alert, ids and alert decisions never read it.
 
+```yaml
+correlation:
+  learned_links: true     # default false
+```
+
+`learned_links` lets the co-anomaly links that [`dtk correlate`](../reference/cli.md#dtk-correlate)
+learned join anomaly events as `co_anomaly` edges (the evidence carries the share, lift
+and lag). Declared lineage and same-source edges still win where they hold. Off, the
+links are only shown by `get_related_metrics`, never used to group. They are advisory:
+they cover cross-measure relations nothing declares, and are never learned inside a
+lineage family.
+
 #### `error_alerting` (object, optional)
 
 Project-scoped error alerting. Catches any exception

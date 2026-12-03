@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-03
+
+Adds learned co-anomaly links (RFC 0002 phase 3a): `dtk correlate` learns which
+metrics tend to break together although nothing declares it. Advisory: the links group
+anomaly events only under `correlation: {learned_links: true}`. Without that flag,
+configs, stored tables, `detector_id` / `alert_config_id`, alert decisions and event
+grouping behave as in 0.74.0. `ensure_tables()` creates no new table.
+
+### Added
+- **`dtk correlate [--window 30d] [--dry-run] [--json] [--profile]`** — the learning
+  rule:
+  - For every ordered pair A → B of enabled metrics in one correlation scope and not
+    in one lineage family, it tests whether B's anomaly episodes overlap A's more
+    often than chance.
+  - The unit is an alert-like episode: the alert quorum held for at least the block's
+    `consecutive_anomalies` points. No-data episodes never count.
+  - The null is 200 circular shifts of B's history. A link is kept with at least 5
+    episodes, p < 0.01 and a lift of 2 or more (the phase 0 audit's constants), and
+    it records the median lag.
+  - Deterministic.
+
+  Each run **replaces** the new `_dtk_metric_links` table (only this command creates
+  it). It takes no pipeline lock. `--json` prints one summary on stdout
+  (`schema_version: 1`). Exit 0 / 1 / 2; a window with no stored data exits 1 and
+  writes nothing.
+- **`learned` in `get_related_metrics`** (MCP stdio, hosted, `/api/v1`):
+  - each link in both directions, with share, lift, p-value, episodes and lag;
+  - `[]` when links were never learned.
+- **`correlation.learned_links: true`** makes learned links join anomaly events as
+  `co_anomaly` edges (member role `co_anomaly`; the evidence rides on the edge).
+  Lineage and same-source edges still win. The `dtk ui` / platform Events view and
+  the metric report name such an edge a "learned link".
+
+### Changed
+- `dtk clean --orphaned-metrics` also removes learned links that name a purged metric
+  on either side (when the table exists).
+
 ## [0.74.0] - 2026-12-03
 
 Finishes RFC 0002 phase 2: the per-metric report shows the anomaly events a metric

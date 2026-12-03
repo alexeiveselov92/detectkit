@@ -320,3 +320,23 @@ listed tag it carries, else in one "rest" scope). Decided:
   ui`, `dtk serve`). `build_report_payload` stays project-free, so `dtk run --report`
   (often one selected metric) is unchanged rather than showing a misleadingly empty
   list.
+
+
+## 2026-12-03 · Learned links: alert-like episodes, replaced each run, opt-in to group (RFC 0002 phase 3a)
+
+`dtk correlate` learns co-anomaly links. Decided:
+- **The unit is an alert-like episode**: the alert quorum held for at least the block's
+  `consecutive_anomalies` points. That is the audit's unit (alerts), without its
+  cooldown. Raw episodes were rejected because a noisy metric makes one-point blips by
+  the hundred (the phase 2 smoke saw 150 in 30 days), which dilutes the lift.
+- **No-data episodes never teach a link.** An outage co-occurs with every metric on one
+  database. That is infrastructure, and the same-source edge already covers it.
+- **Same-source pairs are learned; lineage pairs are not.** A same-source link adds
+  evidence and the lag at no risk. Inside a family it would be the false evidence the
+  RFC exists to prevent.
+- **Each run replaces the table**, so a link that stopped holding disappears. A run
+  over a window with no stored data writes nothing, so a wrong `--profile` can't wipe
+  the set.
+- **Grouping by learned links is opt-in** (`correlation.learned_links`). Links are
+  statistics and can be wrong, so turning them on changes which events people see.
+  Off, they are evidence in `get_related_metrics` only.

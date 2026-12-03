@@ -142,21 +142,53 @@ def relation_pairs(
 ) -> dict[frozenset[str], dict[str, Any]]:
     """Every related pair in *configs*: ``{frozenset({a, b}): {reason, detail}}``.
 
-    ``reason`` is ``lineage`` (one family, or a ratio and its parts) or
-    ``same_source`` (a common non-shared table, within a scope); lineage wins when
-    both hold.
+    ``reason`` is ``lineage`` (one family, or a ratio and its parts),
+    ``same_source`` (a common non-shared table, within a scope) or — only under the
+    project's ``correlation.learned_links`` — ``co_anomaly`` (a link ``dtk correlate``
+    learned, in either direction). Lineage wins, then same source.
     """
     from detectkit.config.lineage import structural_relations  # noqa: PLC0415
 
     pairs: dict[frozenset[str], dict[str, Any]] = {}
+    for key, evidence in _learned_pairs(project, configs).items():
+        pairs[key] = {"reason": "co_anomaly", **evidence}
     for index in scope_source_indexes(project, configs).values():
         for name in index.sources:
             for other, tables in index.same_source(name).items():
-                pairs.setdefault(
-                    frozenset({name, other}), {"reason": "same_source", "tables": tables}
-                )
+                key = frozenset({name, other})
+                if pairs.get(key, {}).get("reason") != "same_source":
+                    pairs[key] = {"reason": "same_source", "tables": tables}
     for config in configs:
         for rel in structural_relations(config.name, configs):
             key = frozenset({config.name, rel["metric"]})
             pairs[key] = {"reason": "lineage", "measure": rel.get("measure")}
     return pairs
+
+
+def _learned_pairs(
+    project: ProjectHandle, configs: list[MetricConfig]
+) -> dict[frozenset[str], dict[str, Any]]:
+    """Learned links as undirected pairs (strongest lift kept), when the project opts in."""
+    internal = project.internal
+    if internal is None or not project.project_config.correlation.learned_links:
+        return {}
+    names = {config.name for config in configs}
+    with project.lock:
+        rows = internal.load_metric_links()
+    out: dict[frozenset[str], dict[str, Any]] = {}
+    for r in rows:
+        a, b = r["metric_name"], r["linked_metric"]
+        if a not in names or b not in names:
+            continue
+        key = frozenset({a, b})
+        lift = float(r["lift"])
+        if key in out and out[key]["lift"] >= lift:
+            continue
+        out[key] = {
+            "from": a,
+            "to": b,
+            "share": round(float(r["share"]), 4),
+            "lift": round(lift, 3),
+            "lag_seconds": None if r.get("lag_seconds") is None else float(r["lag_seconds"]),
+        }
+    return out

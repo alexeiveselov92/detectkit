@@ -123,8 +123,12 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         together); tables most of the project reads (``shared_tables``, e.g. a
         calendar grid) don't count. ``sources_error`` says why tables are
         unknown (no ``sqlglot``: ``pip install 'detectkit[osi]'``, or SQL that
-        doesn't parse). Relations learned from co-anomaly history are not
-        here. Raises if ``name`` isn't in this server's session scope.
+        doesn't parse). ``learned`` lists co-anomaly links ``dtk correlate``
+        learned from history (evidence, not structure): ``direction`` ``out``
+        = the other metric tends to break when this one does, ``in`` = the
+        reverse, with ``share``, ``lift`` over chance, ``p_value`` and the
+        typical ``lag_seconds``; empty when links were never learned. Raises
+        if ``name`` isn't in this server's session scope.
         """,
     "list_anomaly_events": """What broke, grouped into EVENTS across metrics — newest first, over ``window``.
 
@@ -132,7 +136,9 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         are related by structure: one ``lineage`` family (a total and its
         slices; a ratio and its parts) or a common source table. The
         ``headline`` is the family's total when it's in the event, else the
-        largest deviation. Overlap alone never merges: metrics that were
+        largest deviation. When the project sets
+        ``correlation.learned_links: true``, a link ``dtk correlate`` learned
+        joins too (role/edge ``co_anomaly``). Overlap alone never merges: metrics that were
         anomalous at the same time without a structural link are listed in
         ``also_anomalous`` (worth a look, not proof of one cause). Each
         member says its ``role`` and whether it actually ``alerted``.
@@ -152,7 +158,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         member's episode (start/end/points/direction/``deviation`` relative
         to the expected band center, ``alerted``, ``open``), for a slice its
         ``share_of_headline_deviation`` (which slice the event lives in), the
-        ``edges`` that joined them (``lineage`` / ``same_source``), and the
+        ``edges`` that joined them (``lineage`` / ``same_source`` /
+        ``co_anomaly`` with the learned evidence), and the
         ``also_anomalous`` neighbours with their own event ids.
         """,
     "get_server_info": """Get this server's identity: detectkit version, project, profile/backend, scope.

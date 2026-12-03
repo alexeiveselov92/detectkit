@@ -562,6 +562,46 @@ def lineage(as_json: bool):
 
 @cli.command()
 @click.option(
+    "--window",
+    default="30d",
+    show_default=True,
+    type=click.Choice(["7d", "30d", "90d", "all"]),
+    help="How much stored history to learn from",
+)
+@click.option(
+    "--profile", default=None, help="Profile from profiles.yml (default: default_profile)"
+)
+@click.option("--dry-run", is_flag=True, help="Print the links without writing _dtk_metric_links")
+@click.option("--json", "as_json", is_flag=True, help="Print one JSON summary on stdout")
+def correlate(window: str, profile: str | None, dry_run: bool, as_json: bool):
+    """
+    Learn which metrics tend to break together (co-anomaly links).
+
+    For every pair of enabled metrics in one correlation scope and not in one
+    lineage family, it tests whether B's anomaly episodes overlap A's more often
+    than chance (circular shifts of B's history), and keeps the pairs with at
+    least 5 episodes, p < 0.01 and a lift of 2 or more, with the typical lag.
+    The result replaces `_dtk_metric_links`. Advisory: `get_related_metrics`
+    shows the links; they join anomaly events only under
+    `correlation: {learned_links: true}`. Takes no pipeline lock.
+
+    Exit code: 0 success, 1 failure (project, database, no stored data in the
+    window), 2 usage error.
+
+    Examples:
+        dtk correlate
+        dtk correlate --window 90d --dry-run
+        dtk correlate --json
+    """
+    from detectkit.cli.commands.correlate import run_correlate
+
+    rc = run_correlate(window=window, profile=profile, dry_run=dry_run, as_json=as_json)
+    if rc:
+        raise SystemExit(rc)
+
+
+@cli.command()
+@click.option(
     "--select",
     "-s",
     help="Selector for metrics whose stale detector/alert data to prune (name, path, or tag)",

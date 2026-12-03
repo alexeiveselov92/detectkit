@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-03
+
+Adds the "looks derived" lint and the `dtk lineage check` gate (RFC 0002 phase 3b).
+Lineage stays declared, never inferred; the lint flags undeclared pairs whose numbers
+look structural, so someone declares the lineage or confirms the pair independent.
+Read-only: configs, stored tables, `detector_id` / `alert_config_id`, alert decisions
+and event grouping behave as in 0.75.0, and `dtk lineage` / `dtk lineage --json` print
+what they printed before.
+
+### Added
+- **`dtk lineage check [--window 30d] [--profile] [--json]`** — the static check of
+  `dtk lineage`, plus the lint over the stored series:
+  - it compares every pair of enabled metrics that share a correlation scope, have no
+    lineage relation, run on the same interval and aren't confirmed independent;
+  - **contained** — the smaller is at most the larger at 99 % of points with a stable
+    share (spread at most 5 % of the median share): it looks like a slice;
+  - **moves together** — the seasonal residuals (against the same hour of day over the
+    trailing week) correlate at 0.95 or more;
+  - the thresholds are the phase 0 audit's. On its 8 synthetic products the lint flags
+    exactly the prototype's 9 pairs. It is a net, not a guarantee: a minor slice looks
+    unrelated (Case C-003).
+
+  Exit 0 when clean (or when there is no stored state yet: the lint is then skipped),
+  1 on a lineage error, a flagged pair or a database failure, 2 on a usage error.
+  `--json` prints one summary on stdout (`schema_version: 1`).
+- **`correlation.independent: [[a, b], …]`** (project) — pairs someone checked and
+  confirmed unrelated; the lint stops flagging them. An entry naming an undefined
+  metric is reported as a stale confirmation.
+- **`looks_derived` in `get_related_metrics`** (MCP stdio, hosted, `/api/v1`): the
+  lint over the last 30 days for that metric's pairs, with the role (`part`, `whole`,
+  `moves_together`) and the evidence. `[]` without stored state.
+
 ## [0.75.0] - 2026-12-03
 
 Adds learned co-anomaly links (RFC 0002 phase 3a): `dtk correlate` learns which

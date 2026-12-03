@@ -17,6 +17,7 @@ Run all commands from a project directory (the one containing
 | `dtk unlock --select <sel>` | Clear a stuck pipeline lock |
 | `dtk clean --select <sel>` | Prune internal data that no longer matches the config |
 | `dtk lineage [--json]` | Show the metric families (declared `lineage`) and validate them over the whole project; exit 1 on an error — the gate for generated metrics |
+| `dtk lineage check [--window 7d\|30d\|90d\|all] [--profile P] [--json]` | `dtk lineage` plus a read-only lint of stored series: flags undeclared pairs (same scope and interval, not under `correlation.independent`) that look derived (one <= the other at 99% of points with a stable share, or seasonal residuals correlating >= 0.95). A net, not a guarantee. Fix by declaring `lineage` or listing the pair in `correlation: {independent: [[a, b]]}`. Exit 1 on a lineage error, flagged pair or DB failure; gate onboarding on it |
 | `dtk correlate [--window 7d\|30d\|90d\|all] [--dry-run] [--json]` | Learn co-anomaly links (metrics in a shared scope but not one lineage family that break together more than chance) into `_dtk_metric_links`; replaces the table each run, no pipeline lock; run it on a schedule after `dtk run`; exit 1 on failure |
 | `dtk osi import <model>` | Scaffold a native metric from an OSI semantic-model metric (see "OSI interop") |
 | `dtk osi export` | Publish metrics into an OSI fragment (config in `custom_extensions[detectkit]`) |
@@ -410,7 +411,7 @@ runs, no schema creation. Thirteen tools: `list_metrics`, `get_metric`,
 `query_detections`, `replay_alerts` (reconstructs the alert timeline the same
 way `dtk run --report` does — never reads `_dtk_alert_states`, never
 dispatches), `get_autotune_history`, `get_incidents`, `get_related_metrics`
-(a metric's family by declared `lineage` + metrics reading the same table + `learned` co-anomaly links from `dtk correlate`),
+(a metric's family by declared `lineage` + metrics reading the same table + `learned` co-anomaly links from `dtk correlate` + `looks_derived`, undeclared pairs that look like a slice or move together),
 `list_anomaly_events` / `get_anomaly_event` (what broke, grouped into events
 across metrics by `lineage` and shared source tables — metrics that only
 overlapped in time are listed as `also_anomalous`, never merged; the project's

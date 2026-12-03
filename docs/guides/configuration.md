@@ -131,6 +131,8 @@ load, detect, alert, ids and alert decisions never read it.
 ```yaml
 correlation:
   learned_links: true     # default false
+  independent:            # pairs confirmed unrelated
+    - [sessions, signups]
 ```
 
 `learned_links` lets the co-anomaly links that [`dtk correlate`](../reference/cli.md#dtk-correlate)
@@ -139,6 +141,13 @@ and lag). Declared lineage and same-source edges still win where they hold. Off,
 links are only shown by `get_related_metrics`, never used to group. They are advisory:
 they cover cross-measure relations nothing declares, and are never learned inside a
 lineage family.
+
+`independent` lists metric pairs you have checked and found unrelated, so
+[`dtk lineage check`](../reference/cli.md#dtk-lineage-check) and the `looks_derived` field of
+`get_related_metrics` stop flagging them as looking derived. Each entry is two
+different metric names (order doesn't matter; duplicates are dropped). An entry naming a
+metric the project doesn't define is reported as a stale confirmation (a warning, not a
+failure). Metadata only.
 
 #### `error_alerting` (object, optional)
 

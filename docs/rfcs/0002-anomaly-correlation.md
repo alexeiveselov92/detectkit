@@ -1,6 +1,6 @@
 # RFC 0002 · Anomaly correlation: metric lineage, incidents, learned links
 
-**Status:** In progress (phase 1 rest, then phase 3) — phase 0 (benchmark) ✅ 2026-12-01 · phase 1 core shipped in v0.71.0 ✅ 2026-12-02 · phase 2 complete: server side v0.72.0, web view v0.73.0, report line + `correlation.scope_tags` v0.74.0 ✅ 2026-12-03 · **Epic:** — · **Cases:** C-003
+**Status:** In progress (phase 1 rest, then phase 4) — phase 0 (benchmark) ✅ 2026-12-01 · phase 1 core shipped in v0.71.0 ✅ 2026-12-02 · phase 2 complete: server side v0.72.0, web view v0.73.0, report line + `correlation.scope_tags` v0.74.0 ✅ 2026-12-03 · phase 3 complete: learned links v0.75.0, "looks derived" lint + `dtk lineage check` v0.76.0 ✅ 2026-12-03 · **Epic:** — · **Cases:** C-003
 
 ## Problem
 
@@ -301,8 +301,8 @@ correlation:
     carries, else in one "rest" scope. Same-source relations, the shared-dimension
     rule and `also_anomalous` work within a scope; **declared lineage crosses
     scopes** (it is a statement, not an inference). Unset: one scope, as before.
-- [ ] **Phase 3 — Learned links.** Split in two releases.
-  - [ ] **3a · `dtk correlate`, `_dtk_metric_links`, `co_anomaly` edges.** Design as
+- [x] **Phase 3 — Learned links.** Split in two releases. ✅ 2026-12-03
+  - [x] **3a · `dtk correlate`, `_dtk_metric_links`, `co_anomaly` edges.** ✅ 2026-12-03 (v0.75.0). Design as
     built (it refines section 3):
     - **The unit** is an anomaly episode of the events read (quorum of the first
       enabled alerting block, one gap bridged) that lasts at least that block's
@@ -338,6 +338,25 @@ correlation:
       episodes, p near 0.01 under a different RNG and shift range). There are 0
       structural links on either side, and cross-measure recall is equal or
       higher on 8 of 8 seeds.
-  - [ ] **3b · the "looks derived" lint and the `dtk lineage check` gate.**
+  - [x] **3b · the "looks derived" lint and the `dtk lineage check` gate.** ✅ 2026-12-03
+    (v0.76.0). Design as built:
+    - **The pairs:** enabled metrics in a common scope, with no lineage relation, on
+      the same interval (a derived metric shares its source's grid), not listed under
+      the project's `correlation.independent`, with ≥ 100 common points over the
+      window.
+    - **The flags**, the phase 0 audit's: `contained` (the smaller ≤ the larger at
+      ≥ 99 % of points, share spread ≤ 5 % of the median share) or `moves_together`
+      (seasonal residuals — against the same hour of day over the trailing week —
+      correlating ≥ 0.95). On the audit's 8 synthetic products the lint flags exactly
+      the prototype's 9 pairs (8 structural, 1 not).
+    - **`dtk lineage check [--window 30d] [--profile] [--json]`** runs the static
+      check, then the lint over a read-only handle. Exit 1 on a lineage error or a
+      flag, 0 when clean; no stored state skips the lint. `dtk lineage` became a
+      group, with its listing unchanged.
+    - **Confirming** a pair is `correlation.independent: [[a, b]]`; an entry naming
+      an undefined metric is reported as stale.
+    - **Reads:** `get_related_metrics.looks_derived` (30 days, that metric's pairs,
+      role `part` / `whole` / `moves_together`). The `dtk ui` web view doesn't show it
+      yet.
 - [ ] **Phase 4 — Alert grouping** (opt-in): slice inhibition, incident follow-ups,
   incident state.

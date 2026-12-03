@@ -19,6 +19,7 @@ dtk serve                       # Hosted platform: the MCP tools over HTTP, many
 dtk test-alert <metric>         # Test alert channels
 dtk unlock --select <selector>  # Clear a stuck pipeline lock
 dtk lineage [--json]            # Show and validate the metric families
+dtk lineage check [--window 30d] # Lineage check + flag undeclared pairs that look derived
 dtk correlate [--window 30d]    # Learn co-anomaly links between metrics
 dtk clean --select <selector>   # Prune data that no longer matches configs
 dtk --version                   # Show version
@@ -1405,7 +1406,76 @@ dtk lineage --json    # {lineage, metrics, families, undeclared, errors, warning
 ```
 
 Exit code: `0` valid, `1` a lineage error, `2` not in a project. Gate automatic
-metric onboarding on it before generated metrics are merged.
+metric onboarding on it before generated metrics are merged
+(see [`dtk lineage check`](#dtk-lineage-check) for the stricter gate).
+
+#### `dtk lineage check`
+
+The `dtk lineage` static check **plus** a "looks derived" lint over the stored series.
+Lineage is declared, never inferred, so a project that declares none has no families
+and related metrics can't be grouped. The lint is the net under that rule.
+
+It reads the stored `_dtk_datapoints` (read-only: it opens the state read-only and
+never writes) of every pair of enabled metrics that share a
+[correlation scope](../guides/configuration.md#correlation-object-optional), have **no
+declared lineage relation**, are on the **same interval** and aren't listed under
+[`correlation.independent`](../guides/configuration.md#correlation-object-optional). It
+needs at least 100 common points, and flags a pair when either holds:
+
+- `contained`: the smaller metric is at most the larger at 99% or more of the points,
+  with a stable share (the median absolute deviation of the share is at most 5% of the
+  median share). It looks like a slice of the other.
+- `moves_together`: the seasonal residuals correlate at 0.95 or more. A residual is the
+  value over the median of the same hour of day across the trailing week, minus 1
+  (weekday over four weeks for daily metrics).
+
+It is a net, not a guarantee: it catches a dominant slice and misses a minor one,
+which only a declaration can tell.
+
+| Option | Description |
+|---|---|
+| `--window 7d\|30d\|90d\|all` | Stored history to lint (default `30d`) |
+| `--profile P` | Profile to use |
+| `--json` | One summary on stdout; human logs go to stderr |
+
+```bash
+dtk lineage check
+dtk lineage check --window 90d --json
+```
+
+```
+looks-derived lint over 30d: 12 metric(s), 40 undeclared pair(s) compared
+1 pair(s) look derived:
+  sessions <-> sessions__web: sessions__web <= sessions at 100.0% of points, share 0.62 +- 3%; residual correlation 0.991
+
+Declare the lineage (`lineage: {measure, slice}` on both), or, once you've checked they are unrelated, list the pair in detectkit_project.yml:
+  correlation:
+    independent:
+      - [sessions, sessions__web]
+```
+
+Exit code: `0` clean (or the lint skipped because there is no stored state yet), `1` a
+static lineage error, a flagged pair or a database failure, `2` usage error or not in a
+project.
+
+`--json` prints `{schema_version: 1, lineage, metrics, errors, warnings, lint, ok}`.
+`lint` is `{window, status: "ran"|"skipped", reason?, metrics_scanned, pairs_compared,
+stale_confirmations, flagged}`, and each `flagged` entry is `{larger, smaller, reasons,
+points, contained, share, share_spread, residual_corr}`.
+
+Fix a flag by declaring [`lineage`](../guides/configuration-metrics.md#lineage-object-optional)
+on both metrics, or, after checking they are unrelated, by listing the pair in
+`detectkit_project.yml`:
+
+```yaml
+correlation:
+  independent:
+    - [sessions, signups]
+```
+
+Entries naming a metric the project doesn't define are reported as
+`stale_confirmations` (a warning, not a failure). The same lint runs per metric in
+`get_related_metrics` (`looks_derived`).
 
 ### `dtk correlate`
 

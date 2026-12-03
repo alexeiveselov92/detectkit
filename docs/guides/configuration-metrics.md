@@ -629,6 +629,15 @@ load/detect/alert pipeline never reads it. Agents see it through the MCP tools
 `get_metric`, `list_metrics` and
 [`get_related_metrics`](mcp.md#tools).
 
+#### `alert_grouping` (boolean, default: true)
+
+Only matters when the project sets
+[`correlation.alert_grouping`](configuration.md#correlation-object-optional). A metric
+with `lineage` is then folded into its family's single message when another member
+fires in the same run; `alert_grouping: false` keeps this metric's alerts standalone.
+It is a metric-level field, not part of the alerting block, so no `alert_config_id`
+changes. See [Grouping alerts by lineage](alerting.md#grouping-alerts-by-lineage-optional).
+
 ### Tuning aids
 
 #### `false_alert_budget` (float, optional)

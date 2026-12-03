@@ -470,6 +470,13 @@ dtk run --select "tag:critical" --json > summary.json
 }
 ```
 
+With project `correlation.alert_grouping` on, the summary additionally carries
+`alerts_folded` per metric (alerts delivered inside another metric's message),
+`totals.alerts_folded` and `alert_groups[]` (`kind, family, channel, lead, members,
+delivered`); `alerts_sent` still counts messages sent for that metric. Without
+grouping the summary is unchanged. Grouped alerts are delivered after the last
+metric, logged as an `ALERT GROUPS` block.
+
 **Fields**:
 - `status` — `"success"` (every metric succeeded), `"failed"` (the run
   completed but at least one metric failed), or `"error"` (a startup failure

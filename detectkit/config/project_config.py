@@ -129,6 +129,46 @@ class ProjectErrorAlertingConfig(BaseModel):
     )
 
 
+class AlertGroupingConfig(BaseModel):
+    """Opt-in alert grouping by declared lineage (RFC 0002 phase 4).
+
+    With it set, the alerts of one lineage family that fire in the same ``dtk run``
+    reach each channel as **one** message, led by the family total, with the other
+    members in an "Also alerting" section. The alert decision, cooldown, recovery and
+    every id stay per metric; only dispatch changes. A metric opts out with its own
+    ``alert_grouping: false``.
+
+    ``window`` and ``max_open`` drive the incident state across runs (phase 4b): how
+    long a resolved incident stays joinable, and how long an incident with no member
+    activity stays open. Phase 4a validates and keeps them.
+    """
+
+    window: str | int = Field(
+        default="30min",
+        description="How long a resolved incident stays joinable (duration or seconds)",
+    )
+    max_open: str | int = Field(
+        default="24h",
+        description="An incident with no member activity this long closes (duration or seconds)",
+    )
+
+    @field_validator("window", "max_open")
+    @classmethod
+    def validate_duration(cls, v: str | int) -> str | int:
+        """A positive duration (``"30min"``, ``"24h"``) or a number of seconds."""
+        from detectkit.core.interval import Interval
+
+        try:
+            seconds = Interval(v).seconds
+        except (ValueError, TypeError) as exc:
+            raise ValueError(
+                f"alert_grouping durations must be like '30min' or '24h': {exc}"
+            ) from exc
+        if seconds <= 0:
+            raise ValueError("alert_grouping durations must be positive")
+        return v
+
+
 class ProjectCorrelationConfig(BaseModel):
     """How metrics are grouped for cross-metric reads (RFC 0002).
 
@@ -162,6 +202,14 @@ class ProjectCorrelationConfig(BaseModel):
         description=(
             "Let links learned by `dtk correlate` join anomaly events as "
             "`co_anomaly` edges. Off: they are shown, never used to group."
+        ),
+    )
+
+    alert_grouping: AlertGroupingConfig | None = Field(
+        default=None,
+        description=(
+            "Opt-in: alerts of one lineage family firing in the same run reach each "
+            "channel as one message led by the total. Unset: every alert goes out alone."
         ),
     )
 

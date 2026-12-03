@@ -128,6 +128,41 @@ class AlertData:
     # template disclose that every timestamp in the message deliberately trails
     # wall-clock by the configured delay. ``None``/0 renders unchanged.
     loading_delay_seconds: int | None = None
+    # Alert grouping (RFC 0002 phase 4, opt-in via correlation.alert_grouping): the
+    # other members of this metric's lineage family carried in the same message.
+    # Empty by default, and every renderer draws the "Also alerting" / "Also
+    # recovered" section only when it is set, so an ungrouped alert is unchanged.
+    group: "list[GroupMember]" = field(default_factory=list)
+    group_family: str | None = None
+
+
+@dataclass
+class GroupMember:
+    """Another member of a lineage family, carried in the lead's message (RFC 0002 phase 4).
+
+    ``alert_data`` is the member's own alert (or recovery), exactly as it would have
+    been sent alone; ``label`` names its slice (``"provider=a"``, empty for a total or
+    a ratio); ``deviation`` is ``(value - band center) / |center|`` when both bounds
+    are known.
+    """
+
+    alert_data: AlertData
+    label: str = ""
+    deviation: float | None = None
+
+    @property
+    def metric_name(self) -> str:
+        return self.alert_data.metric_name
+
+
+def format_deviation(deviation: float | None) -> str:
+    """``+12%`` / ``-80%`` (one decimal under 10 %), or ``""`` when unknown."""
+    import math
+
+    if deviation is None or not math.isfinite(deviation):
+        return ""
+    pct = deviation * 100
+    return f"{pct:+.1f}%" if abs(pct) < 10 else f"{pct:+.0f}%"
 
 
 def format_rule_display(
@@ -297,8 +332,13 @@ class BaseAlertChannel(ABC):
             if template == fallback:
                 # Already on the default — re-raise instead of recursing.
                 raise
-            message = self.format_message(alert_data, fallback)
+            # The fallback call already placed the group section; don't add it twice.
+            return self.format_message(alert_data, fallback)
 
+        # Alert grouping: a template that doesn't place the members itself gets the
+        # "Also alerting" section appended, so a folded member is never invisible.
+        if alert_data.group and "{also_lines}" not in template and "{also_block}" not in template:
+            message = message + ctx["also_block"]
         return message
 
     def build_context(self, alert_data: AlertData) -> dict[str, Any]:
@@ -637,6 +677,53 @@ class BaseAlertChannel(ABC):
             "help_label": ALERT_GUIDE_LABEL,
             "mentions": mentions_str,
             "mentions_line": mentions_line,
+            **self._group_context(alert_data),
+        }
+
+    # ---- Alert grouping (RFC 0002 phase 4) ----
+
+    def group_rows(self, alert_data: AlertData) -> list[tuple[str, str]]:
+        """One ``(name, detail)`` pair per other family member carried in this message.
+
+        *name* is ``metric (slice)``; *detail* is ``value · deviation · duration``
+        with unknown parts left out. Plain text: each channel escapes and lays
+        these out its own way (a line, a fact, a field).
+        """
+        rows: list[tuple[str, str]] = []
+        for member in alert_data.group:
+            m = member.alert_data
+            ctx = self.build_context(m)
+            name = member.metric_name + (f" ({member.label})" if member.label else "")
+            parts = [str(ctx["value_display"])]
+            dev = format_deviation(member.deviation)
+            if dev:
+                parts.append(dev)
+            duration = str(ctx["duration_display"] or "")
+            if duration:
+                parts.append(f"lasted {duration}" if m.is_recovery else duration)
+            rows.append((name, " · ".join(p for p in parts if p)))
+        return rows
+
+    def group_lines(self, alert_data: AlertData) -> list[str]:
+        """``metric (slice) — value · deviation · duration``, one per member."""
+        return [f"{name} — {detail}" for name, detail in self.group_rows(alert_data)]
+
+    def group_title(self, alert_data: AlertData) -> str:
+        """``Also alerting`` / ``Also recovered`` (empty without a group)."""
+        if not alert_data.group:
+            return ""
+        return "Also recovered" if alert_data.is_recovery else "Also alerting"
+
+    def _group_context(self, alert_data: AlertData) -> dict[str, Any]:
+        lines = self.group_lines(alert_data) if alert_data.group else []
+        title = self.group_title(alert_data)
+        also_lines = "\n".join(f"• {line}" for line in lines)
+        return {
+            "also_title": title,
+            "also_lines": also_lines,
+            "also_count": len(lines),
+            "also_block": f"\n\n{title}:\n{also_lines}" if lines else "",
+            "group_family": alert_data.group_family or "",
         }
 
     # ---- Status presentation (shared accents across all channels) ----

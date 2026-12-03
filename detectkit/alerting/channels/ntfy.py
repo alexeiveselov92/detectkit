@@ -148,6 +148,17 @@ class NtfyChannel(BaseAlertChannel):
         ctx = self.build_context(alert_data)
 
         title = self._strip_status_dot(self.format_title(alert_data))
+        if template is None and alert_data.group and kind in ("anomaly", "recovery"):
+            # RFC 0002 phase 4: place the "Also alerting" lines right after
+            # Value / Expected (before the links) instead of the generic append.
+            default = (
+                self.get_default_recovery_template()
+                if kind == "recovery"
+                else self.get_default_template()
+            )
+            template = default.replace(
+                "Expected: {expected_range}\n", "Expected: {expected_range}{also_block}\n", 1
+            )
         message = self._cap_message(self.format_message(alert_data, template))
 
         payload: dict[str, object] = {

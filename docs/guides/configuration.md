@@ -142,6 +142,21 @@ links are only shown by `get_related_metrics`, never used to group. They are adv
 they cover cross-measure relations nothing declares, and are never learned inside a
 lineage family.
 
+```yaml
+correlation:
+  alert_grouping:
+    window: 30min   # default; how long a resolved incident stays joinable
+    max_open: 24h   # default; an incident with no member activity this long closes
+```
+
+`alert_grouping` (opt-in; unset = off) folds the alerts of one lineage family that
+fire in the same `dtk run` into one message per channel. `window` and `max_open` take a
+duration string or seconds and are validated at load (an invalid value is refused);
+they drive incident state across runs in a later phase and do not change this
+behavior yet. A metric opts out with
+[`alert_grouping: false`](configuration-metrics.md#alert_grouping-boolean-default-true).
+See [Grouping alerts by lineage](alerting.md#grouping-alerts-by-lineage-optional).
+
 `independent` lists metric pairs you have checked and found unrelated, so
 [`dtk lineage check`](../reference/cli.md#dtk-lineage-check) and the `looks_derived` field of
 `get_related_metrics` stop flagging them as looking derived. Each entry is two

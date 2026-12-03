@@ -126,6 +126,7 @@ detectkit/
 │       └── autoreg.py           # AutoregDetector (prediction-based AR(p); own BaseDetector subclass)
 ├── alerting/
 │   ├── orchestrator/            # AlertOrchestrator: decision / cooldown / recovery / dispatch
+│   ├── grouping/                # opt-in alert grouping by lineage (RFC 0002 phase 4): plan + run buffer
 │   └── channels/                # base + factory + mattermost/slack/telegram/email/webhook
 │                                #   + discord/teams/googlechat/ntfy (channels wave 1)
 ├── orchestration/
@@ -629,6 +630,28 @@ every cooldown cycle — issue #114 (phase 0 = the epoch grid, so epoch-aligned
 metrics are unchanged; the anomaly/recovery/replay paths were never affected,
 their fetches being `<=`-bounded not exact-match). State (last alert / recovery,
 counts) is keyed by `alert_config_id` in `_dtk_alert_states`.
+
+**Alert grouping** (opt-in, RFC 0002 phase 4a; `detectkit/alerting/grouping/`). With
+the project's `correlation.alert_grouping` set, `dtk run` builds an `AlertGroupBuffer`
+(`run.py:_alert_group_buffer`) over the run's **grouped** metrics
+(`plan_alert_groups`: declared `lineage`, not opted out with the metric-level
+`alert_grouping: false`, and another member of the family in the run; a ratio's family
+is its numerator's). The alert decision is untouched: `_alert_step._send_alerts` /
+`_maybe_send_recovery` decide exactly as before, then `_queue_for_grouping` hands a
+grouped metric's anomaly alert or recovery to the buffer instead of dispatching
+(no-data and errors never group). `run.py` flushes it once in `_run_impl`'s `finally`
+(after the last metric, also after an abort): one message per **(kind, family,
+channel)**, the lead chosen by `MemberInfo.rank` (total → shallower slice → ratio),
+then severity, then name; the others ride as `AlertData.group` (`GroupMember`s carrying
+their own full `AlertData`) and every renderer draws an "Also alerting" / "Also
+recovered" section after Value / Expected only when `group` is set
+(`BaseAlertChannel.group_rows` / `group_lines`, the `{also_*}` context keys; a custom
+template without `{also_lines}` gets it appended by `format_message`). The
+`alertmanager` webhook format emits each member as its own alert. State is stamped at
+flush, only for delivered members, through the orchestrator's `mark_alert_sent` /
+`mark_recovery_sent` (the halves `send_alerts` / `send_recovery` now call), so delivery
+stays at-least-once. `--json` gains `alerts_folded` / `alert_groups` only with
+grouping on. Phase 4b adds `_dtk_incident_state` for grouping across runs.
 
 Channels live in `detectkit/alerting/channels/` behind `BaseAlertChannel`;
 `AlertChannelFactory` builds them with env-var interpolation. Implemented:

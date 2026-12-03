@@ -1,6 +1,6 @@
 # RFC 0002 · Anomaly correlation: metric lineage, incidents, learned links
 
-**Status:** In progress (phase 4 design agreed; 4a next, phase 1 rest alongside) — phase 0 (benchmark) ✅ 2026-12-01 · phase 1 core shipped in v0.71.0 ✅ 2026-12-02 · phase 2 complete: server side v0.72.0, web view v0.73.0, report line + `correlation.scope_tags` v0.74.0 ✅ 2026-12-03 · phase 3 complete: learned links v0.75.0, "looks derived" lint + `dtk lineage check` v0.76.0 ✅ 2026-12-03 · **Epic:** — · **Cases:** C-003
+**Status:** In progress (phase 4a shipped in v0.77.0; 4b next, phase 1 rest alongside) — phase 0 (benchmark) ✅ 2026-12-01 · phase 1 core shipped in v0.71.0 ✅ 2026-12-02 · phase 2 complete: server side v0.72.0, web view v0.73.0, report line + `correlation.scope_tags` v0.74.0 ✅ 2026-12-03 · phase 3 complete: learned links v0.75.0, "looks derived" lint + `dtk lineage check` v0.76.0 ✅ 2026-12-03 · **Epic:** — · **Cases:** C-003
 
 ## Problem
 
@@ -210,7 +210,7 @@ set `alert_grouping` behaves byte-identically.
   the alert path imports nothing from `control/` and nothing needs sqlglot.
 - **Anomaly alerts and their recoveries only.** No-data and pipeline-error alerts keep
   today's path (the project-level error alert already covers a source going down).
-- **Bypass.** A metric without `lineage`, a family with one member in the project, or
+- **Bypass.** A metric without `lineage`, a family with one member in the run, or
   a metric with `alert_grouping: false` alerts exactly as today, at the moment its
   alert step decides. The opt-out is a metric-level field, so no `AlertConfig` and no
   `alert_config_id` changes.
@@ -460,13 +460,25 @@ already answers "what broke together".
       role `part` / `whole` / `moves_together`). The `dtk ui` web view doesn't show it
       yet.
 - [ ] **Phase 4 — Alert grouping** (opt-in; design in section 4, agreed 2026-12-03).
-  - [ ] **4a · grouping within one run.** `correlation.alert_grouping` + the metric-level
-    `alert_grouping: false`; the run-level buffer flushed after the last metric (and on
-    abort); one message per (family, channel) led by the total, with "Also alerting" /
-    "Also recovered" in every channel renderer, the webhook `json` `group` object and
-    multi-alert `alertmanager` payloads; state stamped at flush; `--json`
-    `alerts_folded` / `alert_groups`. The byte-identity test for grouping off. No new
-    table.
+  - [x] **4a · grouping within one run.** ✅ 2026-12-03 (v0.77.0). Design as built:
+    - `correlation.alert_grouping` + the metric-level `alert_grouping: false`;
+      `plan_alert_groups` groups a metric with declared lineage when another member of
+      its family runs too (`detectkit/alerting/grouping/`).
+    - The alert step decides as before; `_queue_for_grouping` hands a grouped
+      anomaly alert or recovery to the run's `AlertGroupBuffer`, which `dtk run`
+      flushes in `_run_impl`'s `finally` (after the last metric, also after an abort).
+    - One message per (kind, family, channel): lead by rank (total, shallower slice,
+      ratio), then severity, then name. The others ride as `AlertData.group` and
+      every renderer draws "Also alerting" / "Also recovered" only when it is set;
+      the webhook `json` format adds `group`, `alertmanager` sends each member as its
+      own alert.
+    - State is stamped at flush through `mark_alert_sent` / `mark_recovery_sent`, only
+      for delivered members. `--json` adds `alerts_folded` / `alert_groups` with
+      grouping on.
+    - Locked by tests: grouping on but no lineage posts byte-identically to grouping
+      off. No new table.
+    - Found on the way, not part of the phase: the cooldown resets on a run that sees
+      no fresh detections (issue #200), with or without grouping.
   - [ ] **4b · incidents across runs.** `_dtk_incident_state` (created only with
     grouping on), joining within the open incident or `window` after it resolved,
     follow-up messages, silent member recoveries and one incident recovery, `max_open`

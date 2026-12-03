@@ -171,6 +171,7 @@ class TelegramChannel(BaseAlertChannel):
                 f"• Value: <code>{esc(ctx['value_display'])}</code> · "
                 f"Expected: <code>{esc(ctx['expected_range'])}</code>"
             )
+            lines.extend(self._also_html(alert_data))
             lines.append(
                 f"• Quorum: <code>{ctx['detector_count']}/{ctx['min_detectors']} · "
                 f"{esc(ctx['direction'])}</code>"
@@ -195,6 +196,7 @@ class TelegramChannel(BaseAlertChannel):
                 f"• Value: <code>{esc(ctx['value_display'])}</code> · "
                 f"Expected: <code>{esc(ctx['expected_range'])}</code>"
             )
+            lines.extend(self._also_html(alert_data))
             if ctx["started_display"]:
                 fired = (
                     f"Alert fired: <code>{esc(ctx['fired_display'])}</code> · "
@@ -253,6 +255,16 @@ class TelegramChannel(BaseAlertChannel):
             nl = head.rfind("\n")
             message = (head[:nl] if nl > 0 else head) + "\n…"
         return message
+
+    def _also_html(self, alert_data: AlertData) -> list[str]:
+        """The grouped-alert section (RFC 0002 phase 4); empty without a group."""
+        if not alert_data.group:
+            return []
+        out = ["", f"<b>{html.escape(self.group_title(alert_data))}</b>"]
+        for name, detail in self.group_rows(alert_data):
+            out.append(f"• {html.escape(name)} — <code>{html.escape(detail)}</code>")
+        out.append("")
+        return out
 
     @staticmethod
     def _cap(value: str, limit: int) -> str:

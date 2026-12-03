@@ -350,15 +350,22 @@ class WebhookChannel(BaseAlertChannel):
         # The body is built as sections joined by a blank line; the verbose tail
         # is last so the platform fold hides it first.
         sections: list[list[str]] = []
+
+        def value_sections() -> list[list[str]]:
+            """Value / Expected, then (grouped only) the Also section, then links."""
+            ve = [
+                line("Value", code(ctx["value_display"])),
+                line("Expected", code(ctx["expected_range"])),
+            ]
+            if not alert_data.group:
+                return [ve + [links_line]]
+            also = [self._bold(self.group_title(alert_data))]
+            also += [f"• {text}" for text in self.group_lines(alert_data)]
+            return [ve, also, [links_line]]
+
         if kind == "anomaly":
             sections.append([ctx["anomaly_lead"], rule_chip])
-            sections.append(
-                [
-                    line("Value", code(ctx["value_display"])),
-                    line("Expected", code(ctx["expected_range"])),
-                    links_line,
-                ]
-            )
+            sections.extend(value_sections())
             tail = [
                 line(
                     "Quorum",
@@ -379,13 +386,7 @@ class WebhookChannel(BaseAlertChannel):
             sections.append(tail)
         elif kind == "recovery":
             sections.append([ctx["recovery_lead"], rule_chip])
-            sections.append(
-                [
-                    line("Value", code(ctx["value_display"])),
-                    line("Expected", code(ctx["expected_range"])),
-                    links_line,
-                ]
-            )
+            sections.extend(value_sections())
             # The incident timeline (onset → fired → recovered) + detectors;
             # ``line`` drops the fired entry when unknown.
             if ctx["started_display"]:
@@ -477,7 +478,7 @@ class WebhookChannel(BaseAlertChannel):
         interval_seconds = alert_data.interval_seconds
         duration_seconds = streak * interval_seconds if interval_seconds is not None else None
 
-        return {
+        payload: dict[str, Any] = {
             "schema_version": 1,
             "source": "detectkit",
             "kind": kind,
@@ -537,6 +538,35 @@ class WebhookChannel(BaseAlertChannel):
                 "timestamp": ctx["timestamp"],
             },
         }
+        if alert_data.group:
+            # Additive (schema_version stays 1): present only for a grouped alert.
+            payload["group"] = {
+                "family": alert_data.group_family,
+                "title": self.group_title(alert_data),
+                "members": [self._group_member_event(m) for m in alert_data.group],
+            }
+        return payload
+
+    def _group_member_event(self, member: Any) -> dict[str, Any]:
+        """One ``group.members[]`` entry of the ``json`` format."""
+        m = member.alert_data
+        interval_seconds = m.interval_seconds
+        return {
+            "metric": m.metric_name,
+            "label": member.label,
+            "kind": self.status_kind(m),
+            "value": self._clean_float(m.value),
+            "expected": {
+                "lower": self._bounded_value(m.confidence_lower),
+                "upper": self._bounded_value(m.confidence_upper),
+            },
+            "deviation": self._clean_float(member.deviation),
+            "severity": self._clean_float(m.severity),
+            "direction": m.direction,
+            "onset": self._iso_utc(m.onset_timestamp),
+            "streak": m.consecutive_count,
+            "interval_seconds": interval_seconds,
+        }
 
     def build_alertmanager_payload(self, alert_data: AlertData) -> dict[str, Any]:
         """Prometheus Alertmanager webhook-receiver payload (``format="alertmanager"``).
@@ -546,7 +576,61 @@ class WebhookChannel(BaseAlertChannel):
         **same labels** as the anomaly it resolves (``kind`` maps back to
         ``"anomaly"``) so Alertmanager-style consumers pair the two via
         ``fingerprint`` — only ``status``/``endsAt`` differ.
+
+        A grouped alert (RFC 0002 phase 4) lists the lead first, then one entry
+        per member, each built exactly as if that member were sent alone — so a
+        member's labels / fingerprint are unchanged and trigger/resolve still
+        pair. ``groupLabels`` gains ``lineage_family`` and the common maps are
+        the intersection across entries, as Alertmanager computes them.
         """
+        lead_alert, labels, annotations = self._alertmanager_alert(alert_data)
+        alerts = [lead_alert]
+        group_labels: dict[str, str] = {"alertname": alert_data.metric_name}
+        common_labels = labels
+        common_annotations = annotations
+        status = lead_alert["status"]
+        if alert_data.group:
+            all_labels = [labels]
+            all_annotations = [annotations]
+            for member in alert_data.group:
+                m_alert, m_labels, m_annotations = self._alertmanager_alert(member.alert_data)
+                alerts.append(m_alert)
+                all_labels.append(m_labels)
+                all_annotations.append(m_annotations)
+            common_labels = self._intersect(all_labels)
+            common_annotations = self._intersect(all_annotations)
+            # The group is the lineage family, not one metric: groupLabels must stay
+            # a subset of the members' common labels, so alertname leaves it.
+            family = alert_data.group_family or alert_data.metric_name
+            group_labels = {"lineage_family": family}
+            group_key = f"detectkit/{alert_data.project_name or 'default'}/lineage/{family}"
+            status = "firing" if any(a["status"] == "firing" for a in alerts) else "resolved"
+        else:
+            group_key = f"detectkit/{alert_data.project_name or 'default'}/{alert_data.metric_name}"
+
+        return {
+            "version": "4",
+            "groupKey": group_key,
+            "truncatedAlerts": 0,
+            "status": status,
+            "receiver": "detectkit",
+            "groupLabels": group_labels,
+            "commonLabels": common_labels,
+            "commonAnnotations": common_annotations,
+            "externalURL": "",
+            "alerts": alerts,
+        }
+
+    @staticmethod
+    def _intersect(maps: list[dict[str, str]]) -> dict[str, str]:
+        """Key/value pairs present with the same value in every map."""
+        first, rest = maps[0], maps[1:]
+        return {k: v for k, v in first.items() if all(m.get(k) == v for m in rest)}
+
+    def _alertmanager_alert(
+        self, alert_data: AlertData
+    ) -> tuple[dict[str, Any], dict[str, str], dict[str, str]]:
+        """One Alertmanager alert entry plus its labels and annotations."""
         ctx = self.build_context(alert_data)
         kind = self.status_kind(alert_data)
         is_recovery = alert_data.is_recovery
@@ -596,19 +680,7 @@ class WebhookChannel(BaseAlertChannel):
             "generatorURL": alert_data.dashboard_url or "",
             "fingerprint": fingerprint,
         }
-
-        return {
-            "version": "4",
-            "groupKey": f"detectkit/{alert_data.project_name or 'default'}/{alert_data.metric_name}",
-            "truncatedAlerts": 0,
-            "status": status,
-            "receiver": "detectkit",
-            "groupLabels": {"alertname": alert_data.metric_name},
-            "commonLabels": labels,
-            "commonAnnotations": annotations,
-            "externalURL": "",
-            "alerts": [alert],
-        }
+        return alert, labels, annotations
 
     @staticmethod
     def _label_fingerprint(labels: dict[str, str]) -> str:

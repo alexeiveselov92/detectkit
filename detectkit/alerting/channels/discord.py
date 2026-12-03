@@ -308,6 +308,8 @@ class DiscordChannel(BaseAlertChannel):
             }
 
         fields: list[dict[str, Any]] = []
+        if alert_data.group and kind in ("anomaly", "recovery"):
+            fields.append(self._also_field(alert_data))
         if kind == "anomaly":
             fields.append(
                 field(
@@ -332,6 +334,32 @@ class DiscordChannel(BaseAlertChannel):
                 fields.append(field("Cleared at", ctx["timestamp"]))
             fields.append(field("Detectors", ctx["detector_name"]))
         return fields
+
+    def _also_field(self, alert_data: AlertData) -> dict[str, Any]:
+        """The grouped-alert field (RFC 0002 phase 4): one ``• line`` per member.
+
+        Not inline (full width). The value is capped at Discord's 1024 chars by
+        dropping whole trailing lines and ending with ``… +N more``.
+        """
+        lines = [f"• {text}" for text in self.group_lines(alert_data)]
+        value = "\n".join(lines)
+        if len(value) > _FIELD_VALUE_CAP:
+            kept: list[str] = []
+            for i, text in enumerate(lines):
+                rest = len(lines) - i
+                suffix = f"\n… +{rest} more"
+                candidate = "\n".join([*kept, text])
+                if len(candidate) + len(suffix) > _FIELD_VALUE_CAP:
+                    break
+                kept.append(text)
+            dropped = len(lines) - len(kept)
+            value = "\n".join(kept) + (f"\n… +{dropped} more" if kept else f"… +{dropped} more")
+            value = self._cap(value, _FIELD_VALUE_CAP)
+        return {
+            "name": self._cap(self.group_title(alert_data), _FIELD_NAME_CAP),
+            "value": value,
+            "inline": False,
+        }
 
     def _footer(self, alert_data: AlertData) -> dict[str, Any]:
         """Branded footer, paired with the project name when set (mirrors

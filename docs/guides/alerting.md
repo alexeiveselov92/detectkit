@@ -299,6 +299,67 @@ record. For multi-detector alerts, `{detector_name}` renders as
 `"N detectors"`, `{severity}` is the maximum across the quorum, and
 per-detector metadata is included.
 
+### Grouping alerts by lineage (optional)
+
+When several metrics of one [lineage](configuration-metrics.md#lineage-object-optional)
+family break together (a total and its slices), you normally get one message each.
+With grouping on, each channel gets **one** message per family per run, led by the
+total, with the other members listed beneath it. Off by default: without the project
+setting every alert goes out at decision time, exactly as before.
+
+```yaml
+# detectkit_project.yml
+correlation:
+  alert_grouping:
+    window: 30min     # validated now; used by incident state across runs (phase 4b)
+    max_open: 24h     # same
+```
+
+```yaml
+# metrics/purchases.yml, metrics/purchases__provider_a.yml, ...
+lineage: {measure: purchases_completed}                         # the total
+---
+lineage: {measure: purchases_completed, slice: {provider: a}}   # a slice
+alert_grouping: false                                           # optional opt-out
+```
+
+The message body of a grouped alert (lead first, then the section):
+
+```
+Value 940.0
+Expected [1100.00, 1500.00]
+
+Also alerting
+• purchases__provider_a (provider=a) — 120.0 · -80% · 40m
+• purchases__provider_b (provider=b) — 300.0 · -45% · 40m
+```
+
+Rules:
+- A metric is grouped when it declares `lineage`, has not set `alert_grouping: false`,
+  and another member of its family runs in the same `dtk run`. A ratio groups with its
+  numerator's family.
+- Only anomaly alerts and their recoveries group (recoveries as "Also recovered").
+  No-data and error alerts never do.
+- Decisions, cooldown, recovery, `detector_id` / `alert_config_id` and reports are
+  unchanged; only dispatch changes. A group of one is the member's own message.
+- The lead is the family total, else the shallowest slice that fired, then the highest
+  severity, then the name. Mentions are the union of the members'.
+- A slice routed to a channel the total does not reach still alerts alone there.
+- Grouped alerts are delivered after the last metric of the run (also when the run
+  aborts), so a long run delays them by up to its duration. Each member's alert state
+  is stamped then, only for members whose message was delivered (at-least-once).
+- Custom templates place the section with `{also_lines}` or `{also_block}` (also
+  `{also_title}`, `{also_count}`, `{group_family}`); a template without them gets the
+  section appended.
+- Webhook `format: json` adds a `group` object; `format: alertmanager` sends every
+  member as its own alert in `alerts[]` with `groupLabels: {lineage_family}` and a
+  `groupKey` ending `/lineage/<family>`; each member keeps its own fingerprint.
+- `dtk run --json` adds `alerts_folded` per metric, `totals.alerts_folded` and an
+  `alert_groups` list (see the [CLI reference](../reference/cli.md#--json-flag)).
+
+Limitation: incident state across runs is not there yet, so a member that fires in a
+later run than its total alerts on its own.
+
 ### Combined Filtering Example
 
 ```yaml

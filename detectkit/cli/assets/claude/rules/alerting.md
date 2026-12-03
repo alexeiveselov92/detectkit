@@ -144,6 +144,22 @@ cooldown_reset_on_recovery: true   # default — reset the timer when the metric
 - No-data and anomaly alerts **share** the same cooldown state within an alert
   block. State lives in `_dtk_alert_states`.
 
+## Grouping by lineage (opt-in)
+
+Project `correlation: {alert_grouping: {window: 30min, max_open: 24h}}` makes the
+anomaly alerts (and recoveries) of one `lineage` family that fire in the same
+`dtk run` reach each channel as **one** message led by the total (else shallowest
+slice, severity, name), with an "Also alerting" / "Also recovered" section after
+Value/Expected. A metric opts out with metric-level `alert_grouping: false`. Needs
+`lineage` on the metrics; a ratio groups with its numerator's family; no-data and
+errors never group; decisions, cooldown, recovery and ids are unchanged. A slice on a
+channel the total doesn't reach still alerts alone. Grouped alerts go out after the
+last metric of the run. Custom templates: `{also_lines}` / `{also_block}` (else
+appended). Webhook `json` adds a `group` object; `alertmanager` sends all members in
+`alerts[]` with `groupLabels.lineage_family`. `window` / `max_open` are validated but
+only used by incident state across runs (not yet): a member firing in a later run than
+its total alerts alone.
+
 ## Recovery notifications
 
 ```yaml

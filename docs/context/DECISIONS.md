@@ -340,3 +340,24 @@ listed tag it carries, else in one "rest" scope). Decided:
 - **Grouping by learned links is opt-in** (`correlation.learned_links`). Links are
   statistics and can be wrong, so turning them on changes which events people see.
   Off, they are evidence in `get_related_metrics` only.
+
+
+## 2026-12-03 · The "looks derived" lint gates on flags, confirms in the project file (RFC 0002 phase 3b)
+
+`dtk lineage check` adds the lint to the static lineage check. Decided:
+- **A flag fails the gate (exit 1)** until someone declares the lineage or confirms the
+  pair. A warning-only lint would be ignored by an onboarding pipeline, which is the
+  reader the RFC names.
+- **Confirmation lives in `correlation.independent`** (project), as a list of pairs.
+  The lint is a pair-wise, project-wide statement, and a metric-level key would need a
+  lineage block on metrics that declare nothing. Rejected: an ignore file next to the
+  metrics (one more place to look).
+- **The lint is scope-bound and same-interval only.** It is inference, and scopes bound
+  inference. A derived metric shares its source's grid, so a mixed-interval pair has no
+  point-wise containment to test.
+- **No stored state skips the lint instead of failing.** A fresh project must pass the
+  gate before its first run; the static check still runs.
+- **`get_related_metrics` computes `looks_derived` on read** (30 days, that metric's
+  pairs only) rather than storing it: the lint is cheap, and stored flags would go stale
+  as soon as someone declares the lineage.
+

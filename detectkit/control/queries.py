@@ -530,6 +530,7 @@ def get_related_metrics(project: ProjectHandle, name: str) -> dict[str, Any]:
         "shared_tables": sorted(t for t in shared if t in set(my_tables or [])),
         "same_source": same_source,
         "learned": _learned_for(project, name),
+        "looks_derived": _derived_for(project, name),
         "scope_metrics": len(peers),
     }
 
@@ -770,6 +771,92 @@ def learn_project_links(project: ProjectHandle, window: str = "30d") -> dict[str
         lambda a, b: frozenset({a, b}) in family or not same_scope(a, b),
     )
     return {"links": links, "metrics_scanned": scanned, "lineage_pairs_skipped": len(family)}
+
+
+def lint_project_derived(
+    project: ProjectHandle, window: str = "30d", only: str | None = None
+) -> dict[str, Any]:
+    """The "looks derived" lint over *window* (RFC 0002 phase 3b); writes nothing.
+
+    Compares every pair of enabled in-scope metrics that share a correlation scope,
+    have no lineage relation and aren't listed in ``correlation.independent``
+    (*only*: just the pairs involving that metric). Returns ``{"pairs":
+    [DerivedPair, …], "metrics_scanned": n, "pairs_compared": k,
+    "stale_confirmations": [[a, b], …]}`` — the last lists ``independent`` entries
+    naming a metric the project doesn't define.
+    """
+    from detectkit.config.lineage import structural_relations  # noqa: PLC0415
+    from detectkit.control.derived import Series, lint_derived  # noqa: PLC0415
+    from detectkit.control.overview import _resolve_metric_window  # noqa: PLC0415
+    from detectkit.control.relations import scope_peers  # noqa: PLC0415
+
+    internal = project.require_internal()
+    _require_window(window)
+    configs = [config for _p, config in project.metrics]
+    names = {c.name for c in configs}
+    same_scope = scope_peers(project, configs)
+    if only is not None:
+        project.require_metric(only)
+    wanted = [
+        c
+        for c in configs
+        if c.enabled and (only is None or c.name == only or same_scope(only, c.name))
+    ]
+    family = {
+        frozenset({c.name, r["metric"]})
+        for c in configs
+        for r in structural_relations(c.name, configs)
+    }
+    correlation = project.project_config.correlation
+    confirmed = correlation.independent_pairs()
+    now = now_utc_naive()
+    series: dict[str, Series] = {}
+    for config in wanted:
+        interval = config.get_interval().seconds
+        with project.lock:
+            start, end = _resolve_metric_window(internal, config.name, interval, window, now)
+            if start is None or end is None:
+                continue
+            dp = internal.load_datapoints(config.name, start, end + timedelta(seconds=interval))
+        ts = np.asarray(dp["timestamp"]).astype("datetime64[s]").astype(np.int64)
+        values = np.array([num_or_none(v) for v in dp["value"]], dtype=float)
+        series[config.name] = Series(ts=ts, values=values, interval=interval)
+    pairs, compared = lint_derived(
+        series,
+        lambda a, b: frozenset({a, b}) in family
+        or frozenset({a, b}) in confirmed
+        or not same_scope(a, b),
+        only=only,
+    )
+    stale = [entry for entry in correlation.independent if not set(entry) <= names]
+    return {
+        "pairs": pairs,
+        "metrics_scanned": len(series),
+        "pairs_compared": compared,
+        "stale_confirmations": stale,
+    }
+
+
+def _derived_for(project: ProjectHandle, name: str) -> list[dict[str, Any]]:
+    """*name*'s "looks derived" flags over the last 30 days (``[]`` without state)."""
+    if project.internal is None or not project.tables_ready:
+        return []
+    out = []
+    for pair in lint_project_derived(project, "30d", only=name)["pairs"]:
+        mine_larger = pair.larger == name
+        if "contained" in pair.reasons:
+            role = "part" if mine_larger else "whole"
+        else:
+            role = "moves_together"
+        out.append(
+            {
+                "metric": pair.smaller if mine_larger else pair.larger,
+                # part: the other looks like a slice of this metric; whole: the reverse
+                "role": role,
+                **pair.evidence(),
+            }
+        )
+    return sorted(out, key=lambda x: x["metric"])
 
 
 def metric_report_events(project: ProjectHandle, name: str, window: str) -> list[dict[str, Any]]:

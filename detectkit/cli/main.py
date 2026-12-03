@@ -533,9 +533,10 @@ def unlock(select: str, profile: str):
     run_unlock(select=select, profile=profile)
 
 
-@cli.command()
+@cli.group(invoke_without_command=True)
 @click.option("--json", "as_json", is_flag=True, help="Print the families as JSON")
-def lineage(as_json: bool):
+@click.pass_context
+def lineage(ctx: click.Context, as_json: bool):
     """
     Show the project's metric families and validate their lineage.
 
@@ -544,6 +545,7 @@ def lineage(as_json: bool):
     form a family: the total, its slices, the ratios built on it. This command
     reads every metric (never a subset), prints the families and the metrics that
     declare nothing, and checks the lineage the way project load does.
+    `dtk lineage check` adds the "looks derived" lint over the stored series.
 
     Exit code: 0 valid, 1 a lineage error (a duplicate definition, two spellings
     of one slice key, a missing block under `lineage: required`), 2 not in a
@@ -552,10 +554,53 @@ def lineage(as_json: bool):
     Examples:
         dtk lineage
         dtk lineage --json
+        dtk lineage check
     """
+    if ctx.invoked_subcommand is not None:
+        return
     from detectkit.cli.commands.lineage import run_lineage
 
     rc = run_lineage(as_json=as_json)
+    if rc:
+        raise SystemExit(rc)
+
+
+@lineage.command("check")
+@click.option(
+    "--window",
+    default="30d",
+    show_default=True,
+    type=click.Choice(["7d", "30d", "90d", "all"]),
+    help="How much stored history to lint",
+)
+@click.option(
+    "--profile", default=None, help="Profile from profiles.yml (default: default_profile)"
+)
+@click.option("--json", "as_json", is_flag=True, help="Print one JSON summary on stdout")
+def lineage_check(window: str, profile: str | None, as_json: bool):
+    """
+    Validate lineage and flag undeclared pairs that look derived.
+
+    Runs the static check of `dtk lineage`, then reads the stored series of every
+    pair of enabled metrics that share a correlation scope, have no lineage
+    relation and aren't confirmed independent, and flags the pairs whose numbers
+    look structural: one is at most the other at 99 % of points with a stable
+    share (a slice), or their seasonal residuals correlate at 0.95 or more. It is
+    a net, not a guarantee: a minor slice can look unrelated. Read-only.
+
+    Fix a flag by declaring the lineage, or, once checked, by listing the pair
+    under `correlation: {independent: [[a, b]]}` in detectkit_project.yml.
+
+    Exit code: 0 clean, 1 a lineage error, a flagged pair or a database failure,
+    2 usage error / not in a project. Without stored state the lint is skipped.
+
+    Examples:
+        dtk lineage check
+        dtk lineage check --window 90d --json
+    """
+    from detectkit.cli.commands.lineage import run_lineage_check
+
+    rc = run_lineage_check(window=window, profile=profile, as_json=as_json)
     if rc:
         raise SystemExit(rc)
 

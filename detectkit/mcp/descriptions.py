@@ -127,8 +127,13 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         learned from history (evidence, not structure): ``direction`` ``out``
         = the other metric tends to break when this one does, ``in`` = the
         reverse, with ``share``, ``lift`` over chance, ``p_value`` and the
-        typical ``lag_seconds``; empty when links were never learned. Raises
-        if ``name`` isn't in this server's session scope.
+        typical ``lag_seconds``; empty when links were never learned.
+        ``looks_derived`` lists metrics with NO declared lineage whose last 30
+        days look structural (a lint, not a relation): ``role`` ``part`` = the
+        other looks like a slice of this one, ``whole`` = this one looks like
+        a slice of it, ``moves_together`` = their seasonal residuals correlate;
+        treat them as possibly one event and suggest declaring ``lineage``.
+        Raises if ``name`` isn't in this server's session scope.
         """,
     "list_anomaly_events": """What broke, grouped into EVENTS across metrics — newest first, over ``window``.
 

@@ -1978,6 +1978,23 @@ learns directional co-anomaly links A → B:
   under `correlation.learned_links`, and same-source then lineage override them.
 - **Clean.** `dtk clean` purges links naming an orphan on either side.
 
+**The "looks derived" lint (RFC 0002 phase 3b).** `control/derived.py` (pure numpy) is
+the net under "lineage is declared, never inferred":
+- **The pairs.** `queries.lint_project_derived` loads each enabled metric's stored
+  series over the window and compares the pairs in a common scope, with no lineage
+  relation, on the same interval and not listed in `correlation.independent` (*only*
+  narrows it to one metric's pairs).
+- **The flags.** `contained`: the smaller ≤ the larger at ≥ 99 % of points with a
+  share spread (MAD / median) ≤ 5 %. `moves_together`: the seasonal residuals (value
+  over the trailing week's same-hour median − 1; weekday over four weeks for daily
+  metrics; a sliding-window median per key) correlate ≥ 0.95. At least 100 common
+  points. The phase 0 audit's thresholds; same flags as its prototype on 8 seeds.
+- **The doors.** `dtk lineage` is a click group (no subcommand = the old listing);
+  `dtk lineage check` (`cli/commands/lineage.py:run_lineage_check`) adds the lint over a
+  read-only `load_project` handle and exits 1 on a flag; no state → the lint is
+  skipped, not failed. `get_related_metrics` returns `looks_derived` (30 days, roles
+  `part` / `whole` / `moves_together`).
+
 ## Key design decisions
 
 1. **Generic database manager** — `BaseDatabaseManager` exposes only universal

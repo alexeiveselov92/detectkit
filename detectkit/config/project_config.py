@@ -143,6 +143,10 @@ class ProjectCorrelationConfig(BaseModel):
     ``learned_links`` lets the links ``dtk correlate`` learned join anomaly events as
     ``co_anomaly`` edges (RFC 0002 phase 3a). Off by default: the links are shown by
     ``get_related_metrics`` but never group anything.
+
+    ``independent`` lists metric pairs someone checked and confirmed unrelated, so
+    the "looks derived" lint (``dtk lineage check``, RFC 0002 phase 3b) stops
+    flagging them. Each entry is two metric names.
     """
 
     scope_tags: list[str] = Field(
@@ -160,6 +164,39 @@ class ProjectCorrelationConfig(BaseModel):
             "`co_anomaly` edges. Off: they are shown, never used to group."
         ),
     )
+
+    independent: list[list[str]] = Field(
+        default_factory=list,
+        description=(
+            "Metric pairs confirmed unrelated: the 'looks derived' lint "
+            "(`dtk lineage check`) no longer flags them. Each entry is two names."
+        ),
+    )
+
+    @field_validator("independent")
+    @classmethod
+    def validate_independent(cls, v: list[list[str]]) -> list[list[str]]:
+        """Each entry is two different non-empty metric names; duplicates dropped."""
+        out: list[list[str]] = []
+        for entry in v:
+            names = [n.strip() if isinstance(n, str) else n for n in entry]
+            if (
+                len(names) != 2
+                or not all(isinstance(n, str) and n for n in names)
+                or names[0] == names[1]
+            ):
+                raise ValueError(
+                    "correlation.independent entries must be two different metric names, "
+                    f"got {entry!r}"
+                )
+            pair = sorted(names)
+            if pair not in out:
+                out.append(pair)
+        return out
+
+    def independent_pairs(self) -> set[frozenset[str]]:
+        """The confirmed-unrelated pairs, as unordered pairs."""
+        return {frozenset(entry) for entry in self.independent}
 
     @field_validator("scope_tags")
     @classmethod

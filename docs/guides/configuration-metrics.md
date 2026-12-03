@@ -623,7 +623,8 @@ Project load checks the lineage of the metrics it loads:
   a metric without the block is an error.
 
 [`dtk lineage`](../reference/cli.md#dtk-lineage) checks the whole project and prints
-its families. Lineage is metadata: it changes no detector or alert-config id, and the
+its families; [`dtk lineage check`](../reference/cli.md#dtk-lineage-check) also flags
+undeclared pairs whose stored numbers look derived. Lineage is metadata: it changes no detector or alert-config id, and the
 load/detect/alert pipeline never reads it. Agents see it through the MCP tools
 `get_metric`, `list_metrics` and
 [`get_related_metrics`](mcp.md#tools).

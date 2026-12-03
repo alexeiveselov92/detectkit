@@ -85,6 +85,11 @@ scope of each listed tag in its `tags` (none listed = one shared "rest" scope).
 Declared `lineage` crosses scopes. Metadata only. `correlation.learned_links: true`
 (default false) lets links learned by `dtk correlate` join anomaly events as
 `co_anomaly` edges; off, they are only shown by `get_related_metrics`.
+`dtk lineage check` adds a read-only lint of the stored series: it flags undeclared
+pairs (same scope and interval) that look like a slice or move together; declare
+`lineage`, or after checking list the pair under `correlation: {independent: [[a, b]]}`
+in `detectkit_project.yml`. `get_related_metrics` shows the same as `looks_derived`.
+Gate onboarding on `dtk lineage check`.
 
 `false_alert_budget` is a per-metric **target false-alert rate** (a fraction in
 `(0, 1]`) the `dtk tune` cockpit gently flags when exceeded. It overrides the

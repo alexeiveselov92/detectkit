@@ -331,6 +331,7 @@ class EmailChannel(BaseAlertChannel):
             else:
                 stats.append(("Detected at", ctx["timestamp"]))
             parts.append(self._stat_grid(stats))
+            parts.append(self._also_html(alert_data))
             if ctx["detector_params"]:
                 parts.append(self._params_html(ctx["detector_name"], ctx["detector_params"]))
         elif kind == "recovery":
@@ -349,6 +350,7 @@ class EmailChannel(BaseAlertChannel):
                 stats.append(("Cleared at", ctx["timestamp"]))
             stats.append(("Detector", ctx["detector_name"]))
             parts.append(self._stat_grid(stats))
+            parts.append(self._also_html(alert_data))
         elif kind == "no_data":
             lead = "Query returned no datapoint for the latest expected interval."
             parts.append(self._lead_html(lead))
@@ -371,6 +373,30 @@ class EmailChannel(BaseAlertChannel):
             parts.append(button)
 
         return "".join(parts)
+
+    def _also_html(self, alert_data: AlertData) -> str:
+        """Grouped-alert section (RFC 0002 phase 4): a title + one row per member."""
+        if not alert_data.group:
+            return ""
+        rows = ""
+        for name, detail in self.group_rows(alert_data):
+            rows += (
+                f'<tr><td style="padding:4px 0;font-family:{_SANS};font-size:13px;'
+                f"color:{_INK};mso-line-height-rule:exactly;line-height:18px;"
+                f'border-bottom:1px solid {_BORDER};">'
+                f"<strong>{html.escape(name)}</strong>"
+                f'<span style="color:{_MUTED};"> &mdash; {html.escape(detail)}</span>'
+                "</td></tr>"
+            )
+        return (
+            f'<tr><td style="padding:0 24px 6px 24px;font-family:{_SANS};font-size:11px;'
+            f'color:{_FAINT};text-transform:uppercase;mso-line-height-rule:exactly;line-height:14px;">'
+            f"{html.escape(self.group_title(alert_data))}</td></tr>"
+            '<tr><td style="padding:0 24px 16px 24px;">'
+            '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+            'style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;">'
+            f"{rows}</table></td></tr>"
+        )
 
     def _lead_html(self, text: str) -> str:
         return (

@@ -49,6 +49,9 @@ class _TaskManagerBase:
         # In-process flag: dispatch project-level error alert at most once
         # per run. Abort propagation is signalled via result["abort_run"].
         self._error_alert_sent_in_run = False
+        # Alert grouping (RFC 0002 phase 4): set by `dtk run` when the project has
+        # correlation.alert_grouping. None = every alert is sent at decision time.
+        self.alert_group_buffer: Any = None
 
     def _loading_delay_seconds(self, config: MetricConfig) -> int:
         """Effective data-maturity delay for *config* (metric → project → 0).

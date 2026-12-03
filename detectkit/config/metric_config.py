@@ -860,6 +860,15 @@ class MetricConfig(BaseModel):
             "mistaken for independent evidence. Metadata only."
         ),
     )
+    # Opt-out of the project's correlation.alert_grouping (RFC 0002 phase 4). Not an
+    # AlertConfig field, so no alert_config_id changes; meaningless without grouping.
+    alert_grouping: bool = Field(
+        default=True,
+        description=(
+            "Set false to keep this metric's alerts standalone even when the project "
+            "groups alerts by lineage (correlation.alert_grouping)."
+        ),
+    )
     enabled: bool = Field(default=True, description="Whether metric is enabled")
 
     @field_validator("false_alert_budget")

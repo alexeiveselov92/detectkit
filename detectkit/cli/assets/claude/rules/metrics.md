@@ -90,6 +90,8 @@ pairs (same scope and interval) that look like a slice or move together; declare
 `lineage`, or after checking list the pair under `correlation: {independent: [[a, b]]}`
 in `detectkit_project.yml`. `get_related_metrics` shows the same as `looks_derived`.
 Gate onboarding on `dtk lineage check`.
+Metric-level `alert_grouping: false` keeps a metric out of the project's opt-in
+`correlation.alert_grouping` message folding (see alerting.md); default true.
 
 `false_alert_budget` is a per-metric **target false-alert rate** (a fraction in
 `(0, 1]`) the `dtk tune` cockpit gently flags when exceeded. It overrides the

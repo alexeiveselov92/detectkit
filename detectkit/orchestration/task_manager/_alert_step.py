@@ -168,16 +168,6 @@ class _AlertStepMixin(_TaskManagerBase):
                 )
             )
 
-        channels = self._create_alert_channels(alerting_config.channels)
-        if not channels:
-            click.echo(
-                click.style(
-                    f"  {'│' if multi else '└─'} No valid alert channels available",
-                    fg="yellow",
-                )
-            )
-            return 0
-
         if template is None and not getattr(alert_data, "is_no_data", False):
             # template_single covers single-point anomaly alerts,
             # template_consecutive covers streaks; each falls back to the
@@ -188,6 +178,21 @@ class _AlertStepMixin(_TaskManagerBase):
                 template = alerting_config.template_single or alerting_config.template_consecutive
             else:
                 template = alerting_config.template_consecutive or alerting_config.template_single
+
+        if not getattr(alert_data, "is_no_data", False) and self._queue_for_grouping(
+            orchestrator, alerting_config, alert_data, template, "alert", multi
+        ):
+            return 0
+
+        channels = self._create_alert_channels(alerting_config.channels)
+        if not channels:
+            click.echo(
+                click.style(
+                    f"  {'│' if multi else '└─'} No valid alert channels available",
+                    fg="yellow",
+                )
+            )
+            return 0
 
         results = orchestrator.send_alerts(alert_data, channels, template=template)
         sent = sum(1 for ok in results.values() if ok)
@@ -225,6 +230,16 @@ class _AlertStepMixin(_TaskManagerBase):
             )
         )
 
+        if self._queue_for_grouping(
+            orchestrator,
+            alerting_config,
+            recovery_data,
+            alerting_config.template_recovery,
+            "recovery",
+            multi,
+        ):
+            return
+
         channels = self._create_alert_channels(alerting_config.channels)
         if not channels:
             click.echo(
@@ -250,3 +265,45 @@ class _AlertStepMixin(_TaskManagerBase):
                 fg="green",
             )
         )
+
+    def _queue_for_grouping(
+        self,
+        orchestrator: AlertOrchestrator,
+        alerting_config,
+        alert_data,
+        template,
+        kind: str,
+        multi: bool,
+    ) -> bool:
+        """Hand a grouped metric's decided alert to the run's buffer (RFC 0002 phase 4).
+
+        Returns ``False`` — send now, exactly as without grouping — unless the run
+        groups alerts and this metric is a member of a family with another metric
+        in the run. State is stamped by the buffer's flush, after delivery.
+        """
+        buffer = self.alert_group_buffer
+        info = buffer.info(orchestrator.metric_name) if buffer is not None else None
+        if info is None:
+            return False
+        from detectkit.alerting.grouping import PendingAlert
+
+        buffer.add(
+            PendingAlert(
+                metric_name=orchestrator.metric_name,
+                kind="recovery" if kind == "recovery" else "alert",
+                alert_data=alert_data,
+                template=template,
+                channel_names=list(alerting_config.channels),
+                info=info,
+                mark_sent=(
+                    orchestrator.mark_recovery_sent
+                    if kind == "recovery"
+                    else orchestrator.mark_alert_sent
+                ),
+            )
+        )
+        click.echo(
+            f"  {'│' if multi else '└─'} Queued {kind} for grouping "
+            f"(family {info.family}, {len(alerting_config.channels)} channel(s))"
+        )
+        return True

@@ -176,6 +176,11 @@ machine-local, so it holds only machine-specific setup.
   contained ≥ 99 % with a stable share, or seasonal residuals correlating ≥ 0.95; exit 1
   on a flag); `correlation.independent: [[a, b]]` confirms a pair unrelated;
   `get_related_metrics.looks_derived` shows the flags for one metric.
+  Phase 4a: `correlation.alert_grouping` (opt-in) folds the alerts of one lineage
+  family firing in the same `dtk run` into one message per channel, led by the total
+  ("Also alerting"); the decision, ids and replay are untouched, state is stamped at the
+  end-of-run flush (`detectkit/alerting/grouping/`); metric-level `alert_grouping: false`
+  opts out. Phase 4b (incident state across runs) is next.
 - **Hybrid mode:** `source_profile` (metric → project → unset) runs a
   metric's **load** SQL against a different profile's database while all
   `_dtk_*` state stays in the state profile (`--profile`/`default_profile`,

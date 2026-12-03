@@ -22,14 +22,23 @@ class _DispatchMixin(_OrchestratorBase):
         """
         results = self._dispatch(channels, alert_data, template, "alert")
 
-        if any(results.values()) and self.internal:
+        if any(results.values()):
+            self.mark_alert_sent()
+        return results
+
+    def mark_alert_sent(self) -> None:
+        """Stamp ``last_alert_sent`` (and the counter) as after a delivered alert.
+
+        Called by :meth:`send_alerts`, and by alert grouping (RFC 0002 phase 4) for a
+        member whose alert was delivered inside another metric's message.
+        """
+        if self.internal:
             self.internal.update_alert_timestamp(
                 metric_name=self.metric_name,
                 alert_config_id=self.alert_config_id,
                 timestamp=now_utc_naive(),
                 increment_count=True,
             )
-        return results
 
     def send_recovery(
         self,
@@ -40,13 +49,18 @@ class _DispatchMixin(_OrchestratorBase):
         """Send a recovery notification and stamp ``last_recovery_sent``."""
         results = self._dispatch(channels, alert_data, template, "recovery")
 
-        if any(results.values()) and self.internal:
+        if any(results.values()):
+            self.mark_recovery_sent()
+        return results
+
+    def mark_recovery_sent(self) -> None:
+        """Stamp ``last_recovery_sent`` as after a delivered recovery."""
+        if self.internal:
             self.internal.update_recovery_timestamp(
                 metric_name=self.metric_name,
                 alert_config_id=self.alert_config_id,
                 timestamp=now_utc_naive(),
             )
-        return results
 
     @staticmethod
     def _dispatch(

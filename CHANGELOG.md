@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-03
+
+Adds opt-in alert grouping by declared lineage within one run (RFC 0002 phase 4a).
+When the metrics of one lineage family fire in the same `dtk run`, each channel gets
+**one** message led by the family total, with the other members in an "Also alerting"
+section, instead of one message per metric. Off unless the project sets
+`correlation.alert_grouping`: without it, every alert goes out at decision time exactly
+as in 0.76.0. With it, only dispatch changes: alert decisions, cooldown, recovery,
+`detector_id` / `alert_config_id` and the replay in reports, `dtk ui` and the events
+read are unchanged.
+
+### Added
+- **`correlation.alert_grouping: {window, max_open}`** (project). A metric is grouped
+  when it declares `lineage`, hasn't opted out, and another metric of its family runs
+  too. A ratio groups with its numerator's family. `window` / `max_open` are validated
+  now and drive the incident state across runs in phase 4b.
+- **`alert_grouping: false`** (metric) keeps a metric's alerts standalone. It is not an
+  alerting-block field, so no `alert_config_id` changes.
+- **One message per (family, channel) per run.**
+  - The lead is the family total when it fired, else the shallowest slice that fired,
+    then the highest severity, then the name.
+  - The other members are listed as `metric (slice) — value · deviation · duration`.
+  - A slice routed to a channel the total doesn't reach still alerts there on its own,
+    so folding never drops a delivery.
+  - Recoveries group the same way, under "Also recovered".
+  - Mentions are the union of the members'.
+  - A group of one is the member's own message, unchanged.
+- **Every channel renders the section** after Value / Expected and before the links:
+  Slack / Mattermost / generic webhook, Telegram, email, Discord, Teams, Google Chat and
+  ntfy. A custom `template` can place it with `{also_lines}` / `{also_block}`
+  (`{also_title}`, `{also_count}`, `{group_family}` too); one that doesn't gets the
+  section appended. The webhook `json` format adds a `group` object (`schema_version`
+  stays 1). The `alertmanager` format sends every member as its own alert in
+  `alerts[]`, with `groupLabels.lineage_family`; each member keeps the fingerprint it
+  would have had alone.
+- **`dtk run` delivers grouped alerts after the last metric**, and also when the run
+  aborts on an error alert. Each member's `_dtk_alert_states` is stamped at that flush,
+  only when the message carrying it was delivered: a run that dies before the flush
+  leaves no stamp, so the next run fires again. The log shows "Queued … for grouping"
+  in the metric's ALERT block and one `ALERT GROUPS` block at the end.
+- **`dtk run --json`**, with grouping on, adds `alerts_folded` to each metric
+  (alerts carried in another metric's message), `totals.alerts_folded` and an
+  `alert_groups` list (`kind`, `family`, `channel`, `lead`, `members`, `delivered`).
+  `alerts_sent` still counts the messages that went out for that metric. All additive;
+  without grouping the summary is unchanged.
+
+### Not yet
+- Incident state across runs (follow-ups, one incident recovery, a per-family lock) is
+  phase 4b. Until then a member that fires in a later run than its total alerts on its
+  own.
+
 ## [0.76.0] - 2026-12-03
 
 Adds the "looks derived" lint and the `dtk lineage check` gate (RFC 0002 phase 3b).

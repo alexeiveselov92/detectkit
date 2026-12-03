@@ -1,6 +1,6 @@
 """Alert channels for external notifications."""
 
-from detectkit.alerting.channels.base import AlertData, BaseAlertChannel
+from detectkit.alerting.channels.base import AlertData, BaseAlertChannel, GroupMember
 from detectkit.alerting.channels.discord import DiscordChannel
 from detectkit.alerting.channels.email import EmailChannel
 from detectkit.alerting.channels.factory import AlertChannelFactory
@@ -15,6 +15,7 @@ from detectkit.alerting.channels.webhook import WebhookChannel
 __all__ = [
     "AlertData",
     "BaseAlertChannel",
+    "GroupMember",
     "WebhookChannel",
     "MattermostChannel",
     "SlackChannel",

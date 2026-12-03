@@ -239,6 +239,8 @@ def _finish_summary(summary: dict[str, Any], started_at: datetime, rc: int) -> N
     totals["datapoints_loaded"] = sum(m["datapoints_loaded"] for m in metrics)
     totals["anomalies_detected"] = sum(m["anomalies_detected"] for m in metrics)
     totals["alerts_sent"] = sum(m["alerts_sent"] for m in metrics)
+    if "alert_groups" in summary:  # alert grouping ran (RFC 0002 phase 4); additive
+        totals["alerts_folded"] = sum(m.get("alerts_folded", 0) for m in metrics)
 
     if summary["error"] is not None and not metrics:
         # Died before/at startup — no metric was ever processed.
@@ -494,6 +496,10 @@ def _run_impl(
         state_profile_name=state_profile_name,
     )
 
+    # Opt-in alert grouping (RFC 0002 phase 4): the run's grouped metrics hand their
+    # decided alerts to one buffer, flushed once after the last metric.
+    group_buffer = _alert_group_buffer(project_config, metrics, task_manager, step_list)
+
     try:
         # Process each metric
         for index, (metric_path, config) in enumerate(metrics):
@@ -566,6 +572,10 @@ def _run_impl(
         failed = any(m["status"] == "failed" for m in summary["metrics"])
         return 1 if (failed or summary["aborted"]) else 0
     finally:
+        # Deliver every decision the run made, also after an abort: grouped alerts
+        # were only queued, and their state is stamped here, after delivery.
+        if group_buffer is not None:
+            _flush_alert_groups(group_buffer, summary)
         # Close every pooled hybrid-mode SOURCE manager (never db_manager
         # itself — this function owns that connection's lifecycle, and it
         # was never explicitly closed here either, before or after hybrid
@@ -574,6 +584,40 @@ def _run_impl(
         close_sources = getattr(task_manager, "close_sources", None)
         if close_sources is not None:
             close_sources()
+
+
+def _alert_group_buffer(
+    project_config: ProjectConfig,
+    metrics: list[tuple[Path, MetricConfig]],
+    task_manager: TaskManager,
+    step_list: list[PipelineStep],
+) -> Any:
+    """The run's alert-grouping buffer, or ``None`` when nothing in it is grouped."""
+    correlation = getattr(project_config, "correlation", None)
+    if getattr(correlation, "alert_grouping", None) is None or PipelineStep.ALERT not in step_list:
+        return None
+    from detectkit.alerting.grouping import AlertGroupBuffer, plan_alert_groups
+
+    members = plan_alert_groups(config for _, config in metrics)
+    if not members:
+        return None
+    buffer = AlertGroupBuffer(members, create_channels=task_manager._create_alert_channels)
+    task_manager.alert_group_buffer = buffer
+    return buffer
+
+
+def _flush_alert_groups(buffer: Any, summary: dict[str, Any]) -> None:
+    """Flush the grouped alerts and fold the counts into the ``--json`` summary."""
+    try:
+        result = buffer.flush(echo=click.echo)
+    except Exception as exc:  # never let a flush failure mask the run's own outcome
+        click.echo(click.style(f"✗ Alert grouping flush failed: {exc}", fg="red"))
+        return
+    for entry in summary["metrics"]:
+        name = entry["name"]
+        entry["alerts_sent"] += result.sent.get(name, 0)
+        entry["alerts_folded"] = result.folded.get(name, 0)
+    summary["alert_groups"] = result.groups
 
 
 def _validate_source_profiles(

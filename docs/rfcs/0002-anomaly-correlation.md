@@ -1,6 +1,6 @@
 # RFC 0002 · Anomaly correlation: metric lineage, incidents, learned links
 
-**Status:** In progress (phase 1 rest, then phase 4) — phase 0 (benchmark) ✅ 2026-12-01 · phase 1 core shipped in v0.71.0 ✅ 2026-12-02 · phase 2 complete: server side v0.72.0, web view v0.73.0, report line + `correlation.scope_tags` v0.74.0 ✅ 2026-12-03 · phase 3 complete: learned links v0.75.0, "looks derived" lint + `dtk lineage check` v0.76.0 ✅ 2026-12-03 · **Epic:** — · **Cases:** C-003
+**Status:** In progress (phase 4 design agreed; 4a next, phase 1 rest alongside) — phase 0 (benchmark) ✅ 2026-12-01 · phase 1 core shipped in v0.71.0 ✅ 2026-12-02 · phase 2 complete: server side v0.72.0, web view v0.73.0, report line + `correlation.scope_tags` v0.74.0 ✅ 2026-12-03 · phase 3 complete: learned links v0.75.0, "looks derived" lint + `dtk lineage check` v0.76.0 ✅ 2026-12-03 · **Epic:** — · **Cases:** C-003
 
 ## Problem
 
@@ -188,20 +188,114 @@ A pure function over a window, like `replay_alerts`:
 ```yaml
 # detectkit_project.yml
 correlation:
-  scope_tags: [product]
   alert_grouping:
-    window: 20min           # how long an incident's first message waits for members
-    inhibit_slices: true    # a firing total folds its slices' alerts into its message
+    window: 30min           # how long a resolved incident stays joinable (default 30min)
+    max_open: 24h           # an incident with no member activity this long closes silently
 ```
 
-- **Inhibition.** When a family's total fires, its slices' alerts inside the window are
-  folded into the total's message: "also: provider a −80 %, provider b normal"
-  (Alertmanager's inhibition, driven by lineage instead of hand-written rules).
-- **Grouping.** A metric that joins an open incident sends a short follow-up that
-  references the incident instead of a fresh standalone alert.
-- **State.** This needs incident state (`_dtk_incident_state`), so it is a separate
-  phase. Off, the alert step is untouched and every existing project behaves
-  byte-identically.
+```yaml
+# a metric that must always alert on its own
+alert_grouping: false
+```
+
+This is the one phase that changes what reaches a channel, so the rules below are
+written for that: nothing is lost, nothing goes out twice, and a project that doesn't
+set `alert_grouping` behaves byte-identically.
+
+**What groups.**
+- **Declared lineage only.** A metric's group is its lineage family (a ratio's is its
+  numerator's, `LineageConfig.family`), so every metric belongs to exactly one group.
+  Same-source and learned links stay on the read side: a statistic that can be wrong
+  doesn't get to silence a page. `config/lineage.py` is already a pipeline module, so
+  the alert path imports nothing from `control/` and nothing needs sqlglot.
+- **Anomaly alerts and their recoveries only.** No-data and pipeline-error alerts keep
+  today's path (the project-level error alert already covers a source going down).
+- **Bypass.** A metric without `lineage`, a family with one member in the project, or
+  a metric with `alert_grouping: false` alerts exactly as today, at the moment its
+  alert step decides. The opt-out is a metric-level field, so no `AlertConfig` and no
+  `alert_config_id` changes.
+- **Per channel.** The unit is a *(family, channel)* pair. A slice routed to a team
+  channel the total doesn't reach still gets its own message there; folding never
+  drops a delivery.
+
+**The decision doesn't change.** Each metric's alert step decides exactly as before:
+the same quorum, consecutive and fraction rules, cooldown, and no-data check. Grouping
+acts after the decision, on dispatch only. The replay, the reports, `dtk ui` and the
+events read are untouched: they show per-metric alerts as before.
+
+**Within one `dtk run` (phase 4a).**
+- **Buffer, then flush.** A grouped metric's alert step puts its fired alert (and its
+  recovery) in a run-level buffer instead of sending it. `dtk run` flushes the buffer
+  once, after the last metric, and also when a run aborts on an error alert, so a
+  decision that was made is always delivered.
+- **One message per (family, channel) per run.** The **lead** is the family total if
+  it fired, else the highest node that fired (a parent before its children), else the
+  highest severity; ties break by name. The lead's message is today's message for the
+  lead, plus an **"Also alerting"** section after Value / Expected: one line per other
+  member, with its slice, value, deviation from the band center and how long it has
+  been anomalous ("provider a −80 % · 40m"). A group of one is today's message,
+  unchanged. A metric whose several alerting blocks reach the same channel appears once
+  in that group, by its highest-severity alert. The lead's block supplies the template,
+  `dashboard_url` and `links`.
+- **Recoveries group the same way**: one message per (family, channel) per run, the
+  lead's recovery plus "Also recovered".
+- **State.** Every member's `_dtk_alert_states` is stamped as if its own alert went
+  out (cooldown and recovery keep working per metric), but only when the message that
+  carries it was delivered. State is written at flush, not at decision: a process that
+  dies before the flush leaves no stamp, so the next run fires again. Delivery is
+  at-least-once, as today.
+- **Mentions** are the union of the members' mentions on that channel, so nobody who
+  would have been pinged loses the ping.
+- **Rendering.** `AlertData` gains an optional `group` (members with their display
+  fields; empty by default), and `build_context` gains `{also_lines}` /
+  `{also_count}`. Every native renderer draws the section only when `group` is set, so
+  an ungrouped message stays byte-identical. Slack/Mattermost put it in the attachment
+  body before the folded tail; Discord as an embed field; Teams as a FactSet; Google
+  Chat as decoratedText rows; Telegram and email as their own block; ntfy as lines.
+  A custom `template` that doesn't reference `{also_lines}` gets the section appended
+  after its body. The webhook `json` format adds a `group` object (schema version
+  stays 1, the field is additive). The `alertmanager` format sends every member as its
+  own alert in `alerts[]` with `groupLabels: {family}`: the payload is a group by
+  design, and each member keeps its own fingerprint, so trigger and resolve still
+  pair.
+- **`dtk run --json`.** Each metric gains `alerts_folded` (alerts carried in another
+  metric's message); `alerts_sent` keeps meaning messages that went out for that
+  metric. The run summary adds `alert_groups`. All additive, only with grouping on.
+  The human log shows "queued for grouping" in the metric's ALERT block and one
+  `ALERT GROUPS` block at the end.
+
+**Across runs: incident state (phase 4b).**
+- **`_dtk_incident_state`**, created only when `alert_grouping` is set (the
+  `_dtk_metric_links` pattern: never by `ensure_tables()`). One row per incident:
+  `incident_id`, `family`, `channel`, `lead_metric`, `opened_at`, `last_activity_at`,
+  `members_json` (per member: first and last alert, recovered at), `status`
+  (`open` / `resolved` / `expired`), `closed_at`, `updated_at`;
+  `ReplacingMergeTree(updated_at)`.
+- **Joining.** At flush, a (family, channel) group whose family has an open incident
+  on that channel — or one resolved less than `window` ago — joins it instead of
+  opening a new one. Its message is a short **follow-up** that names the incident's
+  lead and when it opened, then lists the new members ("↳ joins: purchases (opened
+  14:10) · provider a −80 % · 40m"). At most one follow-up per incident per run. A
+  member re-firing after its cooldown is a line in the follow-up, not a fresh alert.
+- **Resolution.** With grouping on, the alert step evaluates every grouped member's
+  recovery condition whether or not that block sets `notify_on_recovery`, so the
+  incident knows who is still anomalous. Member recoveries fold silently into the
+  incident (their recovery state is stamped). When the last member recovers, one
+  **incident recovery** goes out, if the lead's block sets `notify_on_recovery`: how
+  long it lasted, who took part. An incident with no member activity for `max_open`
+  closes as `expired` without a message (a member deleted or disabled mid-incident).
+- **Concurrency.** Two `dtk run` processes with different selectors can flush the same
+  family. The flush takes a `_dtk_tasks` lock per family (`detector_id =
+  incident:<family>`, the self-healing pipeline lock), so one of them opens the
+  incident and the other joins it.
+- **Isolation.** The grouping code lives in `detectkit/alerting/grouping/`. The
+  pipeline still imports nothing from `control/`, `mcp/` or `serve/`. `dtk clean`
+  prunes incidents whose members are all orphaned.
+
+**Reads (phase 4c, optional).** `list_alert_incidents` / `get_alert_incident` over
+`_dtk_incident_state` (MCP, `/api/v1`, the `dtk ui` Events view marks events that
+were delivered as one incident). Only if real use asks for it: the events read
+already answers "what broke together".
 
 ### Compatibility
 
@@ -212,8 +306,11 @@ correlation:
 - Detectors, `detector_id`, `alert_config_id`, the alert decision and the existing MCP
   tools are unchanged. New reads are new tools.
 - The pipeline never imports the correlation module (the isolation test pattern of
-  `control/`, `mcp/` and `serve/`), except phase 4's dispatch hook, which runs only
-  when grouping is configured.
+  `control/`, `mcp/` and `serve/`). Phase 4's grouping lives in
+  `detectkit/alerting/grouping/` and reads only declared lineage from `config/`.
+- Without `correlation.alert_grouping` the alert step sends at decision time exactly
+  as today (locked by a byte-identity test over every channel's payload). With it,
+  only dispatch changes; the alert decision, the ids and the replay don't.
 
 ## Alternatives considered
 
@@ -245,9 +342,13 @@ correlation:
    *Proposal:* a table, shown with evidence; a person can pin or ban a link in config.
 5. **Grouping: fold or annotate?** Folding slices into the total's message is quieter.
    Annotating keeps every metric's own alert. *Proposal:* fold, with a per-metric
-   opt-out.
+   opt-out. **Decided 2026-12-03:** fold, per (family, channel), with the metric-level
+   `alert_grouping: false` opt-out; no message waits for the next run, and only declared
+   lineage groups (section 4).
 6. **Ratios.** Does a ratio join an incident only through its parts, or on its own
-   episodes too?
+   episodes too? **Decided 2026-12-03** for alert grouping: a ratio groups with its
+   numerator's family (`LineageConfig.family`), so every metric has exactly one group.
+   The events read (phase 2) keeps linking it to both parts.
 
 ## Phases
 
@@ -358,5 +459,17 @@ correlation:
     - **Reads:** `get_related_metrics.looks_derived` (30 days, that metric's pairs,
       role `part` / `whole` / `moves_together`). The `dtk ui` web view doesn't show it
       yet.
-- [ ] **Phase 4 — Alert grouping** (opt-in): slice inhibition, incident follow-ups,
-  incident state.
+- [ ] **Phase 4 — Alert grouping** (opt-in; design in section 4, agreed 2026-12-03).
+  - [ ] **4a · grouping within one run.** `correlation.alert_grouping` + the metric-level
+    `alert_grouping: false`; the run-level buffer flushed after the last metric (and on
+    abort); one message per (family, channel) led by the total, with "Also alerting" /
+    "Also recovered" in every channel renderer, the webhook `json` `group` object and
+    multi-alert `alertmanager` payloads; state stamped at flush; `--json`
+    `alerts_folded` / `alert_groups`. The byte-identity test for grouping off. No new
+    table.
+  - [ ] **4b · incidents across runs.** `_dtk_incident_state` (created only with
+    grouping on), joining within the open incident or `window` after it resolved,
+    follow-up messages, silent member recoveries and one incident recovery, `max_open`
+    expiry, the per-family `_dtk_tasks` lock, `dtk clean` pruning.
+  - [ ] **4c · reads (only if real use asks).** `list_alert_incidents` /
+    `get_alert_incident`, the incident marker in the Events view.

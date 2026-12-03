@@ -361,3 +361,28 @@ listed tag it carries, else in one "rest" scope). Decided:
   pairs only) rather than storing it: the lint is cheap, and stored flags would go stale
   as soon as someone declares the lineage.
 
+
+## 2026-12-03 · Alert grouping folds by declared lineage, per channel, without waiting (RFC 0002 phase 4 design)
+
+Phase 4 is the first part of RFC 0002 that changes what reaches a channel. Decided:
+- **Fold, not annotate.** A firing total carries its slices in one message ("Also
+  alerting"); a metric opts out with the metric-level `alert_grouping: false`. Rejected:
+  annotating every metric's own alert (still one message per metric, the storm the RFC
+  is about).
+- **No waiting across runs.** The first message goes out at the end of the run that
+  decided it; `window` is how long a resolved incident stays joinable, not a
+  `group_wait`. Under a scheduler, waiting for the next run would add a whole interval
+  of latency to every page. Grouping within a run is a buffer flushed after the last
+  metric.
+- **Declared lineage only.** Same-source and learned links stay read-side: a statistic
+  that can be wrong must not silence a page, and the alert path then needs nothing
+  from `control/` or sqlglot. A ratio groups with its numerator's family, so every
+  metric has one group.
+- **Per (family, channel).** Folding never drops a delivery: a slice routed to a
+  channel the total doesn't reach still alerts there on its own.
+- **The decision is untouched; state is stamped at flush.** Cooldown, recovery, ids and
+  the replay stay per metric. Stamping only after delivery keeps at-least-once: a run
+  that dies before the flush re-fires next run.
+- **Two steps.** 4a groups within one run with no new table; 4b adds
+  `_dtk_incident_state` (follow-ups, one incident recovery, a per-family lock), created
+  only when grouping is on.

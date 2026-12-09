@@ -54,6 +54,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 | RFC 0002 phase 4 · alert grouping + slice inhibition (opt-in) | Last | same RFC |
 | RFC 0001 4b·2 seamless refresh; 4c writes from the web; 4d tune under `/tune/…`; 4e browser identity | Queued | `docs/rfcs/0001-hosted-control-plane.md` |
 | RFC 0003 phase 4 · make `--engine profile` the default | Waits for real use | `docs/rfcs/0003-autotune-v2-profiles.md` |
+| **Context split** (author asked 2026-12-08): `.claude/rules/architecture.md` is 146 KB and CLAUDE.md 30 KB, all loaded every session. Split as abkit did — see "Context split" below | Next small piece, one PR | ab-analysis-kit PR #135 |
 | Moving production state behind the gateway: **no state copy**. Reprocess on PostgreSQL with `--steps load,detect`, and switch the schedule when nothing is alerting. | Waits on the author | private STATE |
 
 ## The next step
@@ -67,6 +68,25 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
      (0.88 share flagged, ≤ 0.6 not);
    - the small phase 1 rest (the Builder `lineage` section, OSI import);
    - #195 as a quick fix.
+
+## Context split (queued, the author asked; do not re-ask)
+
+Copy ab-analysis-kit PR #135 (`alexeiveselov92/ab-analysis-kit`, squash f6c987d): its
+always-loaded context went from ~230 KB to ~39 KB with 0 lines lost.
+
+- Keep `architecture.md` as the always-loaded core (shape, package map, invariants,
+  cross-cutting contracts) plus a routing table "which area file holds what".
+- Move the per-milestone/per-area "facts" blocks VERBATIM into `.claude/rules/areas/*.md`,
+  each with `paths:` YAML frontmatter (globs from the repo root); Claude Code loads such a
+  file on the first Read/Write/Edit of a matching path. The core tells a session to read
+  the area file itself when no matching file has been opened yet.
+- Each file < 40 000 characters (`wc -m`): past that only its start loads.
+- Move CLAUDE.md's long "Done — …" narrative into an area file (`paths:` on ROADMAP,
+  CHANGELOG, RFCs); keep CLAUDE.md's status to a few bullets.
+- Script-check that every non-empty line of the old file survives somewhere.
+- Update the skills that point at architecture.md (where a WP writes its facts: the area
+  file, never the core) and `website/scripts/sync-docs.mjs` (strip the frontmatter; one
+  page per area file; a sidebar entry each).
 
 ## Open issues
 

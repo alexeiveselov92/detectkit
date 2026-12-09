@@ -10,7 +10,7 @@ Small fixes don't need one; an issue is enough.
 - **While in progress**, the RFC is a living document. `/close` ticks its phases
   (`✅ YYYY-MM-DD`) and edits it when reality changes.
 - **Once shipped**, the RFC is frozen. What it established moves into
-  `.claude/rules/architecture.md` and the user docs, and the key choices into
+  the matching `.claude/rules/areas/` file and the user docs, and the key choices into
   `docs/context/DECISIONS.md`.
 - Each phase is a separately releasable PR, **opt-in and off by default**. detectkit
   runs in production, so existing configs must behave byte-identically until a user

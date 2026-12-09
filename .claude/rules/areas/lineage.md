@@ -1,0 +1,141 @@
+---
+paths:
+  - "detectkit/config/lineage.py"
+  - "detectkit/control/relations.py"
+  - "detectkit/control/events.py"
+  - "detectkit/control/links.py"
+  - "detectkit/control/derived.py"
+  - "detectkit/alerting/grouping/**"
+  - "detectkit/semantic/sources.py"
+  - "detectkit/cli/commands/lineage.py"
+  - "detectkit/cli/commands/correlate.py"
+  - "website/src/scripts/ui/events.ts"
+  - "tests/unit/test_correlation*"
+  - "tests/unit/test_learned*"
+  - "tests/unit/test_looks*"
+  - "tests/unit/test_anomaly*"
+  - "docs/rfcs/0002-*.md"
+---
+
+# Architecture — metric lineage and correlation
+
+> Part of the contributor context, split out of the always-loaded core [architecture.md](../architecture.md). Claude Code loads this file when a session touches a matching path (`paths:` above). Facts about this area land **here**, never in the core. Keep it under 40 000 characters (`wc -m`).
+
+## Metric lineage (RFC 0002)
+
+**What it is.** A metric may declare `lineage: {measure, slice}` or
+`lineage: {ratio: {numerator, denominator}}` (`config/lineage.py`, `LineageConfig`
+on `MetricConfig`).
+- Metrics sharing a `measure` are a **family**. `slice: {}` is the total, a slice
+  whose filter contains another's is its child, and slices that don't contain each
+  other are siblings.
+- A ratio joins its numerator's and denominator's families.
+- **Declared, never inferred.** A minor slice correlates with its total no more than
+  different measures do (Case C-003; the correlation audit in `benchmarks/`).
+- **Metadata.** Lineage is not hashed into any id and never read by load / detect /
+  alert.
+
+**Validation.** `check_lineage` runs wherever metrics are loaded
+(`select_metrics`, `validate_project_metrics`) over the loaded set:
+- a duplicate `measure` + `slice` is an error;
+- a slice key or value spelled two ways in a family (case, `_`, `-` ignored) is an
+  error;
+- under the project's `lineage: required` (read leniently by `lineage_required`),
+  a missing block is an error.
+
+**The whole-project gate.** `dtk lineage [--json]` (`cli/commands/lineage.py`)
+validates every metric and prints the families. Exit 0 / 1 / 2.
+
+**Reads.**
+- `get_metric` / `list_metrics` return `lineage`.
+- The 11th read tool, `get_related_metrics` (`control/queries.py`; MCP stdio +
+  hosted + `/api/v1/…/related`), returns:
+  - the `structural` relations (`structural_relations`: total / parent / slice /
+    sibling / ratio / part);
+  - the metrics that read the same SQL tables (`same_source`).
+- Tables come from `semantic/sources.py`:
+  - sqlglot, imported lazily;
+  - Jinja is neutralized first;
+  - the dialect comes from the resolved source profile's type;
+  - an error leaves the tables unknown, never guessed.
+- A table read by more than half the scope (and at least 3 metrics) is a shared
+  dimension, such as a calendar grid: it shows in `shared_tables` and never
+  relates metrics.
+- The source and pair logic lives in `control/relations.py`
+  (`source_index`, `relation_pairs`), shared with the anomaly events.
+
+**Anomaly events (RFC 0002 phase 2).** `control/events.py`, read through
+`list_anomaly_events` / `get_anomaly_event`:
+- **Episodes.** `metric_episodes` builds them per metric from the current-config
+  detections over the window. An episode is a run where the first enabled alerting
+  block's quorum (`min_detectors` + `direction`) holds, with one missing grid point
+  bridged. Missing values give `no_data` streaks.
+- **Episode fields:**
+  - `deviation`: the median of (value − band center) / |center|;
+  - `abs_deviation`: the sum of (value − band center);
+  - `alerted`: whether a replayed alert falls inside the episode;
+  - `open`: whether it runs to the window's end.
+- **Events.** `build_events` joins overlapping episodes (± 2 points) **only** along a
+  `relation_pairs` edge: lineage or same source. Time overlap alone never merges; it
+  is listed in `also_anomalous`, with the neighbour's own event id.
+- **Headline:** the family total when it's in the event, else the largest
+  `|deviation|`. A slice member gets `share_of_headline_deviation`.
+- **Ids** hash the start plus the members, so they are stable for a given window.
+- **Listing** keeps only events with an alerted member unless `include_unalerted`.
+- Pure and DB-free past the loader, like the alert replay. No state, no writes.
+- **The web view.** `website/src/scripts/ui/events.ts` renders the **Events** view of
+  the `dtk ui` bundle (a Metrics | Events header switch, `?view=events`). It reads
+  `GET /api/events` and `/api/event/<id>` in `dtk ui`, and `/api/v1/…/events` on the
+  platform. It is one ISO contract with no ms adapter, and is read-only in both
+  modes.
+- **The report line.** `queries.metric_report_events` picks the events a metric took
+  part in with another metric (a member, or an `also_anomalous` neighbour) where some
+  member alerted, in ms for the report payload. `metric_report_html` adds them as the
+  optional `events` field, so the `dtk ui` detail overlay and `/api/v1/…/report` show
+  a "Part of anomaly events" list above the alerts; a row zooms the chart to the
+  event. A failure there never fails the report. `build_report_payload` stays
+  project-free, so `dtk run --report` has no events and is unchanged.
+- **Scopes.** `correlation.scope_tags` (project, `ProjectCorrelationConfig`) splits
+  the project: a metric is in the scope of each listed tag it carries, else in one
+  "rest" scope. `relations.scope_source_indexes` parses every metric's SQL once and
+  builds a `SourceIndex` per scope, so same-source pairs and shared dimensions are
+  judged within a scope (`relation_pairs`, `get_related_metrics`); `build_events`
+  takes a `same_scope` predicate that limits `also_anomalous`. Declared lineage
+  crosses scopes. Without `scope_tags` there is one scope and every output is as
+  before.
+
+**Learned links (RFC 0002 phase 3a).** `control/links.py` (`learn_links`, pure numpy)
+learns directional co-anomaly links A → B:
+- **The unit.** Alert-like anomaly episodes from the events read (quorum ≥ the block's
+  `consecutive_anomalies` points). No-data episodes never count.
+- **The test.** The share of A's episodes a B episode overlaps (± the events'
+  tolerance), on the finer of the two grids over the span both cover. The null is 200
+  circular shifts of B's coverage (one day to span − one day), vectorized through a
+  doubled cumsum, with the RNG seeded from the pair. Kept: ≥ 5 episodes, p < 0.01,
+  lift ≥ 2. Lineage pairs and pairs in no common scope are skipped.
+- **The command.** `queries.learn_project_links` feeds it from `_event_episodes`
+  (which now also reports each metric's span). `dtk correlate`
+  (`cli/commands/correlate.py`) **replaces** `_dtk_metric_links`. The `_links.py`
+  mixin creates the table only on demand (`ensure_links_table`), never via
+  `ensure_tables()`, and every reader treats a missing table as no links.
+- **Reads.** `get_related_metrics` returns `learned` (both directions).
+  `relations.relation_pairs` adds `co_anomaly` pairs (strongest lift per pair) only
+  under `correlation.learned_links`, and same-source then lineage override them.
+- **Clean.** `dtk clean` purges links naming an orphan on either side.
+
+**The "looks derived" lint (RFC 0002 phase 3b).** `control/derived.py` (pure numpy) is
+the net under "lineage is declared, never inferred":
+- **The pairs.** `queries.lint_project_derived` loads each enabled metric's stored
+  series over the window and compares the pairs in a common scope, with no lineage
+  relation, on the same interval and not listed in `correlation.independent` (*only*
+  narrows it to one metric's pairs).
+- **The flags.** `contained`: the smaller ≤ the larger at ≥ 99 % of points with a
+  share spread (MAD / median) ≤ 5 %. `moves_together`: the seasonal residuals (value
+  over the trailing week's same-hour median − 1; weekday over four weeks for daily
+  metrics; a sliding-window median per key) correlate ≥ 0.95. At least 100 common
+  points. The phase 0 audit's thresholds; same flags as its prototype on 8 seeds.
+- **The doors.** `dtk lineage` is a click group (no subcommand = the old listing);
+  `dtk lineage check` (`cli/commands/lineage.py:run_lineage_check`) adds the lint over a
+  read-only `load_project` handle and exits 1 on a flag; no state → the lint is
+  skipped, not failed. `get_related_metrics` returns `looks_derived` (30 days, roles
+  `part` / `whole` / `moves_together`).

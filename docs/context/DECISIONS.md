@@ -386,3 +386,20 @@ Phase 4 is the first part of RFC 0002 that changes what reaches a channel. Decid
 - **Two steps.** 4a groups within one run with no new table; 4b adds
   `_dtk_incident_state` (follow-ups, one incident recovery, a per-family lock), created
   only when grouping is on.
+
+## 2026-12-09 · Contributor context: an always-loaded core plus path-scoped area files
+
+**What.** `.claude/rules/architecture.md` keeps only the shape, the pipeline, the module
+map, idempotency, the design decisions, a routing table and the cross-cutting contracts.
+Each subsystem's section moved verbatim into `.claude/rules/areas/<area>.md` with `paths:`
+frontmatter, so Claude Code loads it only when a session touches matching code. CLAUDE.md's
+per-feature Quick reference moved to `areas/features.md`. Each rules file stays under
+40 000 characters.
+
+**Why.** The core plus CLAUDE.md had grown to ~193 KB, loaded into every session whatever
+it worked on, and grew with each release. After the split ~48 KB is always loaded. The
+same split in ab-analysis-kit (its PR #135) lost nothing and kept sessions on topic.
+
+**Rejected.** Trimming the text (loses facts that bit before); one file per module (too
+many tiny files, the routing table would become the new monolith); `@`-imports from
+CLAUDE.md (they load eagerly, so nothing is saved).

@@ -25,7 +25,9 @@ Russian.
    - Renderer TS changed? Also `npm run check` and `npm run build:bundles` in `website/`,
      then commit the regenerated bundles.
 3. **If behavior changed, keep all three doc surfaces true:**
-   - the dev rules: `.claude/rules/*.md`, `CLAUDE.md`;
+   - the dev rules: the area file under `.claude/rules/areas/` that covers the code
+     (never the always-loaded core `architecture.md`, unless a cross-cutting contract
+     changed; each file < 40 000 characters, `wc -m`), `CLAUDE.md`;
    - the shipped assistant assets: `detectkit/cli/assets/claude/`;
    - the user docs: `docs/`. A new page goes into `website/scripts/sync-docs.mjs` and
      the `website/astro.config.mjs` sidebar.

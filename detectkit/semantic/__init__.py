@@ -6,7 +6,7 @@ group only (import an OSI metric into a native detectkit metric; export detectki
 metrics into an OSI fragment). sqlglot is an optional dependency (the ``[osi]``
 extra), imported lazily inside :mod:`detectkit.semantic.query_gen`.
 
-See ``.claude/rules/architecture.md`` ("Manual semantic interop") and
+See ``.claude/rules/areas/platform.md`` ("Semantic interop — OSI") and
 ``project_osi_detectkit_integration`` for the design.
 """
 

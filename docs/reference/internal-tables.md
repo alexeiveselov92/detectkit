@@ -199,4 +199,4 @@ Every pipeline stage also resumes from the last persisted timestamp, so re-runni
 - [Shared Detector Parameters](detectors/shared-parameters.md#debugging-preprocessed-detections) — the full `detection_metadata` contract.
 - [Profiles configuration](../guides/configuration-profiles.md) — where `internal_database` / `internal_schema` is set.
 - [Auto-tune reference](autotune.md#_dtk_autotune_runs-table) — the full `_dtk_autotune_runs` schema.
-- For the internals (DDL in `tables.py`, dedup mechanics, maintenance) see the [Architecture](../../.claude/rules/architecture.md) reference.
+- For the internals (DDL in `tables.py`, dedup mechanics, maintenance) see the [database-layer architecture](../../.claude/rules/areas/database.md) reference.

@@ -67,6 +67,16 @@ const PAGES = [
   // "For developers" — sourced from the repo's own .claude/rules so the dev
   // context is single-source (in Claude Code) and rendered on the site.
   { src: '.claude/rules/architecture.md', dest: 'development/architecture.md', title: 'Architecture' },
+  // The per-area rules (loaded by Claude Code through `paths:` frontmatter,
+  // which is stripped here) render as sub-pages of Architecture.
+  { src: '.claude/rules/areas/database.md', dest: 'development/architecture-database.md', title: 'Architecture — database layer' },
+  { src: '.claude/rules/areas/detection.md', dest: 'development/architecture-detection.md', title: 'Architecture — detection + autotune' },
+  { src: '.claude/rules/areas/alerting.md', dest: 'development/architecture-alerting.md', title: 'Architecture — alerting' },
+  { src: '.claude/rules/areas/tuning.md', dest: 'development/architecture-tuning.md', title: 'Architecture — manual tuning' },
+  { src: '.claude/rules/areas/ui.md', dest: 'development/architecture-ui.md', title: 'Architecture — reports + project UI' },
+  { src: '.claude/rules/areas/platform.md', dest: 'development/architecture-platform.md', title: 'Architecture — control, MCP, serve, OSI' },
+  { src: '.claude/rules/areas/lineage.md', dest: 'development/architecture-lineage.md', title: 'Architecture — lineage + correlation' },
+  { src: '.claude/rules/areas/features.md', dest: 'development/architecture-features.md', title: 'Architecture — feature summary' },
   { src: '.claude/rules/contributing.md', dest: 'development/contributing.md', title: 'Contributing' },
   { src: '.claude/rules/design.md', dest: 'development/design.md', title: 'Design & brand' },
   { src: 'CHANGELOG.md', dest: 'changelog.md', title: 'Changelog' },
@@ -85,13 +95,20 @@ const DIR_TO_ROUTE = new Map([
   ['docs/guides', '/guides/configuration/'],
   ['docs/reference', '/reference/cli/'],
   ['docs/reference/detectors', '/reference/detectors/mad/'],
+  ['.claude/rules/areas', '/development/architecture/'],
 ]);
 
 let warnings = 0;
 
+/** Drop a leading YAML frontmatter block (the rules' `paths:`); Starlight gets its own. */
+function stripFrontmatter(content) {
+  const m = content.match(/^---\n[\s\S]*?\n---\n/);
+  return m ? content.slice(m[0].length) : content;
+}
+
 /** Pull the first `# H1` out of the content; return { title, body }. */
 function extractTitle(content, override) {
-  const lines = content.split('\n');
+  const lines = stripFrontmatter(content).split('\n');
   let title = override;
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(/^#\s+(.+?)\s*$/);

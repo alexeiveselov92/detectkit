@@ -20,7 +20,8 @@ everything written to files is in English.
    and the CI status of `main` (`gh run list --branch main --limit 3`).
    Note anything that contradicts `STATE.md`.
 5. **As needed for the task, no more:**
-   - how a subsystem works → the matching section of `.claude/rules/architecture.md`;
+   - how a subsystem works → the matching `.claude/rules/areas/*.md` file (the routing
+     table at the top of `.claude/rules/architecture.md` says which);
    - how to test, extend or release → `.claude/rules/contributing.md`;
    - a past choice in doubt → **grep** `docs/context/DECISIONS.md` (and
      `../detectkit-private/DECISIONS.private.md`) by keyword; never read them whole;

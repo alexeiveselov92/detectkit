@@ -55,6 +55,7 @@ class _DecisionMixin(_OrchestratorBase):
             4. Require ``consecutive_anomalies`` such points on a
                contiguous interval grid.
         """
+        recent_detections = self._scoped(recent_detections)
         if not recent_detections:
             return False, None
 
@@ -183,7 +184,7 @@ class _DecisionMixin(_OrchestratorBase):
             last_point=last_point,
             num_points=STREAK_LOOKBACK_POINTS,
         )
-        records = hydrate_detection_records(rows)
+        records = self._scoped(hydrate_detection_records(rows))
         if not records:
             return 1, latest_ts, False
 

@@ -34,6 +34,16 @@ combined contract:
 How many detectors must qualify at **every** point in the chain. `1` = any one
 detector (high recall); `N` = all must agree (high precision).
 
+### `detectors` (default: all)
+
+Which of the metric's detectors feed this block's quorum: types (`[mad]`) or 0-based
+positions (`[1]`, needed when two share a type). Without it every block listens to every
+detector, so with `min_detectors: 1` two blocks on different channels both fire on
+either detector. Scope them to route a band to the team and a floor to on-call. Refused
+at load: an unknown type, an ambiguous type, a bad position, or fewer listed than
+`min_detectors`. Setting it gives the block a new `alert_config_id` (fresh cooldown
+state). It applies to the alert, recovery, the report replay and anomaly events alike.
+
 ### `direction` (default `"same"`)
 
 Which anomalies count toward the quorum:

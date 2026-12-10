@@ -24,6 +24,7 @@ from detectkit.alerting.orchestrator._types import (
     _direction_from_metadata,
     _parse_detection_metadata,
 )
+from detectkit.alerting.scope import alert_detector_ids
 from detectkit.config.metric_config import MetricConfig, resolve_loading_delay_seconds
 from detectkit.database.internal_tables import InternalTablesManager
 from detectkit.orchestration.task_manager import make_alert_config_id
@@ -268,6 +269,7 @@ def replay_alert_events(
             # Constructor parity with the live path: replayed AlertData carries
             # the same resolved data-maturity delay the dispatching run stamps.
             loading_delay_seconds=loading_delay_seconds,
+            detector_ids=alert_detector_ids(metric_config, cfg),
         )
         for event in orchestrator.replay(
             records, value_at, start, end, track_resolution=track_resolution

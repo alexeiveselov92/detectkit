@@ -81,7 +81,7 @@ class _ReplayMixin(_OrchestratorBase):
         Returns:
             The fired events in chronological order.
         """
-        by_time = self._group_by_timestamp(detections)
+        by_time = self._group_by_timestamp(self._scoped(detections))
 
         sim_last_alert: np.datetime64 | None = None
         sim_last_recovery: np.datetime64 | None = None

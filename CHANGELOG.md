@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-10
+
+### Added
+- **An alerting block can choose its detectors** (issue #160). `detectors: [mad]`, or
+  0-based positions like `[1]` when two detectors share a type, scopes the block's
+  quorum. "The band pages the team, the floor pages on-call" can now be configured:
+  before, with `min_detectors: 1`, either detector fired every block. The scope applies
+  to the alert, its streak, recovery, `dtk run --report`, `dtk ui` and anomaly events.
+  A selector naming no detector, an ambiguous type, a bad position, or fewer detectors
+  than `min_detectors` is refused at load. Setting it gives that block a new
+  `alert_config_id`, so its cooldown starts fresh. Blocks without it keep their ids,
+  state and behavior.
+
 ## [0.81.0] - 2026-12-10
 
 A first run that works with nothing to set up (issue #152).

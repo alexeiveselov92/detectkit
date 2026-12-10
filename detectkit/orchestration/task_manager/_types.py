@@ -48,4 +48,8 @@ def make_alert_config_id(alerting_config) -> str:
     if anomaly_window is not None or min_anomaly_share is not None:
         config_dict["anomaly_window"] = str(anomaly_window)
         config_dict["min_anomaly_share"] = min_anomaly_share
+    # The detector scope (issue #160) joins it the same way: only when set.
+    detectors = getattr(alerting_config, "detectors", None)
+    if detectors is not None:
+        config_dict["detectors"] = [str(d) for d in detectors]
     return hashlib.md5(json_dumps_sorted(config_dict).encode()).hexdigest()[:16]

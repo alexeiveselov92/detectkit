@@ -65,6 +65,9 @@ def _detectkit_payload(config: MetricConfig) -> dict[str, Any]:
         ]
     if config.tags:
         payload["tags"] = list(config.tags)
+    if config.lineage is not None:
+        # `dtk osi import` reads it back from the extension (RFC 0002).
+        payload["lineage"] = config.lineage.model_dump(exclude_defaults=True, exclude_none=True)
     return payload
 
 

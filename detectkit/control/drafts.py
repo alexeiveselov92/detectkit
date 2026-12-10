@@ -148,6 +148,13 @@ def osi_import(payload: dict[str, Any]) -> dict[str, Any]:
     ):
         raise InvalidRequestError("'seasonality' must be a list of strings")
 
+    slice_ = payload.get("slice")
+    if slice_ is not None and (
+        not isinstance(slice_, dict)
+        or not all(isinstance(k, str) and isinstance(v, str) for k, v in slice_.items())
+    ):
+        raise InvalidRequestError("'slice' must be a mapping of dimension: value strings")
+
     models = parse_osi_models(text, source="<pasted OSI model>")
     result = import_osi_metric(
         models=models,
@@ -162,6 +169,7 @@ def osi_import(payload: dict[str, Any]) -> dict[str, Any]:
         time_dimension=opt_str(payload, "time_dimension"),
         seasonality=seasonality,
         detector_type=opt_str(payload, "detector") or "mad",
+        slice=slice_ or None,
     )
     return {
         "name": result.metric_name,

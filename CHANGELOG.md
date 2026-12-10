@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.80.0] - 2026-12-10
+
+Completes RFC 0002 phase 1 (lineage) and fixes the report chart's time axis.
+
+### Added
+- **`dtk osi import` writes `lineage`.** An OSI metric is a governed measure, so an
+  unfiltered import declares `lineage: {measure: <metric>}`, its total. The new
+  `--slice key=value[,…]` declares a slice (pair it with the `--where` that filters to
+  it). A `--where` without `--slice` writes no lineage and says so. A `lineage` in the
+  metric's `custom_extensions[detectkit]` is used as is, and `dtk osi export` now
+  writes it there, so a round trip keeps it. The `dtk ui` Builder's From OSI tab gets
+  the same lineage.
+- **A Lineage section in the `dtk ui` Builder:** not declared, a measure with optional
+  `dimension: value` slice rows (none = the total), or a ratio of two measures. A
+  lineage block of any other shape stays a preserved field, and the section is locked.
+
+### Fixed
+- **The report chart's time axis** (`dtk run --report`, the `dtk ui` detail, `/api/v1/…/report`):
+  - on any screen with a device pixel ratio above 1 (phones, retina displays) the
+    time labels were drawn below the canvas and never showed; they now do;
+  - on a narrow chart the labels overlapped (issue #195). The chart now shows fewer
+    of them, then a shorter `HH:MM` form, so they never collide.
+
 ## [0.79.0] - 2026-12-10
 
 Adds reads over the alert groups that 0.78.0 follows across runs (RFC 0002 phase 4c).

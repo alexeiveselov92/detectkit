@@ -162,7 +162,19 @@ The Cube target needs the interval to map to a standard Cube granularity
 
 `--target {clickhouse,cube}`, `--dataset`, `--time-field`, `--where`,
 `--cube` / `--cube-measure` / `--time-dimension` (cube target),
-`--seasonality a,b`, `--detector <type>`, `--out <file|dir>`, `--force`.
+`--seasonality a,b`, `--detector <type>`, `--slice key=value[,…]`, `--out <file|dir>`,
+`--force`.
+
+**Lineage.** An OSI metric is a governed measure, so the import declares
+[`lineage`](configuration-metrics.md#lineage-object-optional) for you:
+- unfiltered, the metric is that measure's total: `lineage: {measure: <metric>}`;
+- `--slice region=eu` makes it a slice: `{measure: <metric>, slice: {region: eu}}`.
+  Pass it together with the `--where` that filters to that slice;
+- a `--where` without `--slice` writes no lineage, with a note, since the slice can't be
+  read from SQL;
+- a `lineage` in the metric's `custom_extensions[detectkit]` is used as is (a ratio, or
+  a different measure name). `dtk osi export` writes it there, so an export → import
+  round trip keeps it.
 
 detectkit-specific overrides (a physical table, a ClickHouse expression, the
 `where`, the cube name…) can also live on the OSI model itself, in a

@@ -773,7 +773,17 @@ def test_osi_import_cube_target_ok_and_unknown_metric_400s(tmp_path):
         assert row["target"] == "cube"
         assert "MEASURE(store_sales.total_sales)" in row["sql"]
         assert row["body"]["name"] == "total_sales"
+        assert row["body"]["lineage"] == {"measure": "total_sales"}
         assert row["fingerprint"]
+        sliced = json.loads(
+            _post(
+                f"{base}/api/osi-import?token={token}", dict(req, slice={"region": "eu"})
+            ).read()
+        )
+        assert sliced["body"]["lineage"] == {"measure": "total_sales", "slice": {"region": "eu"}}
+        with pytest.raises(urllib.error.HTTPError) as bad_slice:
+            _post(f"{base}/api/osi-import?token={token}", dict(req, slice=["region"]))
+        assert bad_slice.value.code == 400
 
         bad = dict(req, metric="does-not-exist")
         with pytest.raises(urllib.error.HTTPError) as ei:

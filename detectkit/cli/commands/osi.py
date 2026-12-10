@@ -55,6 +55,19 @@ def _import_header(result: Any, model_file: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _parse_slice(raw: str | None) -> dict[str, str] | None:
+    """``"region=eu,tier=pro"`` → ``{"region": "eu", "tier": "pro"}``."""
+    if not raw:
+        return None
+    out: dict[str, str] = {}
+    for part in _split_csv(raw) or []:
+        key, sep, value = part.partition("=")
+        if not sep or not key.strip() or not value.strip():
+            raise click.BadParameter(f"expected key=value, got {part!r}", param_hint="--slice")
+        out[key.strip()] = value.strip()
+    return out
+
+
 @osi.command(name="import")
 @click.argument("model_file", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.option("--metric", "-m", required=True, help="OSI metric name to import")
@@ -75,6 +88,11 @@ def _import_header(result: Any, model_file: Path) -> str:
 @click.option("--seasonality", help="Comma-separated time-derived seasonality columns")
 @click.option("--detector", default="mad", show_default=True, help="Starter detector type")
 @click.option(
+    "--slice",
+    "slice_",
+    help="Comma-separated key=value: the slice this import is (written as lineage.slice)",
+)
+@click.option(
     "--out",
     "-o",
     type=click.Path(path_type=Path),
@@ -94,6 +112,7 @@ def import_(
     time_dimension: str | None,
     seasonality: str | None,
     detector: str,
+    slice_: str | None,
     out: Path | None,
     force: bool,
 ) -> None:
@@ -115,6 +134,7 @@ def import_(
             time_dimension=time_dimension,
             seasonality=_split_csv(seasonality),
             detector_type=detector,
+            slice=_parse_slice(slice_),
         )
     except OsiError as exc:
         raise click.ClickException(str(exc)) from exc

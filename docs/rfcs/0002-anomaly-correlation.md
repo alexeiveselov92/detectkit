@@ -366,7 +366,7 @@ already answers "what broke together".
     0.48 for learned alone;
   - **the lint is a net**: it flags the 0.88-share slice 8/8 and every slice at 0.6 or
     below 0/32 (C-003's real series: 0.998 vs 0.84).
-- [ ] **Phase 1 — Lineage.**
+- [x] **Phase 1 — Lineage.** ✅ 2026-12-10
   - [x] the `lineage` block, validation, families, `lineage: required`, and
     `dtk lineage [--json]` (the whole-project check an onboarding pipeline gates on;
     project load checks the metrics a command loads);
@@ -377,9 +377,13 @@ already answers "what broke together".
   - [x] lineage in `get_metric` / `list_metrics`;
   - [x] `get_related_metrics` (structural), the 11th read tool, also at
     `/api/v1/…/metrics/{m}/related`;
-  - [ ] the Builder section in the `dtk ui` editor (until then the Builder carries
-    `lineage` through as a preserved field, and the YAML tab edits it);
-  - [ ] `dtk osi import` fills `lineage` from the OSI metric.
+  - [x] the Builder section in the `dtk ui` editor ✅ 2026-12-10 (v0.80.0): not
+    declared / measure + slice rows / ratio; a block of another shape stays a
+    preserved field and locks the section;
+  - [x] `dtk osi import` fills `lineage` from the OSI metric ✅ 2026-12-10 (v0.80.0):
+    unfiltered = the measure's total, `--slice k=v` a slice, `--where` without
+    `--slice` writes none (with a note), and the detectkit extension's `lineage` wins
+    (`dtk osi export` writes it there).
 - [x] **Phase 2 — Incidents on read.** ✅ 2026-12-03. The tools are named **`list_anomaly_events` /
   `get_anomaly_event`**, because `get_incidents` already means the labeled incidents
   of `dtk tune`.

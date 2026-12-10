@@ -111,6 +111,8 @@ paths:
   `_dtk_tasks` lock, `dtk clean` drops purged members. Phase 4c: `list_alert_groups` /
   `get_alert_group` read them (MCP + `/api/v1/…/alert-groups`), and an event delivered as
   one group carries `alert_groups` (marked in the `dtk ui` Events view).
+  Phase 1 rest: the `dtk ui` Builder has a Lineage section, and `dtk osi import` writes
+  `lineage` (the measure's total; `--slice k=v` for a slice; the extension's wins).
 - **Hybrid mode:** `source_profile` (metric → project → unset) runs a
   metric's **load** SQL against a different profile's database while all
   `_dtk_*` state stays in the state profile (`--profile`/`default_profile`,
@@ -317,7 +319,7 @@ paths:
   number-parity), compiling only provably per-bucket-additive measures and
   hard-refusing the rest; `export` publishes metrics back as an OSI fragment with
   a lossless snapshot of the config in `custom_extensions[detectkit]` (a **one-way
-  carrier** — `import` doesn't reconstruct from it; the metric YAML stays source of
+  carrier** — `import` reads back only `lineage`; the metric YAML stays source of
   truth). OSI adoption is early, so the broadly-useful piece today is the
   metric-level `ai_context` (`{instructions, synonyms, examples}`, mirroring OSI) —
   descriptive grounding usable on any metric with no OSI model: opt-in

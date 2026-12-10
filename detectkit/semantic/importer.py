@@ -2,7 +2,9 @@
 
 ``dtk osi import`` reads a governed OSI model, resolves one metric, and scaffolds
 a **normal native metric YAML** — SQL query, interval, seasonality, a starter
-detector, and the metric's ``ai_context`` carried over. The output is reviewed by
+detector, the metric's ``ai_context`` carried over, and its ``lineage`` (the OSI
+metric is a governed measure: an unfiltered import is its total, ``slice`` names a
+sliced one, the detectkit extension may declare it outright). The output is reviewed by
 a human and committed like any hand-written metric: there is **no runtime
 dependency on OSI** and the load/detect/alert pipeline is untouched. This is the
 cheap, reversible hedge — author the KPI once in OSI, bootstrap a detector here.
@@ -80,6 +82,7 @@ def import_osi_metric(
     time_dimension: str | None = None,
     seasonality: list[str] | None = None,
     detector_type: str = "mad",
+    slice: dict[str, str] | None = None,
 ) -> ImportResult:
     """Resolve *metric_name* across *models* and scaffold a native metric body.
 
@@ -136,6 +139,9 @@ def import_osi_metric(
         body["ai_context"] = ai_ctx
     if seasonality:
         body["seasonality_columns"] = list(seasonality)
+    lineage = _import_lineage(metric.name, mext, where=where, slice_=slice, warnings=warnings)
+    if lineage is not None:
+        body["lineage"] = lineage
 
     # Validate-before-write: the scaffold must be a valid MetricConfig (and the
     # query a real string). Surfaces a bad compile as an error, not a broken file.
@@ -157,6 +163,50 @@ def import_osi_metric(
         target=target,
         warnings=warnings,
     )
+
+
+def _import_lineage(
+    name: str,
+    mext: dict[str, Any],
+    *,
+    where: str | None,
+    slice_: dict[str, str] | None,
+    warnings: list[str],
+) -> dict[str, Any] | None:
+    """The ``lineage`` block an imported metric declares (RFC 0002).
+
+    An OSI metric is a governed measure: imported as is, it is that measure's total.
+    The detectkit extension may declare ``lineage`` outright (a ratio, or another
+    measure name), and ``slice`` names the filter of a sliced import. A ``where``
+    without ``slice`` makes a part of the measure whose slice can't be read from SQL,
+    so nothing is declared and a warning says how to.
+    """
+    from detectkit.config.lineage import LineageConfig  # noqa: PLC0415
+
+    declared = mext.get("lineage")
+    if declared is not None and not isinstance(declared, dict):
+        raise OsiParseError(f"metric '{name}': the detectkit extension's lineage must be a mapping")
+    out: dict[str, Any] = dict(declared or {})
+    if slice_:
+        if out.get("ratio"):
+            raise OsiUnsupportedMetric(
+                f"metric '{name}' declares a ratio lineage; a ratio has no slice"
+            )
+        out.setdefault("measure", name)
+        out["slice"] = dict(slice_)
+    elif not out:
+        if where:
+            warnings.append(
+                "No lineage written: --where makes this a part of the measure. Pass "
+                "--slice key=value to declare which part."
+            )
+            return None
+        out = {"measure": name}
+    try:
+        LineageConfig.model_validate(out)
+    except Exception as exc:
+        raise OsiParseError(f"metric '{name}': invalid lineage {out}: {exc}") from exc
+    return out
 
 
 def _build_clickhouse(

@@ -285,7 +285,7 @@ schedule/loading, seasonality, minimal detector rows with type + 1-2 key
 params — fine-tuning belongs in `dtk tune` —, alerting with a channel
 multi-select seeded from `profiles.yml` channel names, plus `suppress_until`
 and (under Advanced) `timezone` / `links` / `cooldown_reset_on_recovery`,
-`ai_context`; SQL in
+`ai_context`, `lineage` (not declared / a measure + slice / a ratio); SQL in
 a syntax-highlighted pane, `query_file` paths read-only; a **From OSI**
 sub-tab compiles a pasted OSI semantic-model metric through the same code
 path as `dtk osi import`) — and **YAML**, the raw text, kept for whole-config
@@ -375,7 +375,9 @@ are a forward bridge for teams that already run a governed semantic layer.
 
 - `dtk osi import <model.osi.yml> --metric <name> --interval <grain>` — the
   "enhanced init": resolve one OSI metric and **scaffold a normal native metric**
-  (SQL `query`, interval, a starter detector, the metric's `ai_context`). Review
+  (SQL `query`, interval, a starter detector, the metric's `ai_context`, and its
+  `lineage` — the measure's total, or a slice with `--slice key=value`; a `--where`
+  without `--slice` writes none). Review
   it, then commit like any hand-written metric. Targets:
   - `--target clickhouse` (default) — a direct `toStartOfInterval(...) GROUP BY`
     query from the dataset's physical `source` (ANSI→ClickHouse via **sqlglot**,
@@ -391,8 +393,8 @@ are a forward bridge for teams that already run a governed semantic layer.
 - `dtk osi compile <model> --metric <name> --interval <g>` prints just the SQL
   (for review). `dtk osi export [--select <sel>]` writes an OSI fragment carrying
   a lossless snapshot of the config in `custom_extensions[detectkit]` + the
-  `ai_context` — a **one-way carrier** (`import` does not reconstruct from it; the
-  metric YAML stays the source of truth).
+  `ai_context` — a **one-way carrier** (`import` reads back only `lineage` from it;
+  the metric YAML stays the source of truth).
 
 ```bash
 dtk osi compile model.osi.yml -m total_sales -i 1h          # preview the SQL

@@ -1814,7 +1814,9 @@ pip install 'detectkit[osi]'
 ### `dtk osi import`
 
 Resolve one metric from an OSI model and **scaffold a normal native detectkit
-metric** (SQL query, interval, a starter detector, the metric's `ai_context`).
+metric** (SQL query, interval, a starter detector, the metric's `ai_context`, and
+its `lineage`: the measure's total, or a slice with `--slice key=value[,…]`; see the
+[OSI guide](../guides/osi.md#key-options)).
 Review the output and commit it like any hand-written metric — there is no
 runtime dependency on OSI.
 
@@ -1847,8 +1849,8 @@ Publish native detectkit metrics into an OSI fragment. Each metric becomes an OS
 detect/alert config in a `custom_extensions[detectkit]` block (a JSON string, per
 the OSI spec), so the definition travels with the fragment while other OSI tools
 still see the metric name + `ai_context`. This is a **one-way carrier**: `dtk osi
-import` does not reconstruct a metric from that block (keep your metric YAML as the
-source of truth).
+import` does not reconstruct a metric from that block, it reads back only `lineage`
+(keep your metric YAML as the source of truth).
 
 ```bash
 dtk osi export --out semantic/detectkit.osi.yml          # all metrics

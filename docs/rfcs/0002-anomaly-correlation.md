@@ -1,6 +1,6 @@
 # RFC 0002 · Anomaly correlation: metric lineage, incidents, learned links
 
-**Status:** In progress (phase 4a shipped in v0.77.0; 4b next, phase 1 rest alongside) — phase 0 (benchmark) ✅ 2026-12-01 · phase 1 core shipped in v0.71.0 ✅ 2026-12-02 · phase 2 complete: server side v0.72.0, web view v0.73.0, report line + `correlation.scope_tags` v0.74.0 ✅ 2026-12-03 · phase 3 complete: learned links v0.75.0, "looks derived" lint + `dtk lineage check` v0.76.0 ✅ 2026-12-03 · **Epic:** — · **Cases:** C-003
+**Status:** Shipped ✅ 2026-12-10 — phase 0 (benchmark) ✅ 2026-12-01 · phase 1 lineage: core v0.71.0, Builder + `dtk osi import` v0.80.0 ✅ 2026-12-10 · phase 2 events v0.72.0–v0.74.0 ✅ 2026-12-03 · phase 3 learned links v0.75.0 + lint v0.76.0 ✅ 2026-12-03 · phase 4 alert grouping: 4a v0.77.0, 4b v0.78.0, 4c v0.79.0 ✅ 2026-12-10 · **Epic:** — · **Cases:** C-003
 
 ## Problem
 
@@ -463,7 +463,7 @@ already answers "what broke together".
     - **Reads:** `get_related_metrics.looks_derived` (30 days, that metric's pairs,
       role `part` / `whole` / `moves_together`). The `dtk ui` web view doesn't show it
       yet.
-- [ ] **Phase 4 — Alert grouping** (opt-in; design in section 4, agreed 2026-12-03).
+- [x] **Phase 4 — Alert grouping** ✅ 2026-12-10 (opt-in; design in section 4, agreed 2026-12-03).
   - [x] **4a · grouping within one run.** ✅ 2026-12-03 (v0.77.0). Design as built:
     - `correlation.alert_grouping` + the metric-level `alert_grouping: false`;
       `plan_alert_groups` groups a metric with declared lineage when another member of

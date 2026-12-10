@@ -141,6 +141,10 @@ cooldown_reset_on_recovery: true   # default — reset the timer when the metric
   incident after recovery.
 - With `false` (strict): an absolute minimum time between any alerts, regardless
   of recovery — for very noisy metrics.
+- "Recovered" means a point detected **after** the last alert no longer meets
+  the condition. A run with nothing new since the alert (scheduler faster than
+  the metric's interval) is not a recovery: the cooldown holds and no all-clear
+  goes out (fixed in 0.77.1; earlier versions re-alerted on such runs).
 - No-data and anomaly alerts **share** the same cooldown state within an alert
   block. State lives in `_dtk_alert_states`.
 

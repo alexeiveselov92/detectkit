@@ -92,6 +92,14 @@ a strict `strptime` (it also accepts the date-only form the docs' own examples
 use); **cooldown** (`_cooldown.py`) suppresses repeat alerts within
 `alert_cooldown`, optionally reset on recovery; **recovery** (`_recovery.py`)
 sends a direction-aware all-clear once per incident when `notify_on_recovery`.
+Both rest on `_check_recovery_since_last_alert`, which reads only detections
+**written after** the last alert (`created_after`): with none, it returns
+`False` — no new data is not a recovery. Until v0.77.1 it returned `True`, so a
+run between two data points reset the cooldown and re-alerted, or (cooldown
+held, `notify_on_recovery`) sent an all-clear for a metric still breaching
+(issue #200). The replay's `_replay_recovered` mirrors it (no causal detection
+after the simulated alert → not recovered), so `track_resolution` doesn't close
+an alert across a detection gap.
 Its payload is **anchored on the incident's firing detector**: `_resolve_incident`
 already re-walks the quorum to reconstruct the span, so it also returns that
 quorum's `_primary_record`, and `_recovery_source` renders **that** detector's

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.77.1] - 2026-12-10
+
+Fixes repeat alerts and false all-clears on runs that see no new data (issue #200).
+No config, `detector_id`, `alert_config_id`, stored-table or message-format change.
+
+### Fixed
+- **A run with no detection written since the last alert no longer counts as a
+  recovery.** This is the common setup where the scheduler runs more often than the
+  metric's interval (an hourly metric, `dtk run` every 10 minutes).
+  - With `alert_cooldown` and the default `cooldown_reset_on_recovery: true`, such a
+    run reset the cooldown, so a metric still breaching re-alerted on every run
+    between two data points. The cooldown now holds.
+  - With `cooldown_reset_on_recovery: false` and `notify_on_recovery: true`, such a
+    run sent an all-clear for a metric still breaching. It now sends nothing.
+  - A recovery still fires on the first fresh point that no longer meets the
+    condition, as before.
+- **The alert replay matches.** Reports, `dtk ui` health and `replay_alerts` no longer
+  close an alert, or emit a recovery, at a grid point with no detection after the
+  alert (a detection gap). They wait for the next clean point.
+
 ## [0.77.0] - 2026-12-03
 
 Adds opt-in alert grouping by declared lineage within one run (RFC 0002 phase 4a).

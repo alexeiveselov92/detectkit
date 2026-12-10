@@ -39,6 +39,12 @@ alerting:
   cooldown_reset_on_recovery: true     # Reset timer when metric recovers
 ```
 
+A **recovery** here means a point detected *after* the last alert that no
+longer meets the alert condition. A run that finds nothing new since the
+alert (the scheduler runs more often than the metric's interval, or the next
+point hasn't landed yet) is not a recovery: the cooldown holds and no
+all-clear is sent.
+
 Cooldown state is stored per alert config block (in the
 `_dtk_alert_states` table). Within one block, **no-data alerts and
 anomaly alerts share the same cooldown state**: either kind of alert

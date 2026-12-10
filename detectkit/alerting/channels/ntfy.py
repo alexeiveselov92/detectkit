@@ -148,7 +148,7 @@ class NtfyChannel(BaseAlertChannel):
         ctx = self.build_context(alert_data)
 
         title = self._strip_status_dot(self.format_title(alert_data))
-        if template is None and alert_data.group and kind in ("anomaly", "recovery"):
+        if template is None and alert_data.has_group_section and kind in ("anomaly", "recovery"):
             # RFC 0002 phase 4: place the "Also alerting" lines right after
             # Value / Expected (before the links) instead of the generic append.
             default = (

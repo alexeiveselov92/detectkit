@@ -193,22 +193,21 @@ class TeamsChannel(BaseAlertChannel):
             )
         body.append(self._fact_set(alert_data, ctx, kind))
 
-        if alert_data.group and kind in ("anomaly", "recovery"):
+        if alert_data.has_group_section and kind in ("anomaly", "recovery"):
             # RFC 0002 phase 4: the other members of the lineage family.
             body.append(
                 self._text_block(
                     self.group_title(alert_data), weight="Bolder", wrap=True, spacing="Medium"
                 )
             )
-            body.append(
-                {
-                    "type": "FactSet",
-                    "facts": [
-                        {"title": name, "value": detail}
-                        for name, detail in self.group_rows(alert_data)
-                    ],
-                }
-            )
+            rows = self.group_rows(alert_data)
+            if rows:
+                body.append(
+                    {
+                        "type": "FactSet",
+                        "facts": [{"title": name, "value": detail} for name, detail in rows],
+                    }
+                )
 
         if kind == "anomaly" and ctx["detector_params"]:
             params = self._cap(ctx["detector_params"], _PARAMS_CAP)

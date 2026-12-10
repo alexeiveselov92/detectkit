@@ -165,7 +165,7 @@ def test_without_the_total_the_shallowest_slice_leads() -> None:
     run.add("b", ["hook"], severity=1.0)
     run.add("a", ["hook"], severity=1.0)
     run.buffer.flush(echo=lambda _: None)
-    (_, data, _), = run.sent
+    ((_, data, _),) = run.sent
     assert data.metric_name == "a"  # rank (1, 1) before (1, 2); ties by name
     assert [m.metric_name for m in data.group] == ["b", "ab"]
 
@@ -194,7 +194,7 @@ def test_several_blocks_of_one_metric_on_one_channel_appear_once() -> None:
     run.add("a", ["hook"], severity=1.0)
     run.add("a", ["hook"], severity=7.0)
     run.buffer.flush(echo=lambda _: None)
-    (_, data, _), = run.sent
+    ((_, data, _),) = run.sent
     assert [m.alert_data.severity for m in data.group] == [7.0]
     assert run.stamped == ["total", "a", "a"]  # both blocks' state is stamped
 
@@ -303,7 +303,10 @@ def test_dtk_run_folds_a_family_into_one_message_per_channel(
     assert sorted(url for url, _ in posts) == ["http://hook.invalid/x", "http://team.invalid/x"]
     hook = next(p for p in posts if p[0] == "http://hook.invalid/x")
     assert "total" in hook[1]["attachments"][0]["title"]
-    assert summary["alert_groups"] == [
+    # incident_id is random; phase 4b opens one incident per (family, channel)
+    groups = [{k: v for k, v in g.items() if k != "incident_id"} for g in summary["alert_groups"]]
+    assert all(g["incident_id"] for g in summary["alert_groups"])
+    assert groups == [
         {
             "kind": "alert",
             "family": "m",
@@ -311,6 +314,7 @@ def test_dtk_run_folds_a_family_into_one_message_per_channel(
             "lead": "total",
             "members": ["a", "b"],
             "delivered": True,
+            "incident": "opened",
         },
         {
             "kind": "alert",
@@ -319,6 +323,7 @@ def test_dtk_run_folds_a_family_into_one_message_per_channel(
             "lead": "b",
             "members": [],
             "delivered": True,
+            "incident": "opened",
         },
     ]
     rows = {m["name"]: (m["alerts_sent"], m["alerts_folded"]) for m in summary["metrics"]}

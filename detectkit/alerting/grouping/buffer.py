@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from detectkit.alerting.channels.base import AlertData, BaseAlertChannel, GroupMember
+from detectkit.alerting.grouping.incidents import IncidentTracker
 from detectkit.alerting.grouping.plan import MemberInfo
 
 Kind = Literal["alert", "recovery"]
@@ -39,6 +40,9 @@ class PendingAlert:
     channel_names: list[str]
     info: MemberInfo
     mark_sent: Callable[[], None]  # stamps the block's state as after a delivery
+    # The block's notify_on_recovery (phase 4b evaluates recoveries of grouped members
+    # without it too, so the incident knows who is still anomalous).
+    notify: bool = True
 
     @property
     def severity(self) -> float:
@@ -53,6 +57,7 @@ class FlushResult:
     sent: dict[str, int] = field(default_factory=dict)  # messages that went out as lead
     folded: dict[str, int] = field(default_factory=dict)  # carried in another's message
     groups: list[dict[str, Any]] = field(default_factory=list)
+    incidents: list[dict[str, Any]] = field(default_factory=list)  # phase 4b events
 
 
 def deviation_of(alert_data: AlertData) -> float | None:
@@ -73,6 +78,48 @@ def _lead_key(p: PendingAlert) -> tuple[Any, ...]:
     return (p.info.rank, -p.severity, p.metric_name)
 
 
+def rank_members(items: list[PendingAlert]) -> tuple[PendingAlert, list[PendingAlert]]:
+    """The lead and the others, one entry per metric.
+
+    Several blocks of one metric on one channel appear once, by the
+    highest-severity alert.
+    """
+    best: dict[str, PendingAlert] = {}
+    for p in sorted(items, key=_lead_key):
+        best.setdefault(p.metric_name, p)
+    ordered = sorted(best.values(), key=_lead_key)
+    return ordered[0], ordered[1:]
+
+
+def compose(
+    lead: PendingAlert,
+    others: list[PendingAlert],
+    family: str,
+    incident_note: str | None = None,
+) -> AlertData:
+    """The lead's message carrying *others* (unchanged for a group of one, no note)."""
+    data = lead.alert_data
+    if not others and incident_note is None:
+        return data
+    mentions = list(data.mentions)
+    for o in others:
+        mentions.extend(m for m in o.alert_data.mentions if m not in mentions)
+    return dataclasses.replace(
+        data,
+        group=[
+            GroupMember(
+                alert_data=o.alert_data,
+                label=o.info.label,
+                deviation=deviation_of(o.alert_data),
+            )
+            for o in others
+        ],
+        group_family=family,
+        mentions=mentions,
+        incident_note=incident_note,
+    )
+
+
 class AlertGroupBuffer:
     """Collects the grouped metrics' alerts during a run; :meth:`flush` sends them."""
 
@@ -80,9 +127,12 @@ class AlertGroupBuffer:
         self,
         members: dict[str, MemberInfo],
         create_channels: Callable[[list[str]], list[BaseAlertChannel]],
+        tracker: IncidentTracker | None = None,
     ) -> None:
         self.members = members
         self._create_channels = create_channels
+        # Incident state across runs (phase 4b); ``None`` = within one run only (4a).
+        self.tracker = tracker
         self._pending: list[PendingAlert] = []
         self.flushed = False
 
@@ -108,6 +158,10 @@ class AlertGroupBuffer:
         pending, self._pending = self._pending, []
         if not pending:
             return result
+        if self.tracker is not None:
+            from detectkit.alerting.grouping._incident_flush import flush_with_incidents
+
+            return flush_with_incidents(self, pending, result, echo)
 
         groups: dict[tuple[str, str, str], list[PendingAlert]] = defaultdict(list)
         for p in pending:
@@ -118,34 +172,10 @@ class AlertGroupBuffer:
         echo("")
         echo("┌─ ALERT GROUPS")
         for (kind, family, channel), items in sorted(groups.items()):
-            # One entry per metric: several blocks of one metric on one channel
-            # appear once, by the highest-severity alert.
-            best: dict[str, PendingAlert] = {}
-            for p in sorted(items, key=_lead_key):
-                best.setdefault(p.metric_name, p)
-            ordered = sorted(best.values(), key=_lead_key)
-            lead, others = ordered[0], ordered[1:]
+            lead, others = rank_members(items)
+            data = compose(lead, others, family)
 
-            data = lead.alert_data
-            if others:
-                mentions = list(data.mentions)
-                for o in others:
-                    mentions.extend(m for m in o.alert_data.mentions if m not in mentions)
-                data = dataclasses.replace(
-                    data,
-                    group=[
-                        GroupMember(
-                            alert_data=o.alert_data,
-                            label=o.info.label,
-                            deviation=deviation_of(o.alert_data),
-                        )
-                        for o in others
-                    ],
-                    group_family=family,
-                    mentions=mentions,
-                )
-
-            ok = self._send(channel, data, lead.template, kind, echo)
+            ok = self.send(channel, data, lead.template, kind, echo)
             if ok:
                 delivered.update(id(p) for p in items)
                 result.sent[lead.metric_name] = result.sent.get(lead.metric_name, 0) + 1
@@ -172,7 +202,7 @@ class AlertGroupBuffer:
         echo(f"└─ {sum(1 for g in result.groups if g['delivered'])}/{len(result.groups)} delivered")
         return result
 
-    def _send(
+    def send(
         self,
         channel_name: str,
         data: AlertData,

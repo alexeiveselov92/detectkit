@@ -258,7 +258,7 @@ class TelegramChannel(BaseAlertChannel):
 
     def _also_html(self, alert_data: AlertData) -> list[str]:
         """The grouped-alert section (RFC 0002 phase 4); empty without a group."""
-        if not alert_data.group:
+        if not alert_data.has_group_section:
             return []
         out = ["", f"<b>{html.escape(self.group_title(alert_data))}</b>"]
         for name, detail in self.group_rows(alert_data):

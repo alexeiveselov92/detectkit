@@ -308,7 +308,7 @@ class DiscordChannel(BaseAlertChannel):
             }
 
         fields: list[dict[str, Any]] = []
-        if alert_data.group and kind in ("anomaly", "recovery"):
+        if alert_data.has_group_section and kind in ("anomaly", "recovery"):
             fields.append(self._also_field(alert_data))
         if kind == "anomaly":
             fields.append(
@@ -357,7 +357,7 @@ class DiscordChannel(BaseAlertChannel):
             value = self._cap(value, _FIELD_VALUE_CAP)
         return {
             "name": self._cap(self.group_title(alert_data), _FIELD_NAME_CAP),
-            "value": value,
+            "value": value or "\u200b",  # Discord refuses an empty field value
             "inline": False,
         }
 

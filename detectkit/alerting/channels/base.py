@@ -134,6 +134,16 @@ class AlertData:
     # recovered" section only when it is set, so an ungrouped alert is unchanged.
     group: "list[GroupMember]" = field(default_factory=list)
     group_family: str | None = None
+    # Incident state across runs (RFC 0002 phase 4b): the line naming the incident
+    # this message follows up or resolves. It replaces the group section's title,
+    # and the section is drawn when it is set even with no other member. Unset by
+    # default, so nothing renders differently without incident state.
+    incident_note: str | None = None
+
+    @property
+    def has_group_section(self) -> bool:
+        """Whether renderers draw the "Also alerting" / incident section."""
+        return bool(self.group) or bool(self.incident_note)
 
 
 @dataclass
@@ -337,7 +347,11 @@ class BaseAlertChannel(ABC):
 
         # Alert grouping: a template that doesn't place the members itself gets the
         # "Also alerting" section appended, so a folded member is never invisible.
-        if alert_data.group and "{also_lines}" not in template and "{also_block}" not in template:
+        if (
+            alert_data.has_group_section
+            and "{also_lines}" not in template
+            and "{also_block}" not in template
+        ):
             message = message + ctx["also_block"]
         return message
 
@@ -709,7 +723,9 @@ class BaseAlertChannel(ABC):
         return [f"{name} — {detail}" for name, detail in self.group_rows(alert_data)]
 
     def group_title(self, alert_data: AlertData) -> str:
-        """``Also alerting`` / ``Also recovered`` (empty without a group)."""
+        """``Also alerting`` / ``Also recovered``, or the incident note (empty without either)."""
+        if alert_data.incident_note:
+            return alert_data.incident_note
         if not alert_data.group:
             return ""
         return "Also recovered" if alert_data.is_recovery else "Also alerting"
@@ -722,7 +738,9 @@ class BaseAlertChannel(ABC):
             "also_title": title,
             "also_lines": also_lines,
             "also_count": len(lines),
-            "also_block": f"\n\n{title}:\n{also_lines}" if lines else "",
+            "also_block": (
+                f"\n\n{title}:\n{also_lines}" if lines else (f"\n\n{title}" if title else "")
+            ),
             "group_family": alert_data.group_family or "",
         }
 

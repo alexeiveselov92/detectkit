@@ -151,9 +151,10 @@ correlation:
 
 `alert_grouping` (opt-in; unset = off) folds the alerts of one lineage family that
 fire in the same `dtk run` into one message per channel. `window` and `max_open` take a
-duration string or seconds and are validated at load (an invalid value is refused);
-they drive incident state across runs in a later phase and do not change this
-behavior yet. A metric opts out with
+duration string or seconds and are validated at load (an invalid value is refused).
+They drive incident state across runs: a member firing in a later run joins the
+family's open incident (or one resolved less than `window` ago) with a short
+follow-up, and an incident idle for `max_open` closes silently. A metric opts out with
 [`alert_grouping: false`](configuration-metrics.md#alert_grouping-boolean-default-true).
 See [Grouping alerts by lineage](alerting.md#grouping-alerts-by-lineage-optional).
 

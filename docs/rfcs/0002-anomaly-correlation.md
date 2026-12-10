@@ -479,9 +479,49 @@ already answers "what broke together".
       off. No new table.
     - Found on the way, not part of the phase: the cooldown resets on a run that sees
       no fresh detections (issue #200), with or without grouping.
-  - [ ] **4b · incidents across runs.** `_dtk_incident_state` (created only with
+  - [x] **4b · incidents across runs.** ✅ 2026-12-10 (v0.78.0), as designed below. `_dtk_incident_state` (created only with
     grouping on), joining within the open incident or `window` after it resolved,
     follow-up messages, silent member recoveries and one incident recovery, `max_open`
     expiry, the per-family `_dtk_tasks` lock, `dtk clean` pruning.
+    Design delta (2026-12-10), the details section 4 left open:
+    - **Who goes through the buffer.** A metric with `lineage`, not opted out, whose
+      family has another such *enabled* metric **in the project** (4a counted the
+      run). A `--select` of one slice must still join its family's open incident. A
+      member firing alone with no incident open still gets its own message unchanged
+      (a group of one), so only the moment its state is stamped moves to the flush.
+    - **Table.** `incident_id` (uuid hex, the key), `family`, `channel`,
+      `lead_metric`, `status` (`open` / `resolved` / `expired`), `opened_at`,
+      `last_activity_at`, `closed_at`, `members_json`
+      (`{metric: {first_alert, last_alert, recovered_at, notify_on_recovery}}`),
+      `updated_at` (version; last-writer-wins on every backend). Created by `dtk run`
+      when grouping is on and the alert step runs, never by `ensure_tables()`.
+    - **Per (family, channel) at flush**, under the family lock: read the latest
+      incident; an `open` one idle for `max_open` is written `expired` first (lazy
+      expiry, no message). Then:
+      - alerts, no live incident → today's 4a message; on delivery the incident
+        opens with the message's lead as `lead_metric`;
+      - alerts, an `open` incident or one `resolved` less than `window` ago → one
+        **follow-up**: the best-ranked new member leads, the others are listed, and
+        the section title names the incident ("Joins the open total incident led by
+        total, since 2026-12-10 14:10 UTC"; "Reopens …" for a resolved one);
+      - recoveries of members of an `open` incident → stamped silently; when every
+        member has recovered (and nobody fired this run) one **incident recovery**
+        goes out if the incident lead's block set `notify_on_recovery`, titled
+        "Incident resolved · lasted 2h 10m · 4 metrics"; delivered → `resolved`;
+        a failed delivery writes nothing, so the next run retries;
+      - recoveries with no open incident → 4a (only blocks with `notify_on_recovery`
+        send; a block without it is dropped and stamps nothing).
+    - **Rendering.** `AlertData.incident_note` (unset by default) replaces the
+      section title; every renderer draws the section when `group` **or**
+      `incident_note` is set. Without incident state nothing renders differently.
+    - **Lock.** `_dtk_tasks` row `metric_name = detector_id = incident:<family>`,
+      `process_type = alert_grouping`, self-healing like the pipeline lock. Held:
+      retry ~5 s, then flush anyway (delivery stays at-least-once). `dtk clean
+      --orphaned-metrics` ignores these rows.
+    - **`dtk clean`** purging a metric drops it from every incident's members and
+      deletes an incident left with none.
+    - **`--json`**: each `alert_groups` entry gains `incident_id` and `incident`
+      (`opened` / `follow_up` / `resolved`); a run summary `incidents` list adds the
+      silent events (`member_recovered`, `expired`).
   - [ ] **4c · reads (only if real use asks).** `list_alert_incidents` /
     `get_alert_incident`, the incident marker in the Events view.

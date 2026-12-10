@@ -434,6 +434,50 @@ def get_metric_links_table_model() -> TableModel:
     )
 
 
+def get_incident_state_table_model() -> TableModel:
+    """
+    Get TableModel for _dtk_incident_state table (RFC 0002 phase 4b).
+
+    One row per alert incident: the grouped alerts of one lineage family on one
+    channel, followed across ``dtk run`` invocations. Written by the alert-grouping
+    flush only when ``correlation.alert_grouping`` is set; created by that path,
+    never by the pipeline's ``ensure_tables()``. A row is rewritten as the incident
+    changes (a newer ``updated_at`` supersedes the older version).
+
+    Schema:
+        - incident_id: Random hex id (the key)
+        - family: The lineage family (measure)
+        - channel: The alert channel name
+        - lead_metric: The metric that led the incident's first message
+        - status: open / resolved / expired
+        - opened_at / last_activity_at / closed_at: UTC times (closed_at nullable)
+        - members_json: {metric: {first_alert, last_alert, recovered_at,
+          notify_on_recovery}}
+        - updated_at: Version column
+
+    Primary Key: incident_id
+    Engine: ReplacingMergeTree(updated_at)
+    """
+    return TableModel(
+        columns=[
+            ColumnDefinition("incident_id", "String"),
+            ColumnDefinition("family", "String"),
+            ColumnDefinition("channel", "String"),
+            ColumnDefinition("lead_metric", "String"),
+            ColumnDefinition("status", "String"),
+            ColumnDefinition("opened_at", "DateTime64(3, 'UTC')"),
+            ColumnDefinition("last_activity_at", "DateTime64(3, 'UTC')"),
+            ColumnDefinition("closed_at", "Nullable(DateTime64(3, 'UTC'))", nullable=True),
+            ColumnDefinition("members_json", "String"),
+            ColumnDefinition("updated_at", "DateTime64(3, 'UTC')"),
+        ],
+        primary_key=["incident_id"],
+        engine="ReplacingMergeTree(updated_at)",
+        order_by=["incident_id"],
+        version_column="updated_at",
+    )
+
+
 # Table names as constants
 TABLE_DATAPOINTS = "_dtk_datapoints"
 TABLE_DETECTIONS = "_dtk_detections"
@@ -444,6 +488,7 @@ TABLE_AUTOTUNE_RUNS = "_dtk_autotune_runs"
 TABLE_JOBS = "_dtk_jobs"
 TABLE_AUDIT_LOG = "_dtk_audit_log"
 TABLE_METRIC_LINKS = "_dtk_metric_links"
+TABLE_INCIDENT_STATE = "_dtk_incident_state"
 
 # Map of table names to model factories
 INTERNAL_TABLES = {

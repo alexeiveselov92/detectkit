@@ -97,8 +97,9 @@ dtk run --select <sel> [--steps load,detect,alert] [--from DATE] [--to DATE] \
   steps_completed, datapoints_loaded, anomalies_detected, alerts_sent, error}],
   totals: {metrics, succeeded, failed, skipped, ...}, exit_code}`.
   With project `correlation.alert_grouping` on, also `alerts_folded` per metric,
-  `totals.alerts_folded` and `alert_groups: [{kind, family, channel, lead, members,
-  delivered}]` (additive). Grouped alerts are delivered after the last metric
+  `totals.alerts_folded`, `alert_groups: [{kind, family, channel, lead, members,
+  delivered, incident_id, incident}]` and `incidents: [{event, incident_id, family,
+  channel, lead, members}]` (additive). Grouped alerts are delivered after the last metric
   (`ALERT GROUPS` log block).
 
 ## `dtk autotune --select <sel>`

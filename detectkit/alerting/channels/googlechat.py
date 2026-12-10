@@ -221,22 +221,27 @@ class GoogleChatChannel(BaseAlertChannel):
         if evidence:
             sections.append({"widgets": evidence})
 
-        if alert_data.group and kind in ("anomaly", "recovery"):
+        if alert_data.has_group_section and kind in ("anomaly", "recovery"):
             # RFC 0002 phase 4: the other members of the lineage family.
-            sections.append(
-                {
-                    "header": html.escape(self.group_title(alert_data)),
-                    "widgets": [
-                        {
-                            "decoratedText": {
-                                "topLabel": html.escape(name),
-                                "text": html.escape(detail),
+            rows = self.group_rows(alert_data)
+            if rows:
+                sections.append(
+                    {
+                        "header": html.escape(self.group_title(alert_data)),
+                        "widgets": [
+                            {
+                                "decoratedText": {
+                                    "topLabel": html.escape(name),
+                                    "text": html.escape(detail),
+                                }
                             }
-                        }
-                        for name, detail in self.group_rows(alert_data)
-                    ],
-                }
-            )
+                            for name, detail in rows
+                        ],
+                    }
+                )
+            else:  # an incident note alone: a section needs at least one widget
+                title = html.escape(self.group_title(alert_data))
+                sections.append({"widgets": [{"textParagraph": {"text": f"<b>{title}</b>"}}]})
 
         buttons = self._button_widgets(alert_data, ctx)
         if buttons:

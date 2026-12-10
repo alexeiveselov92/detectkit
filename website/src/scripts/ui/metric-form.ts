@@ -27,7 +27,7 @@
 //
 // OSI apply rule (the "From OSI" sub-tab, see `buildQueryPane`): a successful
 // compile always replaces the query and always offers `description` /
-// `ai_context` / `seasonality_columns` from the compiled body (only when the
+// `ai_context` / `lineage` / `seasonality_columns` from the compiled body (only when the
 // body actually carries them — an absent key leaves the current form value
 // untouched, it is never cleared); `name` is filled ONLY in create mode and
 // ONLY when the user hasn't typed one yet, and NEVER in edit mode. Detector
@@ -205,6 +205,7 @@ function buildPairInput(
   keyPlaceholder: string,
   valuePlaceholder: string,
   onChange: () => void,
+  noun = 'link',
 ): PairInputHandle {
   const wrap = el('div', 'dtk-ui-pairs');
   const rows: { key: HTMLInputElement; value: HTMLInputElement }[] = [];
@@ -227,7 +228,7 @@ function buildPairInput(
     remove.type = 'button';
     remove.className = 'dtk-ui-detrow-remove';
     remove.textContent = '✕';
-    remove.title = 'remove link';
+    remove.title = `remove ${noun}`;
     const entry = { key: keyInput, value: valueInput };
     remove.onclick = (): void => {
       const at = rows.indexOf(entry);
@@ -243,7 +244,7 @@ function buildPairInput(
   const addBtn = document.createElement('button');
   addBtn.type = 'button';
   addBtn.className = 'dtk-ui-chip-preset';
-  addBtn.textContent = '+ Add link';
+  addBtn.textContent = `+ Add ${noun}`;
   addBtn.onclick = (): void => {
     addRow('', '');
     onChange();
@@ -292,6 +293,7 @@ const MODELED_TOP_KEYS = new Set([
   'profile',
   'source_profile',
   'ai_context',
+  'lineage',
   'query',
   'query_file',
   'query_columns',
@@ -310,7 +312,7 @@ function computeTopExtras(data: Record<string, unknown> | null): Record<string, 
   const out: Record<string, unknown> = {};
   if (!data) return out;
   for (const [k, v] of Object.entries(data)) {
-    if (!MODELED_TOP_KEYS.has(k)) out[k] = v;
+    if (!MODELED_TOP_KEYS.has(k) || (k === 'lineage' && seedLineage(v) === null)) out[k] = v;
   }
   return out;
 }
@@ -1315,6 +1317,158 @@ function buildAiContextSection(data: Record<string, unknown> | null, cb: MetricF
 }
 
 // -----------------------------------------------------------------------
+// Lineage (RFC 0002): what the metric counts, or which ratio it is
+// -----------------------------------------------------------------------
+
+interface SeededLineage {
+  kind: 'none' | 'measure' | 'ratio';
+  measure: string;
+  slice: Record<string, string>;
+  numerator: string;
+  denominator: string;
+}
+
+/**
+ * The form's view of a `lineage` value, or `null` when the form can't model it
+ * (not a mapping, an unknown key, a non-string slice value): then the whole block
+ * rides through untouched as a preserved field.
+ */
+function seedLineage(raw: unknown): SeededLineage | null {
+  const empty: SeededLineage = { kind: 'none', measure: '', slice: {}, numerator: '', denominator: '' };
+  if (raw === undefined || raw === null) return empty;
+  if (typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  if (Object.keys(o).some((k) => !['measure', 'slice', 'ratio'].includes(k))) return null;
+  if (o.ratio !== undefined && o.ratio !== null) {
+    const r = o.ratio as Record<string, unknown>;
+    if (typeof r !== 'object' || o.measure !== undefined || o.slice !== undefined) return null;
+    if (Object.keys(r).some((k) => k !== 'numerator' && k !== 'denominator')) return null;
+    return { ...empty, kind: 'ratio', numerator: String(r.numerator ?? ''), denominator: String(r.denominator ?? '') };
+  }
+  const slice: Record<string, string> = {};
+  if (o.slice !== undefined && o.slice !== null) {
+    if (typeof o.slice !== 'object' || Array.isArray(o.slice)) return null;
+    for (const [k, v] of Object.entries(o.slice as Record<string, unknown>)) {
+      if (typeof v === 'object' && v !== null) return null;
+      slice[k] = String(v);
+    }
+  }
+  return { ...empty, kind: 'measure', measure: typeof o.measure === 'string' ? o.measure : '', slice };
+}
+
+interface LineageSection {
+  el: HTMLElement;
+  getData(): Record<string, unknown> | undefined;
+  /** Used by the OSI-apply flow. */
+  setData(v: unknown): void;
+  issues(): string[];
+}
+
+function buildLineageSection(data: Record<string, unknown> | null, cb: MetricFormCallbacks): LineageSection {
+  const { root, body } = section('Lineage');
+  const hint = el('div', 'dtk-ui-editor-hint');
+  hint.textContent =
+    'What this metric counts. Metrics sharing a measure are one family (an empty slice is the total); ' +
+    'related metrics group into one anomaly event and one alert. Metadata only: never changes detection.';
+  body.appendChild(hint);
+
+  const kindSelect = document.createElement('select');
+  kindSelect.className = 'dtk-ui-select';
+  for (const [v, label] of [
+    ['none', 'not declared'],
+    ['measure', 'a measure (total or slice)'],
+    ['ratio', 'a ratio of two measures'],
+  ]) {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = label;
+    kindSelect.appendChild(o);
+  }
+  body.appendChild(field('Kind', kindSelect));
+  const inner = el('div', 'dtk-ui-form-lineage');
+  body.appendChild(inner);
+
+  const text = (value: string, placeholder: string): HTMLInputElement => {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'dtk-ui-input';
+    input.placeholder = placeholder;
+    input.value = value;
+    input.oninput = (): void => cb.onDirty();
+    return input;
+  };
+  let measureInput = text('', 'e.g. orders');
+  let slicePairs = buildPairInput({}, 'dimension', 'value', () => cb.onDirty(), 'dimension');
+  let numInput = text('', 'measure on top');
+  let denInput = text('', 'measure below');
+
+  function renderKind(seed: SeededLineage): void {
+    inner.innerHTML = '';
+    measureInput = text(seed.measure, 'e.g. orders');
+    slicePairs = buildPairInput(seed.slice, 'dimension', 'value', () => cb.onDirty(), 'dimension');
+    numInput = text(seed.numerator, 'measure on top');
+    denInput = text(seed.denominator, 'measure below');
+    if (kindSelect.value === 'measure') {
+      inner.appendChild(field('Measure', measureInput, 'What is counted, independent of slicing.'));
+      inner.appendChild(field('Slice', slicePairs.el, 'The filter that makes this a part of the measure; none = the total.'));
+    } else if (kindSelect.value === 'ratio') {
+      inner.appendChild(field('Numerator', numInput));
+      inner.appendChild(field('Denominator', denInput));
+    }
+  }
+
+  function seedWith(seed: SeededLineage): void {
+    kindSelect.value = seed.kind;
+    renderKind(seed);
+  }
+
+  kindSelect.onchange = (): void => {
+    renderKind({
+      kind: kindSelect.value as SeededLineage['kind'],
+      measure: measureInput.value,
+      slice: slicePairs.get(),
+      numerator: numInput.value,
+      denominator: denInput.value,
+    });
+    cb.onDirty();
+  };
+  // An unmodelable seed rides in topExtras (edit it in the YAML tab): the section
+  // stays empty and locked, so it can never emit a second, competing block.
+  const modeled = seedLineage(data?.lineage);
+  seedWith(modeled ?? seedLineage(undefined)!);
+  if (modeled === null) {
+    kindSelect.disabled = true;
+    hint.textContent += ' This lineage block has a shape the form does not model; edit it in the YAML tab.';
+  }
+
+  return {
+    el: root,
+    getData: (): Record<string, unknown> | undefined => {
+      if (kindSelect.value === 'measure') {
+        const out: Record<string, unknown> = { measure: measureInput.value.trim() };
+        const slice = slicePairs.get();
+        if (Object.keys(slice).length > 0) out.slice = slice;
+        return out;
+      }
+      if (kindSelect.value === 'ratio') {
+        return { ratio: { numerator: numInput.value.trim(), denominator: denInput.value.trim() } };
+      }
+      return undefined;
+    },
+    setData: (v: unknown): void => {
+      const seed = seedLineage(v);
+      if (seed && !kindSelect.disabled) seedWith(seed);
+    },
+    issues: (): string[] => {
+      if (kindSelect.value === 'measure' && !measureInput.value.trim()) return ['lineage: the measure is required'];
+      if (kindSelect.value === 'ratio' && (!numInput.value.trim() || !denInput.value.trim()))
+        return ['lineage: a ratio needs both a numerator and a denominator'];
+      return [];
+    },
+  };
+}
+
+// -----------------------------------------------------------------------
 // Query pane (SQL | From OSI)
 // -----------------------------------------------------------------------
 
@@ -1700,6 +1854,7 @@ export function buildMetricForm(
   let detectorsSec!: DetectorsSection;
   let alertingSec!: AlertingSection;
   let aiContextSec!: AiContextSection;
+  let lineageSec!: LineageSection;
   let queryPane!: QueryPaneSection;
   let topExtras: Record<string, unknown> = {};
 
@@ -1717,8 +1872,17 @@ export function buildMetricForm(
     detectorsSec = buildDetectorsSection(data, cb, opts.mode);
     alertingSec = buildAlertingSection(data, meta, cb);
     aiContextSec = buildAiContextSection(data, cb);
+    lineageSec = buildLineageSection(data, cb);
 
-    rail.append(basics.el, schedule.el, seasonalitySec.el, detectorsSec.el, alertingSec.el, aiContextSec.el);
+    rail.append(
+      basics.el,
+      schedule.el,
+      seasonalitySec.el,
+      detectorsSec.el,
+      alertingSec.el,
+      aiContextSec.el,
+      lineageSec.el,
+    );
     if (Object.keys(topExtras).length > 0) rail.appendChild(buildPreservedSection(topExtras));
 
     queryPane = buildQueryPane(
@@ -1735,6 +1899,9 @@ export function buildMetricForm(
         if (body.ai_context && typeof body.ai_context === 'object') {
           aiContextSec.setData(body.ai_context as Record<string, unknown>);
         }
+        if (body.lineage && typeof body.lineage === 'object' && !('lineage' in topExtras)) {
+          lineageSec.setData(body.lineage);
+        }
         if (Array.isArray(body.seasonality_columns)) {
           seasonalitySec.setColumns((body.seasonality_columns as unknown[]).map(String));
         }
@@ -1746,7 +1913,7 @@ export function buildMetricForm(
   render(seed);
 
   // toData()'s key order (see the module header comment for the passthrough
-  // rules): name, description, tags, profile, source_profile, ai_context, query|query_file,
+  // rules): name, description, tags, profile, source_profile, ai_context, lineage, query|query_file,
   // query_columns, interval, loading_start_time, loading_delay,
   // loading_batch_size, seasonality_columns, detectors, alerting, then
   // preserved top-level extras in their original seed order, enabled last
@@ -1766,6 +1933,8 @@ export function buildMetricForm(
     if (sourceProfile) out.source_profile = sourceProfile;
     const aiCtx = aiContextSec.getData();
     if (aiCtx) out.ai_context = aiCtx;
+    const lineage = lineageSec.getData();
+    if (lineage) out.lineage = lineage;
 
     if (queryPane.getMode() === 'file') out.query_file = queryPane.getFilePath();
     else out.query = queryPane.getQuery();
@@ -1817,6 +1986,7 @@ export function buildMetricForm(
       ...queryPane.issues(),
       ...detectorsSec.issues(),
       ...alertingSec.issues(),
+      ...lineageSec.issues(),
     ];
   }
 

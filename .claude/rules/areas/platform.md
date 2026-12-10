@@ -59,10 +59,14 @@ so detectkit does *not* build a live OSI→SQL runtime — it converts at the ed
   runtime OSI coupling and the output is reviewed/committed like hand-written SQL.
   A compiled-SQL `fingerprint` rides in the header so a re-import that changes the
   definition is a visible diff (detectkit resumes from the last datapoint).
+  It also writes `lineage` (`_import_lineage`): the detectkit extension's `lineage`
+  wins; else `--slice` (CLI) / `slice` (editor payload) gives `{measure: <name>,
+  slice}`; else a `where` writes none plus a warning; else `{measure: <name>}`, the
+  total. The exporter carries `lineage` in the extension, so a round trip keeps it.
 - `exporter.py` (`dtk osi export`) — emits an OSI fragment with the metric's
   `ai_context` + the **exact** detect/alert config in
   `custom_extensions[vendor_name=detectkit].data` (a lossless snapshot — a
-  **one-way carrier**: `dtk osi import` does not reconstruct from it, so the metric
+  **one-way carrier**: `dtk osi import` reads back only `lineage`, so the metric
   YAML stays source of truth). The portable `expression` is a placeholder (a
   detectkit series query doesn't decompose into a clean OSI measure).
 

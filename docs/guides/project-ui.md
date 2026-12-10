@@ -311,7 +311,10 @@ The Builder covers the whole config as form controls: the basics (name,
 description, tags, profile, `source_profile`, enabled), schedule & loading
 (interval with common presets, `loading_start_time`; `loading_delay`,
 `loading_batch_size` and `query_columns` under an advanced fold),
-seasonality-feature checkboxes, detector rows, alerting, and `ai_context`.
+seasonality-feature checkboxes, detector rows, alerting, `ai_context`, and
+[`lineage`](configuration-metrics.md#lineage-object-optional): not declared, a measure
+(with an optional slice of `dimension: value` rows; none = the total), or a ratio of two
+measures. A lineage block of another shape stays a preserved field.
 
 - **SQL gets a real code pane** — syntax-highlighted (keywords, strings,
   comments, numbers, and the Jinja `{{ dtk_start_time }}`-style variables),
@@ -359,7 +362,7 @@ governed [OSI semantic model](osi.md): paste the model, the page inspects it
 server-side and lists its metrics, pick one and a target — `clickhouse` or
 `cube` — and **Compile**. This is the exact code path `dtk osi import` runs,
 so the Builder and the CLI produce identical output: the compiled SQL lands
-in the code pane, the metric's description and `ai_context` seed the form,
+in the code pane, the metric's description, `ai_context` and `lineage` seed the form,
 and the sql-fingerprint is recorded as a header comment in the emitted YAML.
 The `clickhouse` target needs the optional `[osi]` extra (sqlglot) — the
 error message says so if it's missing; the `cube` target doesn't.

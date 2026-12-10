@@ -275,3 +275,76 @@ class TestExport:
         cfg = MetricConfig(name="x", interval="1h", query="SELECT timestamp, value FROM t")
         entry = export_metric_to_osi(cfg)
         assert "ai_context" not in entry
+
+
+# --------------------------------------------------------------------------
+# lineage (RFC 0002 phase 1): the import declares it, the export carries it
+# --------------------------------------------------------------------------
+class TestImportLineage:
+    @pytest.fixture(autouse=True)
+    def _need_sqlglot(self):
+        pytest.importorskip("sqlglot")
+
+    def _import(self, model_file: Path, **kw):
+        return import_osi_metric(
+            models=load_osi_models(model_file), metric_name="total_sales", interval="1h", **kw
+        )
+
+    def test_an_unfiltered_import_is_the_measures_total(self, model_file: Path):
+        r = self._import(model_file)
+        assert r.metric["lineage"] == {"measure": "total_sales"}
+        cfg = MetricConfig.model_validate(r.metric)
+        assert cfg.lineage is not None and cfg.lineage.slice == {}
+
+    def test_slice_declares_the_part(self, model_file: Path):
+        r = self._import(model_file, where="region = 'eu'", slice={"region": "eu"})
+        assert r.metric["lineage"] == {"measure": "total_sales", "slice": {"region": "eu"}}
+
+    def test_where_without_slice_declares_nothing_and_says_so(self, model_file: Path):
+        r = self._import(model_file, where="region = 'eu'")
+        assert "lineage" not in r.metric
+        assert any("--slice" in w for w in r.warnings)
+
+    def test_the_extension_declares_it_outright(self, tmp_path: Path):
+        text = OSI_TEXT.replace(
+            "        description: Total sales revenue\n",
+            "        description: Total sales revenue\n"
+            "        custom_extensions:\n"
+            "          - vendor_name: detectkit\n"
+            "            data: '{\"lineage\": {\"ratio\": {\"numerator\": \"a\", "
+            "\"denominator\": \"b\"}}}'\n",
+        )
+        models = parse_osi_models(text)
+        r = import_osi_metric(models=models, metric_name="total_sales", interval="1h")
+        assert r.metric["lineage"] == {"ratio": {"numerator": "a", "denominator": "b"}}
+        with pytest.raises(OsiUnsupportedMetric, match="ratio"):
+            import_osi_metric(
+                models=models, metric_name="total_sales", interval="1h", slice={"r": "x"}
+            )
+
+    def test_export_then_import_keeps_the_lineage(self):
+        cfg = MetricConfig(
+            name="orders_eu",
+            interval="1h",
+            query="SELECT timestamp, value FROM t",
+            lineage={"measure": "orders", "slice": {"region": "eu"}},
+        )
+        ext = json.loads(export_metric_to_osi(cfg)["custom_extensions"][0]["data"])
+        assert ext["lineage"] == {"measure": "orders", "slice": {"region": "eu"}}
+
+    def test_cli_slice_option(self, model_file: Path, tmp_path: Path):
+        from click.testing import CliRunner
+
+        from detectkit.cli.main import cli
+
+        res = CliRunner().invoke(
+            cli,
+            ["osi", "import", str(model_file), "-m", "total_sales", "-i", "1h",
+             "--where", "region = 'eu'", "--slice", "region=eu"],
+        )
+        assert res.exit_code == 0, res.output
+        assert "lineage:" in res.output and "region: eu" in res.output
+        bad = CliRunner().invoke(
+            cli, ["osi", "import", str(model_file), "-m", "total_sales", "-i", "1h", "--slice", "x"]
+        )
+        assert bad.exit_code == 2 and "key=value" in bad.output

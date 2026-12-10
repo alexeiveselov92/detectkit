@@ -379,13 +379,49 @@ export function drawGridAndAxes(
   }
   g.textBaseline = 'top';
   const span = tickHi - tickLo || 1;
-  for (let i = 0; i <= 5; i++) {
-    const ts = tickLo + (span * i) / 5;
+  const { steps, fmt } = xTickLayout(
+    canvas.width - (m.l + m.r) * dpr,
+    span,
+    (text) => g.measureText(text).width,
+    12 * dpr,
+  );
+  for (let i = 0; i <= steps; i++) {
+    const ts = tickLo + (span * i) / steps;
     const xx = px(ts);
     g.fillStyle = mutedHex;
-    g.textAlign = i === 0 ? 'left' : i === 5 ? 'right' : 'center';
-    g.fillText(fmtTick(ts, span), xx, (canvas.height - m.b + 7) * dpr);
+    g.textAlign = i === 0 ? 'left' : i === steps ? 'right' : 'center';
+    // canvas.height is already in device pixels: only the margin scales by dpr.
+    g.fillText(fmt(ts), xx, canvas.height - (m.b - 7) * dpr);
   }
+}
+
+/**
+ * How many x-axis intervals fit, and in which format (issue #195): up to 5 at the
+ * full "MM-DD HH:MM" label; on a narrow plot fewer, then the short "HH:MM" (spans
+ * under two days), so labels never overlap. All widths are in canvas pixels.
+ */
+export function xTickLayout(
+  plotWidth: number,
+  spanMs: number,
+  measure: (text: string) => number,
+  gap: number,
+): { steps: number; fmt: (ts: number) => string } {
+  const full = (ts: number): string => fmtTick(ts, spanMs);
+  const short = (ts: number): string =>
+    spanMs < 2 * 86400000 ? new Date(ts).toISOString().slice(11, 16) : full(ts);
+  // Labels sit plotWidth/steps apart. The end labels are edge-aligned, so the first
+  // one reaches a full width in and its centred neighbour starts half a width before
+  // its tick: a step must hold 1.5 widths plus the gap (two end labels alone: 2 widths).
+  const fit = (fmt: (ts: number) => string): number => {
+    const w = measure(fmt(Date.UTC(2026, 11, 28, 23, 58)));
+    const steps = Math.min(5, Math.floor(plotWidth / (1.5 * w + gap)));
+    return steps >= 2 ? steps : plotWidth >= 2 * w + gap ? 1 : 0;
+  };
+  for (const fmt of [full, short]) {
+    const steps = fit(fmt);
+    if (steps >= 2) return { steps, fmt };
+  }
+  return { steps: 1, fmt: short };
 }
 
 // ----------------------------------------------------------------------------

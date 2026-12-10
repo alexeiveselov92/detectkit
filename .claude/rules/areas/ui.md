@@ -150,6 +150,8 @@ knobs as controls (basics — including `source_profile` as a second profile
 picker, so a **hybrid** metric is creatable in the browser and a source-only
 backend has a home in the form —, schedule/loading, seasonality, minimal detector
 rows — type + 1–2 key params, fine-tuning deferred to `dtk tune` —,
+lineage — none / measure + `slice` pair rows / ratio; `seedLineage` returns `null` for
+any other shape, which then stays in the preserved extras and locks the section —,
 alerting — the rule + channels + `suppress_until`, with `timezone`, `links`
 (a `{label: url}` pair-row editor), `cooldown_reset_on_recovery`,
 `min_detectors`, the fraction pair, mentions and `dashboard_url` under

@@ -115,6 +115,13 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   // Served by `dtk serve`: read `/api/v1`, and offer no write action.
   const platform = boot.platform ?? null;
   const writable = platform === null;
+  // On the platform with --enable-writes, the viewer's role turns actions on
+  // (RFC 0001 4c·2); the server checks the role again on every one.
+  const ROLE_RANK: Record<string, number> = { reader: 0, editor: 1, operator: 2, admin: 3 };
+  const rank = writable ? 3 : (ROLE_RANK[platform?.writes?.role ?? ''] ?? -1);
+  const canRun = rank >= 1;
+  const canUnlock = rank >= 2;
+  const canClean = rank >= 3;
   if (platform) usePlatformApi(platform.api_base);
 
   const state: State = {
@@ -202,8 +209,16 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   if (platform) {
     const ro = document.createElement('span');
     ro.className = 'dtk-ui-readonly';
-    ro.textContent = 'read-only';
-    ro.title = 'Served by dtk serve: viewing only. Runs and config changes go through MCP.';
+    const role = platform.writes?.role ?? null;
+    if (canRun && role) {
+      ro.textContent = role;
+      ro.title = `Served by dtk serve: you act as ${role}. Every action is checked and audited.`;
+    } else {
+      ro.textContent = 'read-only';
+      ro.title = platform.writes
+        ? 'Served by dtk serve: your role here is read-only.'
+        : 'Served by dtk serve: viewing only. Runs and config changes go through MCP.';
+    }
     brand.appendChild(ro);
   }
 
@@ -296,7 +311,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   runPipelineBtn.className = 'dtk-ui-runbtn';
   runPipelineBtn.textContent = 'Run pipeline';
   runPipelineBtn.onclick = (): void => openRunPanel();
-  if (writable) headerRight.appendChild(runPipelineBtn);
+  if (canRun) headerRight.appendChild(runPipelineBtn);
 
   const newMetricBtn = document.createElement('button');
   newMetricBtn.type = 'button';
@@ -329,7 +344,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     if (jobsDrawer.isOpen()) jobsDrawer.close();
     else openJobsDrawer();
   };
-  if (writable) headerRight.appendChild(jobsChip);
+  if (canRun) headerRight.appendChild(jobsChip);
 
   function updateJobsChip(): void {
     const running = state.jobs.find((j) => j.status === 'running');
@@ -474,7 +489,9 @@ function render(boot: BootPayload, mount: HTMLElement): void {
           onRun: (name: string) => openRunPanel(name),
           onEdit: (name: string) => void openMetricEditorEdit(name),
         }
-      : {};
+      : canRun
+        ? { onRun: (name: string) => openRunPanel(name) }
+        : {};
     const tableResult = buildMetricsTable(filtered, state.sort, Date.now(), {
       onOpen: openDetail,
       ...writeActions,
@@ -501,7 +518,12 @@ function render(boot: BootPayload, mount: HTMLElement): void {
           onCleanPreview: (n: string) => cleanPreview(n),
           onCleanExecute: (n: string) => cleanExecute(n),
         }
-      : {};
+      : canClean
+        ? {
+            onCleanPreview: (n: string) => cleanPreview(n),
+            onCleanExecute: (n: string) => cleanExecute(n),
+          }
+        : {};
     detailHandle = openDetailOverlay(root, name, state.windowPreset, {
       onClose: () => {
         detailHandle = null;
@@ -650,15 +672,17 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   // ---- run panel + jobs drawer -----------------------------------------------
   const runPanel: RunPanelHandle = buildRunPanel(root, {
     submitRun: (req: RunRequestDraft) => void submitRun(req),
-    submitAutotune: (req) => void submitAutotune(req),
-    submitUnlock: (req) => void submitUnlock(req),
+    submitAutotune: writable ? (req) => void submitAutotune(req) : undefined,
+    submitUnlock: canUnlock ? (req) => void submitUnlock(req) : undefined,
+    flags: writable,
+    alertBlocked: canUnlock ? undefined : 'Sending alerts needs the operator role',
     getSelectOptions: selectOptions,
     isPipelineBusy: pipelineBusy,
   });
 
   const jobsDrawer: JobsDrawerHandle = buildJobsDrawer(root, {
     onFollow: (jobId: string) => followJob(jobId),
-    onStop: (jobId: string) => void stopJob(jobId),
+    onStop: writable ? (jobId: string) => void stopJob(jobId) : undefined,
   });
 
   function openRunPanel(prefillSelect?: string): void {
@@ -1103,7 +1127,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   runPanel.refreshOptions();
   if (view === 'events') void loadEvents();
   void loadOverview();
-  if (writable) void refreshJobs();
+  if (canRun) void refreshJobs();
 }
 
 (window as unknown as { __DTK_UI__: DtkUiGlobal }).__DTK_UI__ = { render };

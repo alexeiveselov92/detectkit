@@ -187,9 +187,20 @@ report in the detail view. Every number on it comes from [`/api/v1`](#http-api-a
 - **Events.** The header's **Metrics | Events** switch shows the anomaly events across
   metrics, read from `/api/v1/…/events`. See
   [Events in `dtk ui`](project-ui.md#events-what-broke-together).
-- **Read-only.** There is no pipeline panel, editor, tune or clean on this page.
-  Runs and config changes go through the MCP [write tools](#actions---enable-writes)
-  for now; the web gains them in a later release.
+- **Read-only by default.** Without `--enable-writes` there is no pipeline panel,
+  editor, tune or clean on this page.
+- **Actions by role** (with `--enable-writes`). The page learns the viewer's role
+  from the identity header and shows the role instead of "read-only". It offers only
+  what that role may do, through the [`POST` routes](#the-same-actions-over-http);
+  the server checks the role again on every action and audits it (`via: api`).
+  - `editor`: the **Run pipeline** panel and the jobs list. A run's `alert` step is
+    off: sending alerts needs `operator`.
+  - `operator`: the `alert` step, and **Unlock**.
+  - `admin`: **Clean stale** on a metric's detail, in two steps (the preview, then the
+    confirmation).
+  - Not yet on this page: the metric editor (config proposals), delete, tune and
+    autotune, stopping a job, and an audit view. Use the MCP tools or `/api/v1` for
+    those.
 - **`?window=`** (`24h`, `7d`, `30d`, `90d`, `all`; default `7d`) picks the window.
   Changing it updates the address, so a link reopens the same view.
 - **Auth.** The page sits behind the same bearer token as `/mcp` and `/api/v1`, and

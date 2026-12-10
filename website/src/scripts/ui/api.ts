@@ -16,6 +16,9 @@ import type {
   CleanRequest,
   JobDetail,
   JobIdResponse,
+  JobKind,
+  JobSnapshot,
+  JobStatus,
   JobsListResponse,
   MetricCreateRequest,
   MetricMutationResponse,
@@ -160,15 +163,102 @@ export async function fetchOverview(windowPreset: string, since?: number): Promi
   return { ...snap, rows: snap.rows.map(fromPublicRow) };
 }
 
-export function fetchJobs(): Promise<JobsListResponse> {
+// ---- platform writes (`dtk serve --enable-writes`, RFC 0001 4c·2) ------------
+//
+// The same callbacks as the local cockpit, over `/api/v1`'s POST routes. A POST
+// there is JSON, same-origin, and acts as the person the proxy names; the two-step
+// actions (unlock, clean) take the token their preview returned.
+
+/** A `/api/v1` job row (`get_job` / `list_jobs`), ISO timestamps. */
+interface PlatformJob {
+  job_id: string;
+  kind: string;
+  label: string;
+  status: string;
+  exit_code: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+  log_tail?: string[];
+}
+
+const JOB_LOG_TAIL = 200;
+
+async function platformPost<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(platformUrl(path), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw await readError(res);
+  return res.json() as Promise<T>;
+}
+
+async function platformGet<T>(path: string, params?: Record<string, string>): Promise<T> {
+  const res = await fetch(platformUrl(path, params));
+  if (!res.ok) throw await readError(res);
+  return res.json() as Promise<T>;
+}
+
+function fromPlatformJob(j: PlatformJob): JobSnapshot {
+  const kinds: JobKind[] = ['run', 'autotune', 'unlock', 'clean', 'tune'];
+  return {
+    id: j.job_id,
+    kind: (kinds as string[]).includes(j.kind) ? (j.kind as JobKind) : 'run',
+    label: j.label,
+    status: j.status as JobStatus,
+    returncode: j.exit_code,
+    url: null,
+    started_at: isoToMs(j.started_at) ?? Date.now(),
+    finished_at: isoToMs(j.finished_at),
+  };
+}
+
+/** Confirmation tokens from the last clean preview, per metric (two-step clean). */
+const cleanTokens = new Map<string, string>();
+
+export async function fetchJobs(): Promise<JobsListResponse> {
+  if (platformApiBase !== null) {
+    const data = await platformGet<{ jobs: PlatformJob[] }>('/jobs', { limit: '20' });
+    return { jobs: data.jobs.map(fromPlatformJob) };
+  }
   return apiGet<JobsListResponse>('/api/jobs');
 }
 
-export function fetchJobDetail(id: string, offset: number): Promise<JobDetail> {
+export async function fetchJobDetail(id: string, offset: number): Promise<JobDetail> {
+  if (platformApiBase !== null) {
+    // The platform keeps a job's last lines, not an offset-addressable log: page
+    // through that tail by position.
+    const j = await platformGet<PlatformJob>(`/jobs/${encodeURIComponent(id)}`, {
+      tail: String(JOB_LOG_TAIL),
+    });
+    const lines = j.log_tail ?? [];
+    const snap = fromPlatformJob(j);
+    return {
+      id: snap.id,
+      kind: snap.kind,
+      label: snap.label,
+      status: snap.status,
+      returncode: snap.returncode,
+      url: null,
+      lines: lines.slice(Math.min(offset, lines.length)),
+      next_offset: Math.max(offset, lines.length),
+    };
+  }
   return apiGet<JobDetail>(`/api/job/${encodeURIComponent(id)}`, { offset: String(offset) });
 }
 
-export function postRun(req: RunRequest): Promise<JobIdResponse> {
+export async function postRun(req: RunRequest): Promise<JobIdResponse> {
+  if (platformApiBase !== null) {
+    if (req.force || req.full_refresh) {
+      throw new Error('force and full refresh are not available on the platform');
+    }
+    return platformPost<JobIdResponse>('/jobs/run', {
+      select: req.select,
+      steps: req.steps,
+      from: req.from,
+      to: req.to,
+    });
+  }
   return apiPost<JobIdResponse>('/api/run', req);
 }
 
@@ -176,7 +266,17 @@ export function postAutotune(req: AutotuneRequest): Promise<JobIdResponse> {
   return apiPost<JobIdResponse>('/api/autotune', req);
 }
 
-export function postUnlock(req: UnlockRequest): Promise<JobIdResponse> {
+export async function postUnlock(req: UnlockRequest): Promise<JobIdResponse> {
+  if (platformApiBase !== null) {
+    // The page already asked the person to confirm; the token binds it to them.
+    const preview = await platformPost<{ confirmation: string }>('/unlock/preview', {
+      select: req.select,
+    });
+    return platformPost<JobIdResponse>('/unlock', {
+      select: req.select,
+      confirmation: preview.confirmation,
+    });
+  }
   return apiPost<JobIdResponse>('/api/unlock', req);
 }
 
@@ -185,12 +285,28 @@ export function postTune(req: TuneRequest): Promise<TuneResponse> {
 }
 
 /** What `dtk clean --select <name>` would delete — the read-only dry-run behind the confirm step. */
-export function fetchCleanPreview(name: string): Promise<CleanPreviewResponse> {
+export async function fetchCleanPreview(name: string): Promise<CleanPreviewResponse> {
+  if (platformApiBase !== null) {
+    const preview = await platformPost<CleanPreviewResponse & { confirmation: string }>(
+      `/metrics/${encodeURIComponent(name)}/clean/preview`,
+      {},
+    );
+    cleanTokens.set(name, preview.confirmation);
+    return preview;
+  }
   return apiGet<CleanPreviewResponse>(`/api/clean-preview/${encodeURIComponent(name)}`);
 }
 
 /** Spawn the real `dtk clean --select <metric> --execute` as a pipeline job. */
-export function postClean(req: CleanRequest): Promise<JobIdResponse> {
+export async function postClean(req: CleanRequest): Promise<JobIdResponse> {
+  if (platformApiBase !== null) {
+    const confirmation = cleanTokens.get(req.metric);
+    if (!confirmation) throw new Error('preview the clean first');
+    cleanTokens.delete(req.metric);
+    return platformPost<JobIdResponse>(`/metrics/${encodeURIComponent(req.metric)}/clean`, {
+      confirmation,
+    });
+  }
   return apiPost<JobIdResponse>('/api/clean', req);
 }
 

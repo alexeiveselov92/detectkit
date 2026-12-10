@@ -217,6 +217,17 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   `str?`, `list?`; 1 MB cap). GET routes with `needs_platform`: `…/metrics/{m}/
   config-source` (store text + digest), `…/proposals?metric=`, `…/audit?limit=`
   (`with_actor=True`, operator). Without writes a POST is 405 naming the flag.
+- **The page's write side** (phase 4c·2a). `web.py` puts
+  `platform.writes = {role, config_writes}` into the boot payload only with
+  `--enable-writes` (the role from `RoleBook.role_of` on the identity header, `null`
+  without one). `ui.ts` ranks it (`reader 0 < editor 1 < operator 2 < admin 3`; local
+  `dtk ui` = 3): `canRun` shows the Run pipeline panel, jobs chip and row Run;
+  `canUnlock` shows Unlock and enables the alert step (`alertBlocked` otherwise);
+  `canClean` passes the detail's clean callbacks. Autotune, the flags, Stop, tune and
+  the editor stay local-only (callbacks omitted). `api.ts` adapters switch on
+  `platformApiBase`: `postRun` → `jobs/run`, `postUnlock` → preview + confirm,
+  `fetchCleanPreview` keeps the token for `postClean`, `fetchJobs` / `fetchJobDetail`
+  map `/jobs` rows (the log is the last 200 lines, paged by position).
 - **The overview cache** (`overview_cache.py`, phase 4b·2, opt-in
   `--overview-refresh N`). `OverviewCache` holds one `ProjectOverview` per project,
   each with its own daemon thread (started and stopped in the app lifespan). Per window

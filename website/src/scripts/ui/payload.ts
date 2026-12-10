@@ -51,6 +51,8 @@ export interface PlatformBoot {
   ui_base: string;
   /** The server caches the overview (`--overview-refresh`): read it from `…/overview`. */
   overview?: boolean;
+  /** `--enable-writes`: the viewer's role (`null` = no identity) and the config-change mode. */
+  writes?: { role: string | null; config_writes: string | null };
 }
 
 /** `GET …/overview` — the cached status rows, all of them or those changed after `since`. */

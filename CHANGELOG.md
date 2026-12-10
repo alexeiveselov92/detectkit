@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-12-10
+
+### Added
+- **The platform's `/ui` acts by role** (RFC 0001 phase 4c·2a, with
+  `dtk serve --enable-writes`).
+  - **Role-based actions.** The page learns the viewer's role from the identity header
+    and offers what that role may do:
+    - the Run pipeline panel and the jobs list (editor; the alert step needs operator);
+    - Unlock (operator);
+    - Clean stale on a metric (admin, preview then confirm).
+  - **Same checks as MCP.** Every action goes through the `/api/v1` `POST` routes, so
+    the server re-checks the role and audits it.
+  - **Header badge.** The badge shows the role instead of "read-only".
+  - **Unchanged.** Without the flag the page is read-only as before. The local
+    `dtk ui` is unchanged.
+
 ## [0.84.0] - 2026-12-10
 
 ### Added

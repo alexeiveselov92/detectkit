@@ -37,7 +37,12 @@ DEFAULT_WINDOW = "7d"
 
 
 def boot_payload(
-    registry: ProjectRegistry, project: str, window: str, *, overview: bool = False
+    registry: ProjectRegistry,
+    project: str,
+    window: str,
+    *,
+    overview: bool = False,
+    writes: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The page's boot data: the project's metric list plus where its reads live.
 
@@ -70,6 +75,10 @@ def boot_payload(
             "ui_base": f"{PREFIX}/",
         },
     }
+    if writes is not None:
+        # --enable-writes: the viewer's role decides which actions the page shows
+        # (RFC 0001 4c·2). The server checks the role again on every action.
+        payload["platform"]["writes"] = writes
     if overview:
         # The cache is on: the page reads every row in one request (…/overview),
         # then only the changes (?since=) — RFC 0001 4b·2. Off, the payload is as before.
@@ -95,11 +104,26 @@ class Web:
         *,
         log: Callable[[str], None] | None = None,
         overview: bool = False,
+        platform: Any = None,
     ) -> None:
         self._registry = registry
         self._settings = settings
         self._log = log or (lambda _line: None)
         self._overview = overview
+        self._platform = platform  # a serve.platform.Platform with --enable-writes
+
+    def _writes(self, identity: str | None) -> dict[str, Any] | None:
+        """What the viewer may do: their role and the config-change mode, or ``None``."""
+        if self._platform is None:
+            return None
+        from detectkit.control.actor import Actor  # noqa: PLC0415
+
+        role = self._platform.roles.role_of(Actor(identity=identity, via="web"))
+        store = self._platform.config_store
+        return {
+            "role": role.name if role is not None else None,
+            "config_writes": store.mode if store is not None else None,
+        }
 
     def _identity(self, scope: Scope) -> str | None:
         key = self._settings.identity_header_key
@@ -147,6 +171,7 @@ class Web:
                         project,
                         _window(query),
                         overview=self._overview,
+                        writes=self._writes(self._identity(scope)),
                     ),
                     abandon_on_cancel=True,
                 )

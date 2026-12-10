@@ -7,7 +7,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.84.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.84.0`.
+- **Released: v0.85.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.85.0`.
   Each tag went on a green `main` (scripted: merge → main CI green → tag → publish → PyPI).
 - **RFC 0002 (anomaly correlation) is fully shipped**: lineage, events, learned links,
   the lint, and alert grouping within a run, across runs, and its reads.
@@ -15,7 +15,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   fields behave as before. No `detector_id` changed, and no existing `alert_config_id`
   changed.
 
-## What shipped this session (v0.77.1 – v0.84.0)
+## What shipped this session (v0.77.1 – v0.85.0)
 
 - **v0.77.1 · #200.** A run that sees no fresh detection since the last alert is no
   longer a recovery. Before, it reset the cooldown and re-alerted, or sent a false
@@ -45,10 +45,14 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   - It uses the same function, roles, tokens and audit as over MCP (`via=api`).
   - The CSRF guard needs a JSON content type and refuses a foreign `Origin`.
   - New reads: `config-source`, `proposals` and `audit` (operator).
+- **v0.85.0 · RFC 0001 4c·2a.** The platform `/ui` acts by role (`--enable-writes`):
+  - run and jobs for editors (the alert step from operator), Unlock for operators;
+  - Clean stale for admins, preview → confirm;
+  - all through the 4c·1 routes. The badge shows the role.
 
 ## How it was verified
 
-- **Full unit suite:** 1990 passed, 3 skipped. ruff and black are clean, and the leak
+- **Full unit suite:** 1991 passed, 3 skipped. ruff and black are clean, and the leak
   check is clean. Each release's CI was green before its tag.
 - **End-to-end DuckDB `dtk run` tests:**
   - #200: two runs with no new point;
@@ -61,6 +65,9 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 - **4c·1:** 11 tests through the ASGI app:
   - roles, audit `via=api`, the two-step unlock bound to the person, the stale digest;
   - strict bodies, the CSRF guard, read-only without the flag.
+- **4c·2a:** a headless-Chromium harness (real Uvicorn, `--enable-writes`, stubbed
+  jobs): the editor ran a job and its alert step was refused; anonymous was read-only;
+  the admin cleaned via preview → confirm; every action was audited.
 - **Headless browser checks:** the Builder lineage round trip; the report axis at
   dpr 1 and 2 at 390 px.
 - **Not verified on real state:**
@@ -73,22 +80,19 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 | Workstream | Status | Where |
 |---|---|---|
 | Real-data check: events, links, lint, grouping/incidents, detector scope on prod state | Waits on the author | private STATE |
-| RFC 0001 4c·2 the page's write side; 4d tune under `/tune/…`; 4e browser identity | Next queue | `docs/rfcs/0001-hosted-control-plane.md` |
+| RFC 0001 4c·2b the page's config side; 4d tune under `/tune/…`; 4e browser identity | Next queue | `docs/rfcs/0001-hosted-control-plane.md` |
 | RFC 0003 phase 4 · make `--engine profile` the default | Waits for real use | `docs/rfcs/0003-autotune-v2-profiles.md` |
 | #144 Trino source-only backend; #133 SQLite WAL state store | Backlog | issues |
 | Moving production state behind the gateway: **no state copy**. Reprocess on PostgreSQL with `--steps load,detect`, and switch the schedule when nothing is alerting. | Waits on the author | private STATE |
 
 ## The next step
 
-1. **RFC 0001 4c·2: the page's write side** (design in the RFC). The platform `/ui`
-   learns the viewer's role from the boot payload and turns on the following, over the
-   4c·1 routes:
-   - the pipeline panel and jobs;
-   - Save as a proposal;
-   - Clean / Delete in two steps;
-   - an audit view.
-
-   The local `dtk ui` callbacks become an adapter in `api.ts`.
+1. **RFC 0001 4c·2b: the page's config side** (list in the RFC):
+   - the editor's Save as a proposal (it needs a project-free `POST …/parse` on
+     `/api/v1` and `form_meta` in the boot payload);
+   - Delete in two steps;
+   - a job Stop route;
+   - an audit view for operators.
 2. If prod access appears (the MCP authorized, or `dtk ui` on prod state): run the
    real-data check. Look at events and `list_alert_groups` on real families, and check
    a grouped message in a real channel.
@@ -103,12 +107,10 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 ## What the author needs to do
 
 1. **Pin detectkit in production** (see the private STATE). The next image build will
-   otherwise pull 0.84.0 by itself. That is safe (all new behavior is opt-in), but upgrade
+   otherwise pull 0.85.0 by itself. That is safe (all new behavior is opt-in), but upgrade
    when you choose.
-2. **Try grouping in a real Slack / Mattermost:**
-   - set `correlation.alert_grouping: {}` on a project whose total and slices declare
-     `lineage`;
-   - run it twice to see a follow-up and an incident recovery.
+2. **Try grouping in a real Slack / Mattermost:** set `correlation.alert_grouping: {}`
+   on a project whose slices declare `lineage`, and run it twice.
 3. **Route detectors where it matters:** a band + floor metric can now send the floor
    to on-call with `alerting[].detectors`. That block's alert state starts fresh.
 4. **On the gateway deployment, start `dtk serve` with `--overview-refresh 30`**, so
@@ -117,11 +119,9 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
    or run `dtk ui` against the prod state. Real-data checks need one of the two.
 6. **Declare `lineage`** on the partition slices in the production configs. Events,
    links and grouping need it.
-7. **For the gateway deployment:**
-   - a bot account and a fine-grained PAT for the config repo;
-   - a small PostgreSQL;
-   - the MCP route;
-   - a proxy in front of `/ui` that adds the bearer and the identity header.
+7. **For the gateway deployment:** a bot account and a fine-grained PAT for the config
+   repo, a small PostgreSQL, the MCP route, and a proxy in front of `/ui` that adds the
+   bearer and the identity header (with `--enable-writes` the page then acts by role).
 
 ## What not to do
 
@@ -130,9 +130,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   `/close` runs the leak check.
 - **Don't grow the core `architecture.md`.** A subsystem's facts go into its
   `.claude/rules/areas/` file; each rules file stays under 40 000 characters (`wc -m`).
-- Don't merge anomaly episodes on time overlap alone, and don't infer lineage
-  statistically. Lineage is declared; the lint is only a net.
-- Don't group no-data or error alerts.
+- Don't merge anomaly episodes on time overlap alone, infer lineage statistically, or
+  group no-data / error alerts.
 - Don't compute events inside `build_report_payload`: it must stay project-free for
   `dtk run --report`.
 - Don't name new tools `*_incident*`: `get_incidents` already means `dtk tune` labels.

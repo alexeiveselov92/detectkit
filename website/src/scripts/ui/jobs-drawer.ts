@@ -8,7 +8,8 @@ import type { JobSnapshot } from './payload';
 
 export interface JobsDrawerCallbacks {
   onFollow(jobId: string): void;
-  onStop(jobId: string): void;
+  /** Omitted on the platform (no stop route yet): no Stop button. */
+  onStop?(jobId: string): void;
 }
 
 export interface JobsDrawerHandle {
@@ -96,14 +97,14 @@ export function buildJobsDrawer(root: HTMLElement, cb: JobsDrawerCallbacks): Job
 
         const actions = document.createElement('div');
         actions.className = 'dtk-ui-jobrow-actions';
-        if (job.status === 'running') {
+        if (job.status === 'running' && cb.onStop) {
           const stopBtn = document.createElement('button');
           stopBtn.type = 'button';
           stopBtn.className = 'dtk-ui-actionbtn';
           stopBtn.textContent = 'Stop';
           stopBtn.onclick = (e): void => {
             e.stopPropagation();
-            cb.onStop(job.id);
+            cb.onStop?.(job.id);
           };
           actions.appendChild(stopBtn);
         }

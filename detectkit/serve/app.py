@@ -152,7 +152,7 @@ def build_app(
     inner.router.lifespan_context = lifespan
     token = None if settings.insecure_no_auth else settings.token
     api = ApiV1(registry, settings, platform=platform, overview=overview, log=log)
-    web = Web(registry, settings, log=log, overview=overview is not None)
+    web = Web(registry, settings, log=log, overview=overview is not None, platform=platform)
     return _Gate(inner, registry, token, writes=platform is not None, api=api, web=web)
 
 

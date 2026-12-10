@@ -219,12 +219,12 @@ detectkit/
 │   └── exporter.py              # MetricConfig → OSI fragment + custom_extensions[detectkit] (`dtk osi export`)
 ├── mcp/                         # `dtk mcp` read-only MCP server (isolated; pipeline never imports it)
 │   ├── context.py               # project discovery + McpContext (= control's read-only ProjectHandle, session --select scope)
-│   ├── tools.py                 # the 13 read-only tools: wrappers over control.queries (ControlError → McpProjectError)
+│   ├── tools.py                 # the 15 read-only tools: wrappers over control.queries (ControlError → McpProjectError)
 │   └── server.py / errors.py    # FastMCP wiring (lazy `mcp` SDK import) + friendly extra-missing error
 ├── serve/                       # `dtk serve` hosted platform, RFC 0001 (isolated; pipeline never imports it)
 │   ├── settings.py              # ServeSettings: flags + env (bearer from DTK_SERVE_MCP_TOKEN only)
 │   ├── projects.py              # open each project read-only into a ProjectRegistry; refuse local DuckDB state
-│   ├── mcp_app.py               # stateless FastMCP: list_projects + the 13 read tools (+ project arg), bounded, identity-logged
+│   ├── mcp_app.py               # stateless FastMCP: list_projects + the 15 read tools (+ project arg), bounded, identity-logged
 │   ├── app.py                   # ASGI: /health (no auth, no DB) + the bearer gate in front of /mcp + /api/v1 + /ui
 │   ├── api_v1.py                # /api/v1: read-only GET JSON routes over control.queries (phase 4a)
 │   ├── web.py                   # /ui/{project}: the dtk ui bundle in platform mode, read-only (phase 4b)

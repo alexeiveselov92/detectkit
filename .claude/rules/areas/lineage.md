@@ -123,6 +123,17 @@ learns directional co-anomaly links A → B:
   under `correlation.learned_links`, and same-source then lineage override them.
 - **Clean.** `dtk clean` purges links naming an orphan on either side.
 
+**Alert-group reads (RFC 0002 phase 4c).** `control/alert_groups.py`:
+`list_alert_groups(window, status, family, limit)` / `get_alert_group(group_id)` over
+`_dtk_incident_state` (the 4b incidents; named "alert group" because `get_incidents`
+is the `dtk tune` labels). Scope: a group shows only if a member is in the handle's
+scope, out-of-scope members are only counted (`members_out_of_scope`). Window filters
+on `last_activity_at`. Wired as tools 14 and 15 (stdio + hosted MCP) and
+`/api/v1/…/alert-groups[/{id}]`. The events read marks an event with `alert_groups`
+(ids of groups sharing a member and overlapping it in time, `groups_for_event`) —
+only when non-empty, so an output without grouping is unchanged; `events.ts` shows
+"✉ one alert group" in the row.
+
 **The "looks derived" lint (RFC 0002 phase 3b).** `control/derived.py` (pure numpy) is
 the net under "lineage is declared, never inferred":
 - **The pairs.** `queries.lint_project_derived` loads each enabled metric's stored

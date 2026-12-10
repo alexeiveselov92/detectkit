@@ -422,6 +422,8 @@ export interface EventSummary {
   members: EventMemberBrief[];
   /** metrics anomalous at the same time with no structural link (never merged) */
   also_anomalous: string[];
+  /** ids of the alert groups this event was delivered as (RFC 0002 phase 4c); absent = none */
+  alert_groups?: string[];
 }
 
 export interface EventsListResponse {
@@ -478,4 +480,5 @@ export interface EventDetail {
   members: EventMember[];
   edges: EventEdge[];
   also_anomalous: EventNeighbour[];
+  alert_groups?: string[];
 }

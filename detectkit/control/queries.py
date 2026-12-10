@@ -32,6 +32,11 @@ from detectkit import __version__
 from detectkit.autotune.labels import incidents_to_display, newest_labels_file, parse_labels_file
 from detectkit.cli.commands.run import select_metrics
 from detectkit.config.metric_config import resolve_loading_delay_seconds, resolve_source_profile
+from detectkit.control.alert_groups import (  # noqa: F401  (re-exported reads)
+    get_alert_group,
+    groups_for_event,
+    list_alert_groups,
+)
 from detectkit.control.errors import ConflictError, InvalidRequestError, NotFoundError
 from detectkit.control.health import summarize
 from detectkit.control.jobs import JobManager
@@ -674,6 +679,27 @@ def _anomaly_events(project: ProjectHandle, window: str, selector: str) -> tuple
     return build_events(episodes, pairs, roles, totals, same_scope), scanned
 
 
+def _group_records(project: ProjectHandle) -> list[dict[str, Any]]:
+    """Stored alert groups (RFC 0002 phase 4b), ``[]`` without grouping or state."""
+    internal = project.internal
+    if internal is None:
+        return []
+    try:
+        with project.lock:
+            return internal.list_incident_records()
+    except Exception:  # a marker is never worth failing the events read
+        return []
+
+
+def _mark_groups(base: dict[str, Any], event: Any, groups: list[dict[str, Any]]) -> None:
+    """Add ``alert_groups`` when the event was delivered as an alert group (phase 4c)."""
+    if not groups:
+        return
+    ids = groups_for_event(groups, {m["metric"] for m in event.members}, event.start, event.end)
+    if ids:
+        base["alert_groups"] = ids
+
+
 def _event_public(event: Any, *, full: bool) -> dict[str, Any]:
     def member(m: dict[str, Any]) -> dict[str, Any]:
         out = {k: v for k, v in m.items() if k not in ("start", "end")}
@@ -706,6 +732,12 @@ def _event_public(event: Any, *, full: bool) -> dict[str, Any]:
     return base
 
 
+def _with_groups(event: Any, groups: list[dict[str, Any]], *, full: bool) -> dict[str, Any]:
+    out = _event_public(event, full=full)
+    _mark_groups(out, event, groups)
+    return out
+
+
 def list_anomaly_events(
     project: ProjectHandle,
     window: str = "7d",
@@ -722,13 +754,14 @@ def list_anomaly_events(
     if multi_metric:
         events = [e for e in events if len({m["metric"] for m in e.members}) > 1]
     effective = clamp_limit(limit, default=_EVENTS_DEFAULT_LIMIT, hard_cap=_EVENTS_HARD_CAP)
+    groups = _group_records(project)
     return {
         "window": window,
         "selector": selector,
         "metrics_scanned": scanned,
         "events_total": len(events),
         "returned": min(len(events), effective),
-        "events": [_event_public(e, full=False) for e in events[:effective]],
+        "events": [_with_groups(e, groups, full=False) for e in events[:effective]],
     }
 
 
@@ -736,7 +769,7 @@ def get_anomaly_event(project: ProjectHandle, event_id: str, window: str = "7d")
     events, _scanned = _anomaly_events(project, window, "*")
     for event in events:
         if event.id == event_id:
-            return {"window": window, **_event_public(event, full=True)}
+            return {"window": window, **_with_groups(event, _group_records(project), full=True)}
     raise NotFoundError(
         f"no anomaly event {event_id!r} in window {window!r}. An id depends on the "
         "event's start and members, so list_anomaly_events with the same window again."

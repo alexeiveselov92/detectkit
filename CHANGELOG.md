@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-12-10
+
+Adds reads over the alert groups that 0.78.0 follows across runs (RFC 0002 phase 4c).
+Read-only. Without `correlation.alert_grouping` every output is unchanged.
+
+### Added
+- **`list_alert_groups`** (`window`, `status`, `family`, `limit`) and **`get_alert_group`**
+  (`group_id`) on `dtk mcp`, `dtk serve`'s `/mcp` and
+  `GET /api/v1/projects/{p}/alert-groups[/{id}]`. A group is one incident on one channel:
+  family, channel, lead, status (`open` / `resolved` / `expired`), timing, and each
+  member's first and last alert and recovery. Out-of-scope members are counted, not
+  named. "Alert group", not "incident", because `get_incidents` already means the
+  `dtk tune` labels.
+- **Events know their alert groups.** `list_anomaly_events` / `get_anomaly_event` add
+  `alert_groups` (ids) to an event that shares a member with a group and overlaps it in
+  time. The field is absent otherwise. The `dtk ui` Events view marks such a row
+  "✉ one alert group".
+
 ## [0.78.0] - 2026-12-10
 
 Adds incident state across runs to the opt-in alert grouping (RFC 0002 phase 4b). With

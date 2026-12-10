@@ -420,3 +420,12 @@ CLAUDE.md (they load eagerly, so nothing is saved).
 - A held family lock is waited ~5 s, then the flush proceeds: never drop a decided
   alert over a lock (delivery stays at-least-once; worst case two incidents open).
 - `dtk clean` drops a purged metric from incident members, not whole incidents.
+
+## 2026-12-10 · RFC 0002 phase 4c: the reads are "alert groups", not "incidents"
+
+The RFC named them `list_alert_incidents` / `get_alert_incident`. Shipped as
+`list_alert_groups` / `get_alert_group`: `get_incidents` already means the `dtk tune`
+labels, and two "incident" tools with unrelated meanings would mislead an agent. The id
+is the stored `incident_id` (the `--json` field keeps that name). An event's
+`alert_groups` field is added only when non-empty, so the events read is unchanged
+without grouping.

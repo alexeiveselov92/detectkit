@@ -1,6 +1,6 @@
 """The hosted MCP endpoint: the read tools over Streamable HTTP, per project.
 
-The same 13 read tools stdio ``dtk mcp`` serves — same names, same descriptions
+The same 15 read tools stdio ``dtk mcp`` serves — same names, same descriptions
 (:data:`~detectkit.mcp.descriptions.TOOL_DESCRIPTIONS`), same control-layer
 queries — plus ``list_projects``, and each taking an optional ``project``
 argument (required only when the server serves several). Every name starts with a
@@ -87,7 +87,7 @@ def build_hosted_mcp(
     log: Callable[[str], None] | None = None,
     platform: Platform | None = None,
 ) -> FastMCP:
-    """A stateless FastMCP server: ``list_projects`` + the 13 read tools, and —
+    """A stateless FastMCP server: ``list_projects`` + the 15 read tools, and —
     when *platform* is given (``--enable-writes``) — the phase-3a write tools."""
     import anyio  # noqa: PLC0415 - an SDK dependency, imported with it
     from mcp.server.transport_security import TransportSecuritySettings  # noqa: PLC0415
@@ -321,6 +321,32 @@ def build_hosted_mcp(
         return await call(
             "get_anomaly_event", ctx, project, _tools.get_anomaly_event, event_id, window
         )
+
+    @server.tool(description=_describe("list_alert_groups"), annotations=read_only)
+    async def list_alert_groups(
+        ctx: Context,
+        window: str = "7d",
+        status: str | None = None,
+        family: str | None = None,
+        limit: int = 50,
+        project: str | None = None,
+    ) -> dict[str, Any]:
+        return await call(
+            "list_alert_groups",
+            ctx,
+            project,
+            _tools.list_alert_groups,
+            window,
+            status,
+            family,
+            limit,
+        )
+
+    @server.tool(description=_describe("get_alert_group"), annotations=read_only)
+    async def get_alert_group(
+        ctx: Context, group_id: str, project: str | None = None
+    ) -> dict[str, Any]:
+        return await call("get_alert_group", ctx, project, _tools.get_alert_group, group_id)
 
     @server.tool(description=_describe("get_server_info"), annotations=read_only)
     async def get_server_info(ctx: Context, project: str | None = None) -> dict[str, Any]:

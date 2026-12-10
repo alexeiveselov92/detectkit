@@ -171,7 +171,10 @@ streaks of metrics that overlap in time **and** are related by structure:
 - the **headline** metric, which is the family's total when the total is in the event;
 - the other members, each with its role (`slice`, `sibling`, `same source`, …) and a
   red dot when it actually alerted;
-- how many other metrics were **also anomalous** at the same time.
+- how many other metrics were **also anomalous** at the same time;
+- **✉ one alert group** when, with [alert grouping](alerting.md#incidents-across-runs)
+  on, the event reached a channel as one grouped incident (the MCP tool
+  [`get_alert_group`](mcp.md#tools) shows it).
 
 Those last metrics are not merged into the event: being anomalous at the same moment
 is not proof of one cause. On a growing project, merging on time alone welds

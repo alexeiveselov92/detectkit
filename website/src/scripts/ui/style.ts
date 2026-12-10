@@ -82,6 +82,7 @@ export function injectStyle(): void {
 .dtk-ev-role{color:var(--faint);font-size:10.5px;}
 .dtk-ev-bell{color:var(--st-anomaly);font-size:9px;}
 .dtk-ev-also{font-family:var(--mono);font-size:11px;color:var(--faint);white-space:nowrap;}
+.dtk-ev-group{font-family:var(--mono);font-size:11px;color:var(--clay);white-space:nowrap;}
 .dtk-ev-body{padding:0 14px;}
 .dtk-ev-row.open .dtk-ev-body{padding:6px 14px 14px;}
 .dtk-ev-detail{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:10px;}

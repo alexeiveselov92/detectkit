@@ -163,7 +163,7 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
 - **`/mcp`** — a FastMCP server in **stateless Streamable HTTP + JSON-response**
   mode (no session affinity; JSON-RPC ids echoed as sent), DNS-rebinding
   protection off (the gateway reaches it under its own host name; the bearer is
-  the guard). Tools: `list_projects` + the 13 `dtk mcp` read tools with an
+  the guard). Tools: `list_projects` + the 15 `dtk mcp` read tools with an
   optional trailing `project` argument, the same descriptions
   (`mcp/descriptions.py`, shared verbatim with stdio `dtk mcp`) plus a project
   note, all annotated `readOnlyHint` and named by read verbs

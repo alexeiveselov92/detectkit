@@ -181,6 +181,12 @@ class AlertConfig(BaseModel):
         default=None, description="Timezone for displaying timestamps (e.g., 'Europe/Moscow')"
     )
     channels: list[str] = Field(default_factory=list, description="Alert channel names")
+    detectors: list[str | int] | None = Field(
+        default=None,
+        description="Which of the metric's detectors feed this block's quorum (issue #160): "
+        "detector types (`mad`, `manual_bounds`) or 0-based positions in `detectors:` "
+        "(needed when two detectors share a type). Unset = all of them, as before.",
+    )
     min_detectors: int = Field(default=1, description="Minimum detectors that must agree")
     direction: str = Field(
         default="same", description="Required anomaly direction: 'same', 'any', 'up', 'down'"
@@ -917,6 +923,57 @@ class MetricConfig(BaseModel):
                         "window makes the fraction rule fire on any single anomalous "
                         "point, ignoring min_anomaly_share"
                     )
+        return self
+
+    def alert_detector_indexes(self, alert_config: AlertConfig) -> list[int] | None:
+        """Positions in ``detectors`` that feed *alert_config*'s quorum (``None`` = all).
+
+        Resolves the block's ``detectors:`` selector (issue #160): a type name must
+        match exactly one configured detector, an int is a 0-based position.
+        Raises ``ValueError`` on an unknown, ambiguous or out-of-range entry.
+        """
+        if alert_config.detectors is None:
+            return None
+        out: list[int] = []
+        for entry in alert_config.detectors:
+            if isinstance(entry, int):
+                if not 0 <= entry < len(self.detectors):
+                    raise ValueError(
+                        f"alerting detectors: position {entry} is out of range "
+                        f"(the metric has {len(self.detectors)} detector(s), 0-based)"
+                    )
+                idx = entry
+            else:
+                hits = [i for i, d in enumerate(self.detectors) if d.type == entry.lower()]
+                if not hits:
+                    known = ", ".join(d.type for d in self.detectors) or "none"
+                    raise ValueError(
+                        f"alerting detectors: no detector of type {entry!r} (configured: {known})"
+                    )
+                if len(hits) > 1:
+                    raise ValueError(
+                        f"alerting detectors: {len(hits)} detectors are of type {entry!r}; "
+                        f"name them by position instead (0-based: {hits})"
+                    )
+                idx = hits[0]
+            if idx not in out:
+                out.append(idx)
+        return out
+
+    @model_validator(mode="after")
+    def validate_alert_detectors(self) -> "MetricConfig":
+        """A block's ``detectors:`` selector names real detectors and can meet its quorum."""
+        for cfg in self.alerting or []:
+            idx = self.alert_detector_indexes(cfg)
+            if idx is None:
+                continue
+            if not idx:
+                raise ValueError("alerting detectors: the list is empty (omit it to use all)")
+            if len(idx) < cfg.min_detectors:
+                raise ValueError(
+                    f"alerting detectors: {len(idx)} detector(s) selected but "
+                    f"min_detectors is {cfg.min_detectors}; this block could never fire"
+                )
         return self
 
     @model_validator(mode="after")

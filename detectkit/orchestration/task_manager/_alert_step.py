@@ -5,6 +5,7 @@ from __future__ import annotations
 import click
 
 from detectkit.alerting.orchestrator import AlertConditions, AlertOrchestrator
+from detectkit.alerting.scope import alert_detector_ids
 from detectkit.config.metric_config import MetricConfig, parse_suppress_until
 from detectkit.orchestration.task_manager._base import _TaskManagerBase
 from detectkit.orchestration.task_manager._types import make_alert_config_id
@@ -80,6 +81,7 @@ class _AlertStepMixin(_TaskManagerBase):
                 help_url=help_url,
                 loading_delay_seconds=loading_delay_seconds,
                 grid_phase_seconds=grid_phase_seconds,
+                detector_ids=alert_detector_ids(config, alerting_config),
             )
 
             last_point = orchestrator.get_last_complete_point()

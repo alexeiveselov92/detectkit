@@ -29,6 +29,7 @@ from typing import Any
 import numpy as np
 
 from detectkit import __version__
+from detectkit.alerting.scope import alert_detector_ids
 from detectkit.autotune.labels import incidents_to_display, newest_labels_file, parse_labels_file
 from detectkit.cli.commands.run import select_metrics
 from detectkit.config.metric_config import resolve_loading_delay_seconds, resolve_source_profile
@@ -641,11 +642,15 @@ def _event_episodes(
         )
         alert_times = [ev.timestamp for _cid, ev in replayed if ev.kind in ("anomaly", "no_data")]
         block = next((a for a in (config.alerting or []) if a.enabled), None)
+        # The block's detector scope (issue #160) decides its quorum, here as live.
+        scope = alert_detector_ids(config, block) if block is not None else None
         episodes.extend(
             metric_episodes(
                 metric=config.name,
                 interval_seconds=interval,
-                records=records,
+                records=(
+                    records if scope is None else [r for r in records if r.detector_id in scope]
+                ),
                 timestamps=dp["timestamp"],
                 values=np.array([num_or_none(v) for v in dp["value"]], dtype=object),
                 min_detectors=block.min_detectors if block else 1,

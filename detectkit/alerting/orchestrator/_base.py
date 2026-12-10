@@ -39,6 +39,7 @@ class _OrchestratorBase:
         ai_synonyms: list[str] | None = None,
         loading_delay_seconds: int = 0,
         grid_phase_seconds: int = 0,
+        detector_ids: frozenset[str] | None = None,
     ):
         self.metric_name = metric_name
         self.interval = interval
@@ -80,6 +81,17 @@ class _OrchestratorBase:
         # step's grid. Defaults to 0 (the epoch grid), so direct-API callers and
         # epoch-aligned metrics are unchanged (issue #114).
         self.grid_phase_seconds = int(grid_phase_seconds or 0) % interval.seconds
+        # The alerting block's detector scope (issue #160): the detector ids that
+        # feed its quorum, ``None`` = every detector (the default, unchanged). Every
+        # path filters through ``_scoped`` where records enter — the fire decision,
+        # the streak, recovery and its hysteresis, and the replay — so the report and
+        # the live run judge the same detections.
+        self.detector_ids = detector_ids
+
+    def _scoped(self, records: list[DetectionRecord]) -> list[DetectionRecord]:
+        if self.detector_ids is None:
+            return records
+        return [r for r in records if r.detector_id in self.detector_ids]
 
     @staticmethod
     def _group_by_timestamp(

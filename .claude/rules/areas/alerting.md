@@ -111,8 +111,18 @@ evidence from a detector that never fired (issue #159). A **one-sided** band
 (`manual_bounds` with only `lower_bound`) is a band, not a missing one — the
 no-band fallback requires *both* bounds absent, or every one-sided detector
 would inherit an unrelated record's numbers. Note this is *rendering* only:
-detectors stay **metric-level** and every alerting block quorums over all of
-them (`AlertConfig` has no detector filter — scoping is issue #160).
+detectors stay **metric-level**, and a block quorums over all of them unless it sets
+`detectors:` (below).
+**Detector scope** (issue #160, v0.82.0). `AlertConfig.detectors` (types or 0-based
+positions) → `MetricConfig.alert_detector_indexes` (validated at load: unknown /
+ambiguous / out of range / fewer than `min_detectors` are refused) →
+`alerting/scope.py:alert_detector_ids` (the ids via
+`DetectorFactory.detector_id_for_config`) → the orchestrator's `detector_ids`.
+`_OrchestratorBase._scoped` filters records wherever they enter: `should_alert`, the
+streak, every recovery fetch (an empty scoped fetch is "not recovered", like #200),
+`_build_recovery_data` and `replay`. `_alert_step`, `builder.replay_alert_events` and
+the events' episode quorum (`queries._event_episodes`) pass it, so live, report, UI
+and events agree. `make_alert_config_id` hashes `detectors` only when set.
 **no-data** alerts fire when the latest expected datapoint is missing/NULL
 (independent of quorum) — `get_last_complete_point` is both `loading_delay`- and
 **grid-phase**-aware (two scalars ride as constructor state on the orchestrator,

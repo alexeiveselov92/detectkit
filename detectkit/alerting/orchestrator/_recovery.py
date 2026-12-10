@@ -43,7 +43,7 @@ class _RecoveryMixin(_OrchestratorBase):
         if not self._check_recovery_since_last_alert(last_alert):
             return False, None
 
-        recovery_data = self._build_recovery_data(recent_detections)
+        recovery_data = self._build_recovery_data(self._scoped(recent_detections))
         if not recovery_data:
             return False, None
         return True, recovery_data
@@ -77,7 +77,9 @@ class _RecoveryMixin(_OrchestratorBase):
             # held, sent an all-clear for a metric still breaching (issue #200).
             return False
 
-        records = hydrate_detection_records(recent_detections)
+        records = self._scoped(hydrate_detection_records(recent_detections))
+        if not records:
+            return False  # none of this block's detectors ran since the alert (#200)
 
         detections_by_time = self._group_by_timestamp(records)
         timestamps_sorted = sorted(detections_by_time.keys(), reverse=True)
@@ -120,7 +122,7 @@ class _RecoveryMixin(_OrchestratorBase):
             last_point=last_point,
             num_points=num_points,
         )
-        window_records = hydrate_detection_records(window_rows)
+        window_records = self._scoped(hydrate_detection_records(window_rows))
         if not window_records:
             return True
         window_by_time = self._group_by_timestamp(window_records)
@@ -147,7 +149,7 @@ class _RecoveryMixin(_OrchestratorBase):
         if not trigger_detections:
             return None
 
-        records = hydrate_detection_records(trigger_detections)
+        records = self._scoped(hydrate_detection_records(trigger_detections))
         by_time = self._group_by_timestamp(records)
         if not by_time:
             return None
@@ -325,7 +327,7 @@ class _RecoveryMixin(_OrchestratorBase):
                 last_point=last_point,
                 num_points=STREAK_LOOKBACK_POINTS,
             )
-            records = hydrate_detection_records(rows)
+            records = self._scoped(hydrate_detection_records(rows))
         if not records:
             return 0, None, False, None
 

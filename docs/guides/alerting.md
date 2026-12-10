@@ -276,6 +276,38 @@ alerting:
 - `1` - High recall (catch more anomalies, some false positives)
 - `N` (all) - High precision (fewer false positives, may miss some)
 
+### Which detectors a block listens to (`detectors`)
+
+Detectors belong to the metric, and by default every `alerting` block forms its quorum
+over all of them. To route detectors to different people, give a block a `detectors`
+list: detector types, or 0-based positions in `detectors:` when two share a type.
+
+```yaml
+detectors:
+  - type: mad                     # the statistical band
+  - type: manual_bounds           # a hard floor
+    params: {lower_bound: 30}
+
+alerting:
+  - channels: [team_chat]         # the band pages the team
+    detectors: [mad]
+    direction: down
+    consecutive_anomalies: 2
+  - channels: [oncall]            # the floor pages on-call
+    detectors: [manual_bounds]    # or [1]
+    direction: down
+    consecutive_anomalies: 1
+```
+
+Without the lists, `min_detectors: 1` lets either detector fire either block, so both
+channels get both conditions. The scope applies everywhere the block is judged: the
+alert, its streak, recovery (a detector outside the scope that still breaches doesn't
+hold the block open), `dtk run --report`, `dtk ui` and the anomaly events. A config is
+refused at load when an entry names no detector, a type matches two (use positions), or
+fewer detectors are listed than `min_detectors`. Setting the list changes that block's
+`alert_config_id`, so its alert state (cooldown, last alert) starts fresh. Unset blocks
+keep their ids.
+
 ### Worked Examples
 
 Two detectors A and B, `min_detectors: 2`, both anomalous at the latest

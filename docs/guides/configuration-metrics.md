@@ -389,6 +389,7 @@ alerting:
 
   # Anomaly filtering
   min_detectors: 1               # Detectors that must satisfy the quorum per point (default: 1)
+  detectors: null                # Which detectors feed this block: types or 0-based positions (default: all)
   direction: "same"              # "same", "any", "up", "down" (default: "same")
   consecutive_anomalies: 3       # Consecutive quorum points to trigger (default: 3)
 
@@ -442,6 +443,10 @@ list of one block. See the [Alerting Guide](alerting.md) for full details.
 
 **Alert filtering options** (see the [Alerting Guide](alerting.md#alert-filtering) for the full contract):
 
+- **`detectors`**: Which of the metric's detectors feed this block's quorum, as
+  detector types (`[mad]`) or 0-based positions (`[1]`) when two share a type. Unset =
+  all of them. Use it to route a statistical band and a hard floor to different
+  channels ([Alerting Guide](alerting.md#which-detectors-a-block-listens-to-detectors)).
 - **`min_detectors`**: How many detectors must satisfy the direction
   policy at every point in the consecutive chain
   - `1` = One qualifying detector is enough

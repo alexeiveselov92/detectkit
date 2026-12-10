@@ -44,7 +44,10 @@ paths:
   at `/ui/{p}` over that API, `serve/web.py`; 4b·2's opt-in `--overview-refresh N`
   caches every status row server-side, `serve/overview_cache.py`, so the page reads
   the whole table in one request and then only changes via `…/overview?since=`),
-  several projects (`ProjectRegistry`),
+  several projects (`ProjectRegistry`); 4c·1 opens every write tool as a `POST` under
+  `/api/v1` with `--enable-writes` (`serve/api_v1_writes.py`, same roles/tokens/audit,
+  `via=api`, JSON-only + same-origin CSRF guard) plus `…/config-source`,
+  `…/proposals`, `…/audit` reads,
   bearer from env-only `DTK_SERVE_MCP_TOKEN`, identity from `--identity-header`
   (logged per call), each call bounded by `--tool-timeout`, `/health` unauthed and
   DB-free, local DuckDB state refused. Read-only by default; `--enable-writes`

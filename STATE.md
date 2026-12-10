@@ -7,7 +7,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.83.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.83.0`.
+- **Released: v0.84.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.84.0`.
   Each tag went on a green `main` (scripted: merge → main CI green → tag → publish → PyPI).
 - **RFC 0002 (anomaly correlation) is fully shipped**: lineage, events, learned links,
   the lint, and alert grouping within a run, across runs, and its reads.
@@ -15,22 +15,16 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   fields behave as before. No `detector_id` changed, and no existing `alert_config_id`
   changed.
 
-## What shipped this session (v0.77.1 – v0.83.0)
+## What shipped this session (v0.77.1 – v0.84.0)
 
 - **v0.77.1 · #200.** A run that sees no fresh detection since the last alert is no
   longer a recovery. Before, it reset the cooldown and re-alerted, or sent a false
   all-clear. The replay mirrors this.
-- **v0.78.0 · RFC 0002 4b · incidents across runs.**
-  - New table `_dtk_incident_state`, with a per-family lock `incident:<family>`.
-  - Follow-ups join the open incident; one recovery is sent per incident; an incident
-    idle for `max_open` expires.
-- **v0.79.0 · RFC 0002 4c · reads.**
-  - `list_alert_groups` / `get_alert_group` in MCP stdio, hosted MCP and `/api/v1`.
-  - Events carry `alert_groups`; `dtk ui` events show "one alert group".
-- **v0.80.0 · lineage in the Builder and `dtk osi import`, plus #195.**
-  - Lineage: the Builder has a lineage section; `dtk osi import --slice k=v` writes
-    lineage; export carries it.
-  - #195: report x-axis labels are visible at dpr > 1 and don't overlap at phone width.
+- **v0.78.0 / v0.79.0 · RFC 0002 4b / 4c.** Incidents across runs
+  (`_dtk_incident_state`, follow-ups, one recovery per incident, `max_open` expiry) and
+  their reads `list_alert_groups` / `get_alert_group` (MCP + `/api/v1`, events marked).
+- **v0.80.0 · lineage in the Builder and `dtk osi import --slice`, plus #195** (report
+  x-axis labels at dpr > 1 and phone width).
 - **v0.81.0 · #152.** `dtk init --db-type duckdb` scaffolds a runnable project with a
   self-contained demo metric. It also fixes a DuckDB bug: a state file named like the
   schema (`detectkit.duckdb`) raised a catalog/schema ambiguity error, and tables are
@@ -46,10 +40,15 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   - A pass rebuilds only the metrics that ran since (one `GROUP BY` over `_dtk_tasks`)
     and rows older than 5 minutes.
   - Opt-in: off, the route 404s and the page is unchanged.
+- **v0.84.0 · RFC 0001 4c·1.** With `--enable-writes`, every MCP write tool is also a
+  `POST` under `/api/v1`.
+  - It uses the same function, roles, tokens and audit as over MCP (`via=api`).
+  - The CSRF guard needs a JSON content type and refuses a foreign `Origin`.
+  - New reads: `config-source`, `proposals` and `audit` (operator).
 
 ## How it was verified
 
-- **Full unit suite:** 1970 passed, 3 skipped. ruff and black are clean, and the leak
+- **Full unit suite:** 1990 passed, 3 skipped. ruff and black are clean, and the leak
   check is clean. Each release's CI was green before its tag.
 - **End-to-end DuckDB `dtk run` tests:**
   - #200: two runs with no new point;
@@ -59,9 +58,11 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 - **4b·2:** 9 unit tests (warm-up, deltas, aging, errors, idle windows, the route).
   A live `dtk serve --overview-refresh 2` on the DuckDB demo was checked in headless
   Chromium: one `/overview` read, then only `?since=` polls; no per-metric `/status`.
-- **Headless browser checks:**
-  - the Builder lineage round trip (slice, ratio, none, odd shape locked);
-  - the report axis at dpr 1 and 2 at 390 px.
+- **4c·1:** 11 tests through the ASGI app:
+  - roles, audit `via=api`, the two-step unlock bound to the person, the stale digest;
+  - strict bodies, the CSRF guard, read-only without the flag.
+- **Headless browser checks:** the Builder lineage round trip; the report axis at
+  dpr 1 and 2 at 390 px.
 - **Not verified on real state:**
   - events, learned links, the lint, grouping, incidents and detector scope have never
     run on production state;
@@ -72,16 +73,22 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 | Workstream | Status | Where |
 |---|---|---|
 | Real-data check: events, links, lint, grouping/incidents, detector scope on prod state | Waits on the author | private STATE |
-| RFC 0001 4c writes from the web; 4d tune under `/tune/…`; 4e browser identity | Next queue | `docs/rfcs/0001-hosted-control-plane.md` |
+| RFC 0001 4c·2 the page's write side; 4d tune under `/tune/…`; 4e browser identity | Next queue | `docs/rfcs/0001-hosted-control-plane.md` |
 | RFC 0003 phase 4 · make `--engine profile` the default | Waits for real use | `docs/rfcs/0003-autotune-v2-profiles.md` |
 | #144 Trino source-only backend; #133 SQLite WAL state store | Backlog | issues |
 | Moving production state behind the gateway: **no state copy**. Reprocess on PostgreSQL with `--steps load,detect`, and switch the schedule when nothing is alerting. | Waits on the author | private STATE |
 
 ## The next step
 
-1. **RFC 0001 4c: writes from the web** (behind `--enable-writes`). Write its design
-   delta into the RFC first: `POST` routes over the MCP write paths, the editor's Save
-   as a proposal, an audit view.
+1. **RFC 0001 4c·2: the page's write side** (design in the RFC). The platform `/ui`
+   learns the viewer's role from the boot payload and turns on the following, over the
+   4c·1 routes:
+   - the pipeline panel and jobs;
+   - Save as a proposal;
+   - Clean / Delete in two steps;
+   - an audit view.
+
+   The local `dtk ui` callbacks become an adapter in `api.ts`.
 2. If prod access appears (the MCP authorized, or `dtk ui` on prod state): run the
    real-data check. Look at events and `list_alert_groups` on real families, and check
    a grouped message in a real channel.
@@ -96,7 +103,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 ## What the author needs to do
 
 1. **Pin detectkit in production** (see the private STATE). The next image build will
-   otherwise pull 0.83.0 by itself. That is safe (all new behavior is opt-in), but upgrade
+   otherwise pull 0.84.0 by itself. That is safe (all new behavior is opt-in), but upgrade
    when you choose.
 2. **Try grouping in a real Slack / Mattermost:**
    - set `correlation.alert_grouping: {}` on a project whose total and slices declare

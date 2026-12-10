@@ -279,6 +279,46 @@ Write tools never start with `list_`, `get_`, `query_` or `replay_`. A
 gateway that should allow a group to read only can keep the selector
 `^(list|get|query|replay)_` on that group's route.
 
+### The same actions over HTTP
+
+With `--enable-writes`, every write tool is also a `POST` under `/api/v1`. Each route
+calls the same function as its MCP tool, as the person in the identity header, so
+roles, confirmation tokens and the audit row (with `via: api`) are identical.
+
+| Route (`POST /api/v1/projects/{project}/…`) | Body | Tool |
+|---|---|---|
+| `jobs/run` | `select`, `steps`?, `from`?, `to`? | `run_pipeline` |
+| `jobs/autotune` | `metric`, `from`?, `to`?, `labels_yaml`?, `scoring`? | `run_autotune` |
+| `jobs/{job_id}/proposal` | — | `propose_autotune_result` |
+| `unlock/preview` → `unlock` | `select` (+ `confirmation`) | `preview_unlock` → `unlock` |
+| `metrics/{metric}/clean/preview` → `metrics/{metric}/clean` | (`confirmation`) | `preview_clean` → `clean` |
+| `proposals` | `yaml`, `folder`? | `propose_metric_create` |
+| `metrics/{metric}/proposals` | `yaml`, `base_digest` | `propose_metric_change` |
+| `metrics/{metric}/delete/preview` → `metrics/{metric}/delete` | (`confirmation`) | `preview_delete_metric` → `propose_metric_delete` |
+| `metrics/{metric}/suppress/preview` → `metrics/{metric}/suppress` | `until` (+ `confirmation`) | `preview_suppress_alerts` → `suppress_alerts` |
+| `metrics/{metric}/labels` | `labels_yaml`, `name`? | `save_incident_labels` |
+
+Three reads come with them, also only with `--enable-writes`:
+`GET …/metrics/{metric}/config-source` (the YAML as the config store holds it, and the
+`digest` a change proposal echoes as `base_digest`), `GET …/proposals?metric=`, and
+`GET …/audit?limit=` (the newest audit rows; `operator` and up).
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $DTK_SERVE_MCP_TOKEN" \
+  -H "X-User-Email: ops@example.com" -H "Content-Type: application/json" \
+  -d '{"select": "orders", "steps": ["load", "detect"]}' \
+  "https://dtk.internal/api/v1/projects/monitoring/jobs/run"
+```
+
+- **The body is a JSON object** and is strict: an unknown or missing field, or a
+  value of the wrong type, is a `400` naming what the route accepts. A query string
+  on a `POST` is refused.
+- **Cross-site requests are refused.** A browser reaches the API through a proxy that
+  adds the bearer, so a foreign page must not be able to post through it. A `POST`
+  needs `Content-Type: application/json`, which a plain HTML form can't send. A
+  request whose `Origin` names another host is a `403`.
+- Without `--enable-writes`, any `POST` is a `405`, and the three reads are `404`.
+
 ## Config changes (`--config-writes`)
 
 Metric YAML stays the source of truth, and production runs the YAML on your

@@ -1749,6 +1749,10 @@ The request header the gateway uses for the person's identity. It is logged with
 **`--tool-timeout`** (default `60`; env `DTK_SERVE_TOOL_TIMEOUT`)
 The seconds one tool call (or one `/api/v1` request, which then answers `504`) may take before it returns an error.
 
+**`--enable-writes`** also opens the same actions as `POST` routes under `/api/v1`
+(JSON bodies; roles, confirmation tokens and audit as over MCP). See
+[the hosted platform guide](../guides/hosted-platform.md#the-same-actions-over-http).
+
 **`--overview-refresh`** (default `0` = off; env `DTK_SERVE_OVERVIEW_REFRESH`)
 Keep every project's overview rows cached and refresh them every N seconds (at least 1).
 `/ui` then opens with the whole table in one request and afterwards receives only the

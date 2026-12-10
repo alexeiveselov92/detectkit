@@ -231,18 +231,14 @@ class _ReplayMixin(_OrchestratorBase):
         """Pure half of :meth:`_RecoveryMixin._check_recovery_since_last_alert`.
 
         Returns ``True`` when the metric has recovered as of the latest causal
-        point: no blocking anomalies under the trigger direction, OR no causal
-        detections strictly after the last simulated alert.
+        point: a detection strictly after the last simulated alert with no
+        blocking anomalies under the trigger direction. No such detection is
+        not a recovery (mirrors the live check, issue #200).
         """
-        if not ts_desc:
-            # No detections at all → nothing blocking → recovered.
-            return True
-
-        # No fresh detections after the alert → assume recovery (mirrors the
-        # live "no fresh detections" branch). ts_desc is newest-first, so the
-        # head carries the maximum — no full scan needed.
-        if not ts_desc[0] > sim_last_alert:
-            return True
+        # ts_desc is newest-first, so the head carries the maximum — no full
+        # scan needed. Nothing detected after the alert → still in its state.
+        if not ts_desc or not ts_desc[0] > sim_last_alert:
+            return False
 
         latest_ts = ts_desc[0]
         latest_anomalies = [d for d in causal[latest_ts] if d.is_anomaly]

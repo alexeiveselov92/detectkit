@@ -52,7 +52,9 @@ class _RecoveryMixin(_OrchestratorBase):
         """Return ``True`` when the metric has recovered since *last_alert_timestamp*.
 
         Direction-aware: a "down"-only alert is not blocked by a fresh
-        "up" anomaly, since the alert condition no longer holds.
+        "up" anomaly, since the alert condition no longer holds. Only a
+        detection written *after* the alert can show a recovery: with none,
+        the metric is still in the state the alert reported.
         """
         if not self.internal:
             return False
@@ -69,8 +71,11 @@ class _RecoveryMixin(_OrchestratorBase):
             created_after=last_alert_timestamp,
         )
         if not recent_detections:
-            # No fresh detections at all → assume recovery.
-            return True
+            # Nothing was detected since the alert (the scheduler ran before the
+            # next point landed): no new data is not a recovery. Treating it as
+            # one reset the cooldown on every such run and, with the cooldown
+            # held, sent an all-clear for a metric still breaching (issue #200).
+            return False
 
         records = hydrate_detection_records(recent_detections)
 

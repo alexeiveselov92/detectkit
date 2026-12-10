@@ -217,6 +217,15 @@ keyed by `metric_name`, so removing a metric's YAML leaves orphan rows that
 - **`_dtk_metrics`** — **informational only** (for dashboards; does not affect
   logic). Mirrors each metric's config (interval, loading params, alert settings,
   tags, enabled). Rewritten every run via DELETE+INSERT. Engine `MergeTree`.
+- **`_dtk_incident_state`** — alert-grouping incidents across runs (RFC 0002 phase
+  4b; `_incidents.py`). One row per incident (family × channel): `incident_id` (PK),
+  `family`, `channel`, `lead_metric`, `status` (open/resolved/expired),
+  `opened_at`, `last_activity_at`, `closed_at`, `members_json`, `updated_at`;
+  `ReplacingMergeTree(updated_at)`, last-writer-wins upsert elsewhere. **Not** in
+  `ensure_tables()`: `ensure_incident_table()` runs only from `dtk run` with
+  `correlation.alert_grouping` set; readers treat a missing table as none.
+  `purge_metric` drops a metric from its incidents (deleting an emptied one), and
+  `list_known_metric_names` skips the `incident:<family>` lock rows in `_dtk_tasks`.
 - **`_dtk_autotune_runs`** — one row per `dtk autotune` run (audit trail; does
   **not** affect logic). Inputs + outputs of the whole tuning pipeline: training
   period, `labels_json`, `mode`, `scoring_metric`, `score`,

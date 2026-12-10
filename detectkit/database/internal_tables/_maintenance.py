@@ -13,10 +13,15 @@ from detectkit.database.tables import (
     TABLE_ALERT_STATES,
     TABLE_DATAPOINTS,
     TABLE_DETECTIONS,
+    TABLE_INCIDENT_STATE,
     TABLE_METRIC_LINKS,
     TABLE_METRICS,
     TABLE_TASKS,
 )
+
+# ``_dtk_tasks`` rows whose detector_id starts with this are alert-grouping family
+# locks (``incident:<family>``), not metrics.
+INCIDENT_LOCK_PREFIX = "incident:"
 
 # Every internal table is keyed by ``metric_name``, so a metric removed from
 # the project (renamed or deleted YAML) leaves orphaned rows in all of them.
@@ -41,7 +46,12 @@ class _MaintenanceMixin(_InternalTablesBase):
         for table in METRIC_KEYED_TABLES:
             full_table_name = self._manager.get_full_table_name(table, use_internal=True)
             query = f"SELECT DISTINCT metric_name FROM {full_table_name}"
-            result = self._manager.execute_query(query)
+            params = None
+            if table == TABLE_TASKS:
+                # The alert-grouping family locks (RFC 0002 phase 4b) are not metrics.
+                query += " WHERE detector_id NOT LIKE %(lock)s"
+                params = {"lock": f"{INCIDENT_LOCK_PREFIX}%"}
+            result = self._manager.execute_query(query, params)
             names.update(row["metric_name"] for row in result if row.get("metric_name"))
         return names
 
@@ -58,6 +68,10 @@ class _MaintenanceMixin(_InternalTablesBase):
         links = self.count_metric_links(metric_name)  # type: ignore[attr-defined]
         if links:
             counts[TABLE_METRIC_LINKS] = links
+        # Alert incidents (RFC 0002 phase 4b) name the metric as a member.
+        incidents = self.count_metric_incidents(metric_name)  # type: ignore[attr-defined]
+        if incidents:
+            counts[TABLE_INCIDENT_STATE] = incidents
         return counts
 
     def purge_metric(self, metric_name: str) -> None:
@@ -72,3 +86,4 @@ class _MaintenanceMixin(_InternalTablesBase):
                 full_table_name, "metric_name = %(m)s", {"m": metric_name}, sync=True
             )
         self.purge_metric_links(metric_name)  # type: ignore[attr-defined]
+        self.purge_metric_incidents(metric_name)  # type: ignore[attr-defined]

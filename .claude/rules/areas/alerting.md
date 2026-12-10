@@ -149,7 +149,34 @@ template without `{also_lines}` gets it appended by `format_message`). The
 flush, only for delivered members, through the orchestrator's `mark_alert_sent` /
 `mark_recovery_sent` (the halves `send_alerts` / `send_recovery` now call), so delivery
 stays at-least-once. `--json` gains `alerts_folded` / `alert_groups` only with
-grouping on. Phase 4b adds `_dtk_incident_state` for grouping across runs.
+grouping on.
+
+**Incident state across runs** (RFC 0002 phase 4b, `grouping/incidents.py` +
+`grouping/_incident_flush.py`). `_alert_group_buffer` passes `plan_alert_groups` the
+project's metrics (`select_metrics("*")`; family size counts **enabled** grouped
+metrics in the project, so a lone `--select`ed slice still joins), calls
+`ensure_incident_table()` and hands the buffer an `IncidentTracker`; without one the
+flush is the 4a loop, unchanged. With it, `flush_with_incidents` works per family
+under a `_dtk_tasks` lock (`metric_name = detector_id = incident:<family>`,
+`process_type = alert_grouping`; held → ~5 s of retries, then flush anyway) and per
+channel: `tracker.current` reads the latest incident (`latest_incident`), writing an
+`open` one idle for `max_open` as `expired` (lazy, no message); alerts with no live
+incident send the 4a message and `open` it on delivery; with a live one (open, or
+`resolved` < `window` ago) they send one follow-up via `compose(..., incident_note)`
+and `join` it (reopening). Recoveries of members of an `open` incident fold silently
+(`recover` + `save_member_recoveries`, stamped); when all members have recovered and
+nobody fired, one incident recovery goes out if the lead member's stored
+`notify_on_recovery` is set (lead = the incident's lead when it recovers in this run),
+then `resolve`; a failed send writes nothing and stamps nothing (retried next run).
+Other recoveries take the 4a path, sending only `PendingAlert.notify` ones (a non-notify
+block's recovery is dropped unstamped). `_alert_step` evaluates recovery for grouped
+members without `notify_on_recovery` too (`_tracks_incidents`). Rendering: the optional
+`AlertData.incident_note` replaces `group_title`, and every renderer gates on
+`AlertData.has_group_section` (`group` **or** the note) — Google Chat swaps the
+decoratedText section for a textParagraph and Teams drops the empty FactSet when only
+the note is set; Discord's empty field value becomes a zero-width space. Without a
+note nothing renders differently. `--json` adds `incident_id` / `incident` per
+`alert_groups` entry and a run-level `incidents` list (`tracker.events`).
 
 Channels live in `detectkit/alerting/channels/` behind `BaseAlertChannel`;
 `AlertChannelFactory` builds them with env-var interpolation. Implemented:

@@ -498,7 +498,9 @@ def _run_impl(
 
     # Opt-in alert grouping (RFC 0002 phase 4): the run's grouped metrics hand their
     # decided alerts to one buffer, flushed once after the last metric.
-    group_buffer = _alert_group_buffer(project_config, metrics, task_manager, step_list)
+    group_buffer = _alert_group_buffer(
+        project_config, metrics, task_manager, step_list, project_root, internal_manager
+    )
 
     try:
         # Process each metric
@@ -591,17 +593,43 @@ def _alert_group_buffer(
     metrics: list[tuple[Path, MetricConfig]],
     task_manager: TaskManager,
     step_list: list[PipelineStep],
+    project_root: Path | None = None,
+    internal_manager: Any = None,
 ) -> Any:
-    """The run's alert-grouping buffer, or ``None`` when nothing in it is grouped."""
-    correlation = getattr(project_config, "correlation", None)
-    if getattr(correlation, "alert_grouping", None) is None or PipelineStep.ALERT not in step_list:
-        return None
-    from detectkit.alerting.grouping import AlertGroupBuffer, plan_alert_groups
+    """The run's alert-grouping buffer, or ``None`` when nothing in it is grouped.
 
-    members = plan_alert_groups(config for _, config in metrics)
+    With a state manager (every real run) the buffer follows incidents across runs
+    (RFC 0002 phase 4b): membership counts the project's metrics, not just the run's,
+    and ``_dtk_incident_state`` is created here (never by ``ensure_tables()``).
+    """
+    correlation = getattr(project_config, "correlation", None)
+    grouping = getattr(correlation, "alert_grouping", None)
+    if grouping is None or PipelineStep.ALERT not in step_list:
+        return None
+    from detectkit.alerting.grouping import AlertGroupBuffer, IncidentTracker, plan_alert_groups
+    from detectkit.core.interval import Interval
+
+    run_configs = [config for _, config in metrics]
+    tracker = None
+    project_configs = None
+    if internal_manager is not None and project_root is not None:
+        try:
+            project_configs = [config for _, config in select_metrics("*", project_root)]
+        except Exception:  # the run's own selection already validated; fall back to it
+            project_configs = run_configs
+    members = plan_alert_groups(run_configs, project_configs)
     if not members:
         return None
-    buffer = AlertGroupBuffer(members, create_channels=task_manager._create_alert_channels)
+    if internal_manager is not None and project_root is not None:
+        internal_manager.ensure_incident_table()
+        tracker = IncidentTracker(
+            internal_manager,
+            window_seconds=Interval(grouping.window).seconds,
+            max_open_seconds=Interval(grouping.max_open).seconds,
+        )
+    buffer = AlertGroupBuffer(
+        members, create_channels=task_manager._create_alert_channels, tracker=tracker
+    )
     task_manager.alert_group_buffer = buffer
     return buffer
 
@@ -618,6 +646,8 @@ def _flush_alert_groups(buffer: Any, summary: dict[str, Any]) -> None:
         entry["alerts_sent"] += result.sent.get(name, 0)
         entry["alerts_folded"] = result.folded.get(name, 0)
     summary["alert_groups"] = result.groups
+    if buffer.tracker is not None:  # incident state across runs (phase 4b); additive
+        summary["incidents"] = result.incidents
 
 
 def _validate_source_profiles(

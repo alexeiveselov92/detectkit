@@ -403,3 +403,20 @@ same split in ab-analysis-kit (its PR #135) lost nothing and kept sessions on to
 **Rejected.** Trimming the text (loses facts that bit before); one file per module (too
 many tiny files, the routing table would become the new monolith); `@`-imports from
 CLAUDE.md (they load eagerly, so nothing is saved).
+
+## 2026-12-10 · RFC 0002 phase 4b: incident state across runs, as built
+
+- Grouping membership counts the **project's** enabled grouped metrics, not the run's:
+  a `--select` of one slice must join its family's open incident. A lone member with no
+  incident open still sends its own unchanged message.
+- Expiry is **lazy**: an open incident idle for `max_open` is written `expired` the next
+  time its family flushes, with no message. No sweeper job.
+- The follow-up and the incident recovery reuse the group section: an optional
+  `AlertData.incident_note` replaces its title. No new renderer section, and nothing
+  renders differently without a note.
+- The incident recovery is gated on the **incident lead's** stored
+  `notify_on_recovery`. Grouped members' recoveries are evaluated without it so the
+  incident knows who is still anomalous; a non-notify block never sends on its own.
+- A held family lock is waited ~5 s, then the flush proceeds: never drop a decided
+  alert over a lock (delivery stays at-least-once; worst case two incidents open).
+- `dtk clean` drops a purged metric from incident members, not whole incidents.

@@ -357,7 +357,7 @@ class WebhookChannel(BaseAlertChannel):
                 line("Value", code(ctx["value_display"])),
                 line("Expected", code(ctx["expected_range"])),
             ]
-            if not alert_data.group:
+            if not alert_data.has_group_section:
                 return [ve + [links_line]]
             also = [self._bold(self.group_title(alert_data))]
             also += [f"• {text}" for text in self.group_lines(alert_data)]
@@ -538,7 +538,7 @@ class WebhookChannel(BaseAlertChannel):
                 "timestamp": ctx["timestamp"],
             },
         }
-        if alert_data.group:
+        if alert_data.has_group_section:
             # Additive (schema_version stays 1): present only for a grouped alert.
             payload["group"] = {
                 "family": alert_data.group_family,

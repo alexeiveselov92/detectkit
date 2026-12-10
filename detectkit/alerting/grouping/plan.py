@@ -37,14 +37,7 @@ def member_info(config: MetricConfig) -> MemberInfo | None:
     return MemberInfo(family=lineage.family, label=label, rank=(1, len(lineage.slice)))
 
 
-def plan_alert_groups(configs: Iterable[MetricConfig]) -> dict[str, MemberInfo]:
-    """The metrics of this run whose alerts go through the grouping buffer.
-
-    A metric is grouped when it declares lineage, hasn't opted out
-    (``alert_grouping: false``) and at least one other such metric of its family
-    runs too. Every other metric alerts exactly as without grouping, at the moment
-    its alert step decides.
-    """
+def _grouped_infos(configs: Iterable[MetricConfig]) -> dict[str, MemberInfo]:
     infos: dict[str, MemberInfo] = {}
     for config in configs:
         if not config.alert_grouping:
@@ -52,5 +45,27 @@ def plan_alert_groups(configs: Iterable[MetricConfig]) -> dict[str, MemberInfo]:
         info = member_info(config)
         if info is not None:
             infos[config.name] = info
-    sizes = Counter(info.family for info in infos.values())
+    return infos
+
+
+def plan_alert_groups(
+    configs: Iterable[MetricConfig],
+    project_configs: Iterable[MetricConfig] | None = None,
+) -> dict[str, MemberInfo]:
+    """The metrics of this run whose alerts go through the grouping buffer.
+
+    A metric is grouped when it declares lineage, hasn't opted out
+    (``alert_grouping: false``) and at least one other such metric of its family
+    is counted too: in the run (phase 4a), or, with *project_configs* (phase 4b,
+    incident state across runs), among the project's enabled metrics, so a run
+    that selects one slice still joins its family's open incident. Every other
+    metric alerts exactly as without grouping, at the moment its alert step decides.
+    """
+    infos = _grouped_infos(configs)
+    counted = (
+        infos
+        if project_configs is None
+        else _grouped_infos(c for c in project_configs if c.enabled)
+    )
+    sizes = Counter(info.family for info in counted.values())
     return {name: info for name, info in infos.items() if sizes[info.family] > 1}

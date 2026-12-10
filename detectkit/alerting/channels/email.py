@@ -376,7 +376,7 @@ class EmailChannel(BaseAlertChannel):
 
     def _also_html(self, alert_data: AlertData) -> str:
         """Grouped-alert section (RFC 0002 phase 4): a title + one row per member."""
-        if not alert_data.group:
+        if not alert_data.has_group_section:
             return ""
         rows = ""
         for name, detail in self.group_rows(alert_data):

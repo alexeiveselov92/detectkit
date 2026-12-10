@@ -111,7 +111,8 @@ class TestMaintenanceHelpers:
     def test_learned_links_are_counted_and_purged_on_either_side(
         self, internal_manager, mock_manager
     ):
-        mock_manager.table_exists.return_value = True
+        # only the links table exists (no alert-grouping incidents in this project)
+        mock_manager.table_exists.side_effect = lambda name, **k: name == "_dtk_metric_links"
         mock_manager.execute_query.side_effect = lambda *a, **k: [{"cnt": 2}]
         counts = internal_manager.count_metric_rows("gone")
         assert counts["_dtk_metric_links"] == 2

@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-12-10
+
+Adds incident state across runs to the opt-in alert grouping (RFC 0002 phase 4b). With
+`correlation.alert_grouping` set, the grouped alerts of one lineage family on one channel
+are followed across `dtk run` invocations as an incident: a member firing in a later run
+joins with one short follow-up instead of a fresh alert, member recoveries fold silently,
+and one incident recovery goes out when the last member recovers. Projects without
+`correlation.alert_grouping` are unchanged, and nothing renders differently for them.
+`detector_id`, `alert_config_id`, the alert decision and the replay are unchanged.
+
+### Added
+- **`_dtk_incident_state`**, created by `dtk run` only when `alert_grouping` is set
+  (never by `ensure_tables()`). One row per incident per (family, channel).
+- **Follow-ups.** A grouped alert whose family has an open incident on that channel, or
+  one resolved less than `window` ago, sends one follow-up per run. Its section title
+  names the incident ("Joins the open purchases incident led by purchases (since …)",
+  "Reopens …"), and the new members are listed under it. The first message of an
+  incident is the 0.77 grouped message, unchanged.
+- **One incident recovery.** Member recoveries within an open incident are stamped
+  silently. When every member has recovered, one recovery goes out titled "Incident
+  resolved · lasted 2h 10m · 3 metrics: …", if the incident lead's block sets
+  `notify_on_recovery`. With grouping on, a grouped member's recovery is evaluated even
+  when its own block doesn't set `notify_on_recovery`; that block still sends nothing
+  on its own.
+- **`max_open` expiry.** An incident idle that long closes as `expired`, with no
+  message, the next time its family flushes.
+- **A per-family lock** (`incident:<family>` in `_dtk_tasks`) serializes concurrent runs
+  flushing one family. If it is still held after ~5 s, the flush goes ahead anyway
+  (delivery stays at-least-once).
+- **`dtk run --json`**: `alert_groups[]` entries gain `incident_id` and `incident`
+  (`opened` / `follow_up` / `resolved`), and a run-level `incidents[]` lists every
+  incident event, including the silent ones (`member_recovered`, `expired`).
+- `AlertData.incident_note` and `AlertData.has_group_section`: every channel draws the
+  group section when either the group or the note is set.
+
+### Changed
+- **Grouping membership counts the project, not the run.** A metric is grouped when its
+  family has another enabled grouped metric in the project, so a `--select` of one slice
+  joins its family's open incident. A member firing alone with no incident open still
+  gets its own message, unchanged.
+- `dtk clean` removes a purged metric from its incidents and deletes an incident left
+  with no members. `--orphaned-metrics` ignores the family lock rows.
+
 ## [0.77.1] - 2026-12-10
 
 Fixes repeat alerts and false all-clears on runs that see no new data (issue #200).

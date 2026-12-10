@@ -105,7 +105,10 @@ paths:
   family firing in the same `dtk run` into one message per channel, led by the total
   ("Also alerting"); the decision, ids and replay are untouched, state is stamped at the
   end-of-run flush (`detectkit/alerting/grouping/`); metric-level `alert_grouping: false`
-  opts out. Phase 4b (incident state across runs) is next.
+  opts out. Phase 4b: incidents across runs in `_dtk_incident_state` (created only with
+  grouping on) — later-run alerts join with one follow-up, member recoveries fold
+  silently into one incident recovery, `max_open` expires silently, a per-family
+  `_dtk_tasks` lock, `dtk clean` drops purged members.
 - **Hybrid mode:** `source_profile` (metric → project → unset) runs a
   metric's **load** SQL against a different profile's database while all
   `_dtk_*` state stays in the state profile (`--profile`/`default_profile`,

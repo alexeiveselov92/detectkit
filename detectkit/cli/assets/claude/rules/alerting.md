@@ -160,9 +160,18 @@ errors never group; decisions, cooldown, recovery and ids are unchanged. A slice
 channel the total doesn't reach still alerts alone. Grouped alerts go out after the
 last metric of the run. Custom templates: `{also_lines}` / `{also_block}` (else
 appended). Webhook `json` adds a `group` object; `alertmanager` sends all members in
-`alerts[]` with `groupLabels.lineage_family`. `window` / `max_open` are validated but
-only used by incident state across runs (not yet): a member firing in a later run than
-its total alerts alone.
+`alerts[]` with `groupLabels.lineage_family`.
+
+**Incidents across runs.** A family's grouped alerts on one channel form an incident
+(`_dtk_incident_state`, created only with grouping on). A member firing in a later run
+while it's open (or up to `window` after it resolved) **joins** with one short follow-up
+per run whose section title names the incident ("Joins the open … incident led by …").
+Member recoveries are silent; the last one sends **one** "Incident resolved · lasted …"
+message if the lead's block sets `notify_on_recovery` (grouped members' recoveries are
+evaluated even without it). `max_open` of no activity closes it silently (`expired`).
+Membership counts the project's enabled metrics, so `--select` of one slice still
+joins. A per-family `_dtk_tasks` lock (`incident:<family>`) serializes concurrent runs;
+`dtk clean` drops purged metrics from incidents. `--json` adds `incidents[]`.
 
 ## Recovery notifications
 

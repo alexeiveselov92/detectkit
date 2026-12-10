@@ -311,8 +311,8 @@ setting every alert goes out at decision time, exactly as before.
 # detectkit_project.yml
 correlation:
   alert_grouping:
-    window: 30min     # validated now; used by incident state across runs (phase 4b)
-    max_open: 24h     # same
+    window: 30min     # a resolved incident stays joinable this long
+    max_open: 24h     # an incident with no member activity this long closes silently
 ```
 
 ```yaml
@@ -336,8 +336,8 @@ Also alerting
 
 Rules:
 - A metric is grouped when it declares `lineage`, has not set `alert_grouping: false`,
-  and another member of its family runs in the same `dtk run`. A ratio groups with its
-  numerator's family.
+  and its family has another such enabled metric in the project. A ratio groups with
+  its numerator's family.
 - Only anomaly alerts and their recoveries group (recoveries as "Also recovered").
   No-data and error alerts never do.
 - Decisions, cooldown, recovery, `detector_id` / `alert_config_id` and reports are
@@ -354,11 +354,36 @@ Rules:
 - Webhook `format: json` adds a `group` object; `format: alertmanager` sends every
   member as its own alert in `alerts[]` with `groupLabels: {lineage_family}` and a
   `groupKey` ending `/lineage/<family>`; each member keeps its own fingerprint.
-- `dtk run --json` adds `alerts_folded` per metric, `totals.alerts_folded` and an
-  `alert_groups` list (see the [CLI reference](../reference/cli.md#--json-flag)).
+- `dtk run --json` adds `alerts_folded` per metric, `totals.alerts_folded`, an
+  `alert_groups` list and an `incidents` list (see the
+  [CLI reference](../reference/cli.md#--json-flag)).
 
-Limitation: incident state across runs is not there yet, so a member that fires in a
-later run than its total alerts on its own.
+#### Incidents across runs
+
+A family's grouped alerts on one channel are followed across runs as an **incident**
+(stored in `_dtk_incident_state`, created only when grouping is on):
+
+- The first grouped message **opens** it. That message is exactly the one above.
+- A member that fires in a **later run**, while the incident is open or up to
+  `window` after it resolved, **joins** it. Each run sends at most one short
+  follow-up per incident, and its section title names the incident:
+
+  ```
+  Joins the open purchases_completed incident led by purchases (since 2026-12-10 14:10 UTC)
+  • purchases__provider_b (provider=b) — 300.0 · -45% · 20m
+  ```
+
+  A `--select` of one slice still joins its family's incident.
+- **Member recoveries are silent.** When the last member recovers, **one** incident
+  recovery goes out ("Incident resolved · lasted 2h 10m · 3 metrics: …"), if the
+  incident lead's alerting block sets `notify_on_recovery`. With grouping on, a grouped
+  member's recovery is evaluated even when its own block doesn't set
+  `notify_on_recovery`, so the incident knows who is still anomalous.
+- An incident with no member activity for `max_open` closes as `expired`, with no
+  message (for example, a member deleted mid-incident).
+- Two concurrent `dtk run` processes take a per-family lock (`incident:<family>` in
+  `_dtk_tasks`), so one opens the incident and the other joins it.
+- `dtk clean` removes a purged metric from its incidents.
 
 ### Combined Filtering Example
 

@@ -131,7 +131,10 @@ class _AlertStepMixin(_TaskManagerBase):
                 )
                 continue
 
-            if alerting_config.notify_on_recovery:
+            # With incident state (RFC 0002 phase 4b) a grouped member's recovery is
+            # evaluated even without notify_on_recovery, so its incident knows who is
+            # still anomalous; the flush decides what (if anything) is sent.
+            if alerting_config.notify_on_recovery or self._tracks_incidents(config.name):
                 self._maybe_send_recovery(
                     orchestrator=orchestrator,
                     alerting_config=alerting_config,
@@ -266,6 +269,15 @@ class _AlertStepMixin(_TaskManagerBase):
             )
         )
 
+    def _tracks_incidents(self, metric_name: str) -> bool:
+        """Whether this metric's alerts are grouped with incident state (phase 4b)."""
+        buffer = self.alert_group_buffer
+        return (
+            buffer is not None
+            and getattr(buffer, "tracker", None) is not None
+            and buffer.info(metric_name) is not None
+        )
+
     def _queue_for_grouping(
         self,
         orchestrator: AlertOrchestrator,
@@ -300,6 +312,7 @@ class _AlertStepMixin(_TaskManagerBase):
                     if kind == "recovery"
                     else orchestrator.mark_alert_sent
                 ),
+                notify=bool(alerting_config.notify_on_recovery),
             )
         )
         click.echo(

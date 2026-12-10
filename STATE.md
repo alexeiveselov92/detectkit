@@ -7,7 +7,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.82.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.82.0`.
+- **Released: v0.83.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.83.0`.
   Each tag went on a green `main` (scripted: merge → main CI green → tag → publish → PyPI).
 - **RFC 0002 (anomaly correlation) is fully shipped**: lineage, events, learned links,
   the lint, and alert grouping within a run, across runs, and its reads.
@@ -15,7 +15,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   fields behave as before. No `detector_id` changed, and no existing `alert_config_id`
   changed.
 
-## What shipped this session (v0.77.1 – v0.82.0)
+## What shipped this session (v0.77.1 – v0.83.0)
 
 - **v0.77.1 · #200.** A run that sees no fresh detection since the last alert is no
   longer a recovery. Before, it reset the cooldown and re-alerted, or sent a false
@@ -39,6 +39,13 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   block's quorum, so a band can page the team and a floor can page on-call. Bad entries
   are refused at load. The scope applies to live alerts, recovery, the report, the UI
   and events.
+- **v0.83.0 · RFC 0001 4b·2.** `dtk serve --overview-refresh N` caches every status
+  row server-side.
+  - `/ui` opens with the whole table in one request
+    (`GET …/overview?window=&since=`), then receives only the changed rows.
+  - A pass rebuilds only the metrics that ran since (one `GROUP BY` over `_dtk_tasks`)
+    and rows older than 5 minutes.
+  - Opt-in: off, the route 404s and the page is unchanged.
 
 ## How it was verified
 
@@ -49,6 +56,9 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   - 4b: follow-up and incident recovery;
   - #152: the init demo gives 3 anomalies and 2 alerts, exit 0;
   - #160: two blocks on two channels, and only the scoped channel posts.
+- **4b·2:** 9 unit tests (warm-up, deltas, aging, errors, idle windows, the route).
+  A live `dtk serve --overview-refresh 2` on the DuckDB demo was checked in headless
+  Chromium: one `/overview` read, then only `?since=` polls; no per-metric `/status`.
 - **Headless browser checks:**
   - the Builder lineage round trip (slice, ratio, none, odd shape locked);
   - the report axis at dpr 1 and 2 at 390 px.
@@ -62,15 +72,16 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 | Workstream | Status | Where |
 |---|---|---|
 | Real-data check: events, links, lint, grouping/incidents, detector scope on prod state | Waits on the author | private STATE |
-| RFC 0001 4b·2 seamless refresh; 4c writes from the web; 4d tune under `/tune/…`; 4e browser identity | Next queue | `docs/rfcs/0001-hosted-control-plane.md` |
+| RFC 0001 4c writes from the web; 4d tune under `/tune/…`; 4e browser identity | Next queue | `docs/rfcs/0001-hosted-control-plane.md` |
 | RFC 0003 phase 4 · make `--engine profile` the default | Waits for real use | `docs/rfcs/0003-autotune-v2-profiles.md` |
 | #144 Trino source-only backend; #133 SQLite WAL state store | Backlog | issues |
 | Moving production state behind the gateway: **no state copy**. Reprocess on PostgreSQL with `--steps load,detect`, and switch the schedule when nothing is alerting. | Waits on the author | private STATE |
 
 ## The next step
 
-1. **RFC 0001 4b·2: seamless refresh of `/ui`.** Write its design delta into the RFC
-   first, then build 4c (writes from the web, behind `--enable-writes`).
+1. **RFC 0001 4c: writes from the web** (behind `--enable-writes`). Write its design
+   delta into the RFC first: `POST` routes over the MCP write paths, the editor's Save
+   as a proposal, an audit view.
 2. If prod access appears (the MCP authorized, or `dtk ui` on prod state): run the
    real-data check. Look at events and `list_alert_groups` on real families, and check
    a grouped message in a real channel.
@@ -85,7 +96,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 ## What the author needs to do
 
 1. **Pin detectkit in production** (see the private STATE). The next image build will
-   otherwise pull 0.82.0 by itself. That is safe (all new behavior is opt-in), but upgrade
+   otherwise pull 0.83.0 by itself. That is safe (all new behavior is opt-in), but upgrade
    when you choose.
 2. **Try grouping in a real Slack / Mattermost:**
    - set `correlation.alert_grouping: {}` on a project whose total and slices declare
@@ -93,11 +104,13 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
    - run it twice to see a follow-up and an incident recovery.
 3. **Route detectors where it matters:** a band + floor metric can now send the floor
    to on-call with `alerting[].detectors`. That block's alert state starts fresh.
-4. **Authorize the prod-state MCP** (named in the private STATE) in Claude Code (`/mcp`),
+4. **On the gateway deployment, start `dtk serve` with `--overview-refresh 30`**, so
+   `/ui` opens large projects at once.
+5. **Authorize the prod-state MCP** (named in the private STATE) in Claude Code (`/mcp`),
    or run `dtk ui` against the prod state. Real-data checks need one of the two.
-5. **Declare `lineage`** on the partition slices in the production configs. Events,
+6. **Declare `lineage`** on the partition slices in the production configs. Events,
    links and grouping need it.
-6. **For the gateway deployment:**
+7. **For the gateway deployment:**
    - a bot account and a fine-grained PAT for the config repo;
    - a small PostgreSQL;
    - the MCP route;

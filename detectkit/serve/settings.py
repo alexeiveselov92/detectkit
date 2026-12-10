@@ -33,6 +33,7 @@ class ServeSettings:
     insecure_no_auth: bool = False
     allow_local_state: bool = False
     tool_timeout: float = 60.0
+    overview_refresh: float = 0.0  # seconds; 0 = no overview cache (RFC 0001 4b·2)
     enable_writes: bool = False
     config_writes: str | None = None  # None (off) | "pr" | "local"
     git_repo: str | None = None
@@ -46,6 +47,8 @@ class ServeSettings:
             raise ServeError("no project given: pass --project (or set DTK_SERVE_PROJECTS)")
         if self.tool_timeout <= 0:
             raise ServeError("--tool-timeout must be positive")
+        if self.overview_refresh < 0 or 0 < self.overview_refresh < 1:
+            raise ServeError("--overview-refresh must be 0 (off) or at least 1 second")
         if self.insecure_no_auth:
             if self.host not in _LOOPBACK:
                 raise ServeError(

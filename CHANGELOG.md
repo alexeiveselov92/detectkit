@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-10
+
+### Added
+- **`dtk serve --overview-refresh N`: `/ui` opens big projects at once** (RFC 0001 phase
+  4b·2).
+  - **What the server keeps.** The server caches every metric's status row per window.
+    A background pass every N seconds rebuilds only the metrics that ran since
+    (one `GROUP BY` over `_dtk_tasks`), plus rows older than 5 minutes.
+  - **What the page gets.** It gets the whole table in one request, then only the rows
+    that changed (`GET /api/v1/projects/{p}/overview?window=&since=`), instead of one
+    request per metric from every viewer.
+  - **Windows.** The default window is always warm; others warm on first view.
+  - **Default.** Off; without the flag the page and the API are unchanged.
+
 ## [0.82.0] - 2026-12-10
 
 ### Added

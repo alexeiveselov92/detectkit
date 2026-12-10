@@ -1749,6 +1749,12 @@ The request header the gateway uses for the person's identity. It is logged with
 **`--tool-timeout`** (default `60`; env `DTK_SERVE_TOOL_TIMEOUT`)
 The seconds one tool call (or one `/api/v1` request, which then answers `504`) may take before it returns an error.
 
+**`--overview-refresh`** (default `0` = off; env `DTK_SERVE_OVERVIEW_REFRESH`)
+Keep every project's overview rows cached and refresh them every N seconds (at least 1).
+`/ui` then opens with the whole table in one request and afterwards receives only the
+rows that changed (`GET /api/v1/projects/{p}/overview?window=&since=`). A pass rebuilds
+only the metrics that ran since (`_dtk_tasks`) and rows older than 5 minutes.
+
 **`--insecure-no-auth`**
 Skip the bearer check. This is for a local trial and is refused on any non-loopback host.
 

@@ -473,6 +473,10 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
   MotherDuck). A local DuckDB file is refused unless `--allow-local-state` is
   passed (local trial only).
 - `GET /health` takes no auth and touches no database.
+- `/ui/{project}` serves the `dtk ui` overview read-only. On a big project, add
+  `--overview-refresh 30`: the server keeps every row cached and rebuilds only the
+  metrics that ran since. The page then opens with the whole table at once and
+  receives only the rows that changed. It is off by default.
 - The scheduler keeps running `dtk run`. `dtk serve` only reads what it writes,
   unless `--enable-writes` is on.
 - `--enable-writes` adds tools that start real `dtk` jobs:

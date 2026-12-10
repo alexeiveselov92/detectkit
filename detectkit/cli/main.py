@@ -820,6 +820,15 @@ def mcp(project_dir: str | None, select: str, profile: str | None) -> None:
     help="Seconds a single MCP tool call may take before it returns an error",
 )
 @click.option(
+    "--overview-refresh",
+    default=0.0,
+    show_default=True,
+    type=float,
+    envvar="DTK_SERVE_OVERVIEW_REFRESH",
+    help="Keep the web overview's rows cached and refreshed every N seconds, so /ui "
+    "opens with every row at once (0 = off: the page loads row by row)",
+)
+@click.option(
     "--insecure-no-auth",
     is_flag=True,
     help="Skip the bearer check (local trial only; refused on a non-loopback host)",
@@ -875,6 +884,7 @@ def serve(
     select: str,
     identity_header: str | None,
     tool_timeout: float,
+    overview_refresh: float,
     insecure_no_auth: bool,
     allow_local_state: bool,
     enable_writes: bool,
@@ -917,6 +927,7 @@ def serve(
         select=select,
         identity_header=identity_header,
         tool_timeout=tool_timeout,
+        overview_refresh=overview_refresh,
         insecure_no_auth=insecure_no_auth,
         allow_local_state=allow_local_state,
         enable_writes=enable_writes,

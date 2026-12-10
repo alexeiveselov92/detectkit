@@ -205,6 +205,22 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   window rides in `?window=`. `dtk ui` passes every callback, so its page is
   unchanged. Behind the same gate; each page load logged with the identity
   header. The inline boot payload escapes `</` (a name can't close the script).
+- **The overview cache** (`overview_cache.py`, phase 4b·2, opt-in
+  `--overview-refresh N`). `OverviewCache` holds one `ProjectOverview` per project,
+  each with its own daemon thread (started and stopped in the app lifespan). Per window
+  (`_Board`) it keeps each metric's `get_metric_status` row with a key: the metric's
+  latest `_dtk_tasks.updated_at` (`InternalTablesManager.get_metric_activity()`, one
+  `GROUP BY` per pass; every run's pipeline lock bumps it) plus a config fingerprint.
+  A pass rebuilds cold rows first, then rows whose key changed, then rows older than
+  `MAX_AGE_SECONDS` (300, for the clock-dependent fields). A rebuild whose digest is
+  unchanged keeps its `seq`, so `snapshot(window, since)` returns only real changes;
+  `cursor` = the board's `seq`, and a cursor above it (a restart) gets the full table.
+  `WARM_WINDOW` (`7d`) is always warm; other windows start on request and are dropped
+  after `IDLE_SECONDS` (3600). Route `GET …/overview?window=&since=` (404 when off).
+  The boot payload gains `platform.overview: true` only when on (byte-identical off);
+  `ui.ts` `loadCachedOverview` paints the snapshot, polls `?since=` (1.5 s while rows
+  are pending, then `refresh_seconds`; a hidden tab skips), and falls back to the
+  per-metric pool if the first read fails.
 - **The gate** (`app.py`) is a pure-ASGI wrapper: `/health` answers without
   auth or DB (version + project names; the image's `HEALTHCHECK`), everything
   else needs `Authorization: Bearer <token>` (`hmac.compare_digest`; 401 +

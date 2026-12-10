@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-10
+
+A first run that works with nothing to set up (issue #152).
+
+### Added
+- **`dtk init --db-type duckdb`.** It scaffolds a local DuckDB file profile and a
+  self-contained example metric: the series is generated in SQL with one injected
+  spike, 14 days back from today. `dtk run --select example_cpu_usage --report` then
+  shows a flagged anomaly and the alerts that would have fired, with no server and no
+  credentials. The quickstart opens with it.
+
+### Changed
+- On the server backends, the scaffolded example metric now says it is a placeholder
+  (it reads an example `system_metrics` table), and `dtk init`'s next steps say to
+  point it at a real table.
+
+### Fixed
+- **A DuckDB file named after its schema now works.** DuckDB names a file's catalog
+  after the file, so `path: ./detectkit.duckdb` with the default `detectkit` schema
+  failed on the first run with `Ambiguous reference to catalog or schema "detectkit"`.
+  That is the profile the DuckDB, hybrid-mode, Snowflake and BigQuery guides show.
+  Internal tables are now qualified by the catalog, so any file name works.
+
 ## [0.80.0] - 2026-12-10
 
 Completes RFC 0002 phase 1 (lineage) and fixes the report chart's time axis.

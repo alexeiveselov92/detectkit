@@ -300,6 +300,7 @@ class DuckDBDatabaseManager(SQLDatabaseManager):
         # class's `self._database` so `_connect()` doesn't need to narrow an
         # Optional it knows — by the ValueError check above — can't be None.
         self._path = path
+        self._catalog_name: str | None = None  # resolved on first use (see _catalog)
         # host/port/user/password are meaningless for an in-process, file-backed
         # database and are deliberately not part of this constructor's signature;
         # the base class keeps its own defaults for them unused.
@@ -320,6 +321,24 @@ class DuckDBDatabaseManager(SQLDatabaseManager):
             config = {"motherduck_token": self._motherduck_token, **config}
         raw = duckdb.connect(self._path, read_only=self._read_only, config=config)
         return _DuckDBConnectionAdapter(raw)
+
+    def get_full_table_name(self, table_name: str, use_internal: bool = True) -> str:
+        """``"<catalog>".<schema>.<table>``: always qualified by the attached catalog.
+
+        DuckDB names a file's catalog after the file, so ``detectkit.duckdb`` holding
+        the default ``detectkit`` schema made every ``detectkit.<table>`` ambiguous
+        (``Binder Error: Ambiguous reference to catalog or schema``) — the exact
+        setup ``dtk init --db-type duckdb`` and the docs' DuckDB profiles use
+        (issue #152). The catalog part removes the ambiguity for any file name.
+        """
+        location = self.internal_location if use_internal else self.data_location
+        return f"{self._catalog()}.{location}.{table_name}"
+
+    def _catalog(self) -> str:
+        if self._catalog_name is None:
+            rows = self.execute_query("SELECT current_database() AS name")
+            self._catalog_name = '"' + str(rows[0]["name"]).replace('"', '""') + '"'
+        return self._catalog_name
 
     def _ensure_locations(self) -> None:
         if self._read_only:

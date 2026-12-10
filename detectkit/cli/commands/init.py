@@ -4,6 +4,7 @@ Implementation of 'dtk init' command.
 Creates a new detectkit project with proper structure.
 """
 
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import click
@@ -91,6 +92,29 @@ _ACTIVE_PROFILES["mariadb"] = (
     .replace("type: mysql", "type: mariadb")
 )
 
+# DuckDB: one in-process file, so dev and prod are just two files (issue #152 — the
+# zero-setup on-ramp: no server, no credentials).
+_ACTIVE_PROFILES[
+    "duckdb"
+] = """  # Local dev — an in-process single-file database, created on the first run.
+  # No server, no credentials. Needs the driver: pip install "detectkit[duckdb]".
+  # Only ONE read-write connection at a time: don't point a scheduled `dtk run`
+  # and a long-lived `dtk ui` at the same file simultaneously.
+  dev:
+    type: duckdb
+    path: ./detectkit.duckdb
+    internal_schema: detectkit   # _dtk_* tables
+    data_schema: main            # your source tables
+
+  # Production — another file, or a served database: 'md:<database>' is MotherDuck
+  # (add motherduck_token: "{{ env_var('MOTHERDUCK_TOKEN') }}").
+  prod:
+    type: duckdb
+    path: ./prod.duckdb
+    internal_schema: detectkit
+    data_schema: main
+"""
+
 # Commented single-profile examples for the backends that are NOT active.
 _COMMENTED_EXAMPLES = {
     "clickhouse": """  # Example ClickHouse profile (needs internal_database + data_database)
@@ -152,6 +176,84 @@ _BUCKET_SQL = {
 }
 # MariaDB accepts the same FROM_UNIXTIME/UNIX_TIMESTAMP bucketing as MySQL.
 _BUCKET_SQL["mariadb"] = _BUCKET_SQL["mysql"]
+
+
+def _duckdb_example_metric(now: datetime) -> str:
+    """A self-contained demo metric for ``--db-type duckdb`` (issue #152).
+
+    The series is generated in SQL, so the first ``dtk run`` has data with nothing to
+    provision. Loading starts 14 days before *now* (hourly: ~340 points, a quick
+    first run) and one CPU spike sits 3 days ago, so ``dtk run --report`` shows a
+    flagged anomaly and a replayed alert in the default 7-day view. The noise is
+    deterministic (sines), so every run of the scaffold looks the same.
+    """
+    day = now.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
+    start = day - timedelta(days=14)
+    spike = day - timedelta(days=3) + timedelta(hours=12)
+    fmt = "%Y-%m-%d %H:%M:%S"
+    return f"""# Example metric: a self-contained demo (no source table needed).
+# The series is generated in SQL with one injected spike, so this runs as is:
+#   dtk run --select example_cpu_usage --report
+# then open reports/example_cpu_usage.html. Replace the query with your own
+# table when you're ready (see docs/guides/configuration-metrics.md).
+name: example_cpu_usage
+description: Synthetic CPU usage (generated in SQL) with one injected spike
+
+# Built-in template variables:
+#   {{{{ dtk_start_time }}}} / {{{{ dtk_end_time }}}} - load window bounds
+#   {{{{ interval_seconds }}}} - metric interval in seconds
+query: |
+  SELECT
+    ts AS timestamp,
+    45
+      + 15 * sin(2 * pi() * hour(ts) / 24)
+      + 3 * sin(epoch(ts) / 7000.0)
+      + CASE WHEN ts BETWEEN TIMESTAMP '{spike.strftime(fmt)}'
+                         AND TIMESTAMP '{(spike + timedelta(hours=2)).strftime(fmt)}'
+             THEN 80 ELSE 0 END
+      AS value
+  FROM generate_series(
+    TIMESTAMP '{{{{ dtk_start_time }}}}',
+    TIMESTAMP '{{{{ dtk_end_time }}}}',
+    INTERVAL '{{{{ interval_seconds }}}} seconds'
+  ) AS t(ts)
+  WHERE ts < TIMESTAMP '{{{{ dtk_end_time }}}}'
+  ORDER BY ts
+
+interval: 1h
+loading_start_time: "{start.strftime(fmt)}"
+
+# Seasonality features extracted from timestamps
+seasonality_columns:
+  - hour
+
+detectors:
+  - type: mad
+    params:
+      threshold: 3.0     # sigma-equivalents (MAD is scaled by 1.4826)
+      window_size: 72    # 3 days of hourly points
+      min_samples: 24
+      # Group statistics by seasonality (uses seasonality_columns):
+      # seasonality_components: ["hour"]
+
+alerting:
+  enabled: true
+  # Channel names from profiles.yml. The spike is in the past, so a run sends
+  # nothing and the report shows the alerts it would have sent. Set
+  # MATTERMOST_WEBHOOK_URL (or swap the channel) before pointing this at live data.
+  channels: [mattermost_alerts]
+  min_detectors: 1
+  direction: any
+  consecutive_anomalies: 2
+  # alert_cooldown: "2h"
+
+# Auto-tuning (optional): `dtk autotune --select example_cpu_usage`
+# (see incidents/example_cpu_usage.yml for labels).
+
+tags:
+  - example
+"""
+
 
 # Example incidents (labels) file for supervised `dtk autotune`. Lives in
 # incidents/ beside metrics/; pointed at via `--incidents` or a metric's
@@ -363,9 +465,7 @@ timeouts:
     # live under a top-level 'profiles:' mapping). The active dev/prod profiles
     # are scaffolded for the chosen --db-type; the other backends are included
     # as commented examples. See the per-database docs for connection details.
-    # "duckdb" is not a `--db-type` choice (there is no active/prod scaffold
-    # for it — an in-process file DB has no separate dev/prod endpoints), so
-    # it always shows up as a commented example, unlike the other backends.
+    # MariaDB has no commented example of its own (it is the MySQL block).
     other_backends = [t for t in ("clickhouse", "postgres", "mysql", "duckdb") if t != db_type]
     commented = "\n".join(_COMMENTED_EXAMPLES[t] for t in other_backends)
     profiles_config = (
@@ -390,6 +490,9 @@ description: CPU usage monitoring example
 # Data source. Built-in template variables:
 #   {{ dtk_start_time }} / {{ dtk_end_time }} - load window bounds
 #   {{ interval_seconds }} - metric interval in seconds
+# PLACEHOLDER: point this query at a real table. `system_metrics` is an example
+# name, so `dtk run` loads nothing until you do. For a demo that runs with no
+# setup at all, scaffold with `dtk init <name> --db-type duckdb`.
 query: |
   SELECT
     __DTK_BUCKET__ AS timestamp,
@@ -466,7 +569,10 @@ tags:
   - system
 """
 
-    example_metric = example_metric.replace("__DTK_BUCKET__", _BUCKET_SQL[db_type])
+    if db_type == "duckdb":
+        example_metric = _duckdb_example_metric(datetime.now(timezone.utc))
+    else:
+        example_metric = example_metric.replace("__DTK_BUCKET__", _BUCKET_SQL[db_type])
     (target_path / "metrics" / "example_cpu_usage.yml").write_text(example_metric)
 
     # Create README
@@ -531,7 +637,12 @@ See https://github.com/alexeiveselov92/detectkit for full documentation.
     click.echo()
     click.echo("Next steps:")
     click.echo(f"  1. cd {project_name}")
-    click.echo(f"  2. Configure your {db_type} connection in profiles.yml")
-    click.echo("  3. Create or edit metric definitions in metrics/")
-    click.echo("  4. Run: dtk run --select example_cpu_usage")
+    if db_type == "duckdb":
+        click.echo('  2. pip install "detectkit[duckdb]"  (if not installed yet)')
+        click.echo("  3. Run: dtk run --select example_cpu_usage --report")
+        click.echo("  4. Open reports/example_cpu_usage.html, then point metrics/ at your tables")
+    else:
+        click.echo(f"  2. Configure your {db_type} connection in profiles.yml")
+        click.echo("  3. Point metrics/example_cpu_usage.yml at a real table (it is a placeholder)")
+        click.echo("  4. Run: dtk run --select example_cpu_usage")
     click.echo()

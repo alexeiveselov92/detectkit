@@ -146,9 +146,10 @@ alert_channels:
 > ClickHouse/MySQL/MariaDB use two *databases*; PostgreSQL connects to one
 > `database` and uses two *schemas*; DuckDB is a single *file* (or `:memory:`
 > for tests) holding two *schemas*.
-> `dtk init --db-type {clickhouse,postgres,mysql,mariadb}` scaffolds the right
-> shape — DuckDB, Snowflake and BigQuery profiles are written by hand (not yet
-> a `--db-type` choice).
+> `dtk init --db-type {clickhouse,postgres,mysql,mariadb,duckdb}` scaffolds the
+> right shape (with `duckdb` the example metric is self-contained and runs as is);
+> Snowflake and BigQuery profiles are written by hand (source-only, not a
+> `--db-type` choice).
 
 **ClickHouse**:
 ```yaml

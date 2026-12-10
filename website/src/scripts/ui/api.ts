@@ -28,6 +28,7 @@ import type {
   OsiImportResponse,
   OsiInspectResponse,
   OverviewMetric,
+  OverviewSnapshot,
   RunRequest,
   TuneRequest,
   TuneResponse,
@@ -143,6 +144,20 @@ export async function fetchMetricStats(name: string, windowPreset: string): Prom
     return fromPublicRow((await res.json()) as OverviewMetric);
   }
   return apiGet<OverviewMetric>(`/api/stats/${encodeURIComponent(name)}`, { window: windowPreset });
+}
+
+/**
+ * The server-cached overview (`dtk serve --overview-refresh`, RFC 0001 4b·2): every
+ * known row in one request, or only those changed after *since* (the last `cursor`).
+ * Rows come back in the cockpit's ms-epoch shape.
+ */
+export async function fetchOverview(windowPreset: string, since?: number): Promise<OverviewSnapshot> {
+  const params: Record<string, string> = { window: windowPreset };
+  if (since !== undefined) params.since = String(since);
+  const res = await fetch(platformUrl('/overview', params));
+  if (!res.ok) throw await readError(res);
+  const snap = (await res.json()) as OverviewSnapshot;
+  return { ...snap, rows: snap.rows.map(fromPublicRow) };
 }
 
 export function fetchJobs(): Promise<JobsListResponse> {

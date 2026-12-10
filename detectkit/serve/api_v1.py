@@ -12,6 +12,7 @@ the web is multi-project — and ``GET /api/v1/projects`` lists them.
     GET /api/v1/projects                                   list_projects
     GET /api/v1/projects/{p}                               get_server_info
     GET /api/v1/projects/{p}/status                        get_project_status
+    GET /api/v1/projects/{p}/overview                      every status row, cached (4b·2)
     GET /api/v1/projects/{p}/metrics                       list_metrics
     GET /api/v1/projects/{p}/metrics/{m}                   get_metric
     GET /api/v1/projects/{p}/metrics/{m}/status            get_metric_status
@@ -62,6 +63,7 @@ from detectkit.serve.settings import ServeSettings
 
 if TYPE_CHECKING:
     from detectkit.serve.app import Receive, Scope, Send
+    from detectkit.serve.overview_cache import OverviewCache
     from detectkit.serve.platform import Platform
 
 PREFIX = "/api/v1"
@@ -147,9 +149,18 @@ def _metric_routes() -> list[_Route]:
     ]
 
 
-def build_routes(platform: Platform | None) -> list[_Route]:
-    """Every ``/api/v1`` route; the job routes run against *platform* when present."""
+def build_routes(platform: Platform | None, overview: OverviewCache | None = None) -> list[_Route]:
+    """Every ``/api/v1`` route; the job routes run against *platform* when present,
+    the ``overview`` route against the overview cache (``--overview-refresh``)."""
     proj = ("projects", "{project}")
+
+    def overview_rows(h: ProjectHandle, _a: dict[str, str], p: dict[str, Any]) -> dict[str, Any]:
+        if overview is None:
+            raise NotFoundError(
+                "the overview cache is off: start the server with --overview-refresh, or "
+                "read each row from …/metrics/{metric}/status"
+            )
+        return overview.project(h.name).snapshot(p["window"], p["since"])
 
     def list_jobs(h: ProjectHandle, _a: dict[str, str], p: dict[str, Any]) -> dict[str, Any]:
         from detectkit.serve import write_tools as w  # noqa: PLC0415
@@ -169,6 +180,9 @@ def build_routes(platform: Platform | None) -> list[_Route]:
             (*proj, "status"),
             (("window", "str", "7d"), ("selector", "str", "*"), ("limit", "int", 50)),
             lambda h, a, p: q.get_project_status(h, p["window"], p["selector"], p["limit"]),
+        ),
+        _Route(
+            (*proj, "overview"), (("window", "str", "7d"), ("since", "int", None)), overview_rows
         ),
         _Route(
             (*proj, "metrics"),
@@ -300,12 +314,13 @@ class ApiV1:
         settings: ServeSettings,
         *,
         platform: Platform | None = None,
+        overview: OverviewCache | None = None,
         log: Callable[[str], None] | None = None,
     ) -> None:
         self._registry = registry
         self._settings = settings
         self._platform = platform
-        self._routes = build_routes(platform)
+        self._routes = build_routes(platform, overview)
         self._log = log or (lambda _line: None)
 
     def _identity(self, scope: Scope) -> str | None:

@@ -41,7 +41,10 @@ paths:
   **stateless** Streamable HTTP at `/mcp` (phase 4a adds the same reads as
   `GET`-only JSON at `/api/v1/projects/{p}/…`, `serve/api_v1.py`, + `…/source` /
   `…/report`, behind the same bearer; phase 4b serves the `dtk ui` bundle read-only
-  at `/ui/{p}` over that API, `serve/web.py`), several projects (`ProjectRegistry`),
+  at `/ui/{p}` over that API, `serve/web.py`; 4b·2's opt-in `--overview-refresh N`
+  caches every status row server-side, `serve/overview_cache.py`, so the page reads
+  the whole table in one request and then only changes via `…/overview?since=`),
+  several projects (`ProjectRegistry`),
   bearer from env-only `DTK_SERVE_MCP_TOKEN`, identity from `--identity-header`
   (logged per call), each call bounded by `--tool-timeout`, `/health` unauthed and
   DB-free, local DuckDB state refused. Read-only by default; `--enable-writes`

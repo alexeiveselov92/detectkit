@@ -36,7 +36,9 @@ PREFIX = "/ui"
 DEFAULT_WINDOW = "7d"
 
 
-def boot_payload(registry: ProjectRegistry, project: str, window: str) -> dict[str, Any]:
+def boot_payload(
+    registry: ProjectRegistry, project: str, window: str, *, overview: bool = False
+) -> dict[str, Any]:
     """The page's boot data: the project's metric list plus where its reads live.
 
     Built from :func:`~detectkit.control.queries.list_metrics` — config only, no
@@ -56,7 +58,7 @@ def boot_payload(registry: ProjectRegistry, project: str, window: str) -> dict[s
         }
         for m in listing["metrics"]
     ]
-    return {
+    payload: dict[str, Any] = {
         "project": project,
         "initial_window": window,
         "version": __version__,
@@ -68,6 +70,11 @@ def boot_payload(registry: ProjectRegistry, project: str, window: str) -> dict[s
             "ui_base": f"{PREFIX}/",
         },
     }
+    if overview:
+        # The cache is on: the page reads every row in one request (…/overview),
+        # then only the changes (?since=) — RFC 0001 4b·2. Off, the payload is as before.
+        payload["platform"]["overview"] = True
+    return payload
 
 
 def _window(query_string: bytes) -> str:
@@ -87,10 +94,12 @@ class Web:
         settings: ServeSettings,
         *,
         log: Callable[[str], None] | None = None,
+        overview: bool = False,
     ) -> None:
         self._registry = registry
         self._settings = settings
         self._log = log or (lambda _line: None)
+        self._overview = overview
 
     def _identity(self, scope: Scope) -> str | None:
         key = self._settings.identity_header_key
@@ -132,7 +141,13 @@ class Web:
         try:
             with anyio.fail_after(self._settings.tool_timeout):
                 payload = await anyio.to_thread.run_sync(
-                    functools.partial(boot_payload, self._registry, project, _window(query)),
+                    functools.partial(
+                        boot_payload,
+                        self._registry,
+                        project,
+                        _window(query),
+                        overview=self._overview,
+                    ),
                     abandon_on_cancel=True,
                 )
         except NotFoundError as exc:

@@ -121,6 +121,11 @@ def build_app(
     tools, and runs the job-persistence loop for the app's lifetime.
     """
     platform = _build_platform(registry, settings, log) if settings.enable_writes else None
+    overview = None
+    if settings.overview_refresh > 0:
+        from detectkit.serve.overview_cache import OverviewCache  # noqa: PLC0415
+
+        overview = OverviewCache(registry, refresh_seconds=settings.overview_refresh, log=log)
     mcp_server = build_hosted_mcp(registry, settings, log=log, platform=platform)
     inner = mcp_server.streamable_http_app()
 
@@ -132,18 +137,22 @@ def build_app(
     async def lifespan(app: Any) -> Any:
         if platform is not None:
             platform.start()
+        if overview is not None:
+            overview.start()
         try:
             async with original(app) as state:
                 yield state
         finally:
+            if overview is not None:
+                overview.shutdown()
             if platform is not None:
                 platform.shutdown()
             registry.close()
 
     inner.router.lifespan_context = lifespan
     token = None if settings.insecure_no_auth else settings.token
-    api = ApiV1(registry, settings, platform=platform, log=log)
-    web = Web(registry, settings, log=log)
+    api = ApiV1(registry, settings, platform=platform, overview=overview, log=log)
+    web = Web(registry, settings, log=log, overview=overview is not None)
     return _Gate(inner, registry, token, writes=platform is not None, api=api, web=web)
 
 

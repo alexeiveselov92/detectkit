@@ -85,6 +85,26 @@ class _TasksMixin(_InternalTablesBase):
             error_message=error_message,
         )
 
+    def get_metric_activity(self) -> dict[str, datetime]:
+        """The latest ``_dtk_tasks`` update per metric name.
+
+        Every ``dtk run`` takes and releases a lock row per metric, so this moves
+        whenever a metric's stored state may have changed. ``dtk serve``'s overview
+        cache reads it once per pass to know which rows to rebuild (RFC 0001 4b·2).
+        """
+        full_table_name = self._manager.get_full_table_name(TABLE_TASKS, use_internal=True)
+        query = f"""
+        SELECT metric_name, MAX(updated_at) AS last_activity
+        FROM {full_table_name}
+        GROUP BY metric_name
+        """
+        out: dict[str, datetime] = {}
+        for row in self._manager.execute_query(query):
+            ts = to_naive_utc(row.get("last_activity"))
+            if ts is not None:
+                out[str(row["metric_name"])] = ts
+        return out
+
     def check_lock(
         self,
         metric_name: str,

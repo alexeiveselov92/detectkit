@@ -49,6 +49,22 @@ export interface PlatformBoot {
   api_base: string;
   /** Where project pages live; a project's page is `ui_base + encodeURIComponent(name)`. */
   ui_base: string;
+  /** The server caches the overview (`--overview-refresh`): read it from `…/overview`. */
+  overview?: boolean;
+}
+
+/** `GET …/overview` — the cached status rows, all of them or those changed after `since`. */
+export interface OverviewSnapshot {
+  window: string;
+  cursor: number;
+  /** `true` when `rows`/`errors` cover every computed metric, not just the changes. */
+  full: boolean;
+  rows: OverviewMetric[];
+  errors: Record<string, string>;
+  pending: string[];
+  complete: boolean;
+  metrics: number;
+  refresh_seconds: number;
 }
 
 export interface BootPayload {

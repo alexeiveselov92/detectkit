@@ -373,7 +373,18 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
     the label-free headline, the window in `?window=`. Read-only: the write
     callbacks are optional, so the platform page omits their buttons and `dtk ui`
     keeps them. The seamless refresh below did not fit and gets its own PR (4b·2).
-  - [ ] **4b·2 · Seamless refresh at scale** (below).
+  - [x] **4b·2 · Seamless refresh at scale.** ✅ 2026-12-10 (v0.83.0). Built as an
+    opt-in server-side cache, `dtk serve --overview-refresh N`:
+    - **What it keeps.** The server keeps every metric's status row per window. A
+      background thread per project refreshes them.
+    - **What a pass rebuilds.** One `GROUP BY` over `_dtk_tasks` per pass tells which
+      metrics ran since. Only those rows are rebuilt, plus rows older than 5 minutes.
+    - **What the page receives.** It gets the whole table in one request
+      (`GET …/overview`), then only the rows whose content changed (`?since=<cursor>`).
+    - **Why polling.** It is plain polling rather than SSE / WebSocket, because it
+      survives any gateway and replica.
+    - **Grouping.** The overview already groups by `metrics/` folder and filters by
+      tag in the shared bundle. Lineage-family grouping waits for real use.
   - [ ] **4c · Writes from the web.** `/api/v1` gains `POST` routes over the same
     write paths the MCP write tools use (roles, two-step tokens, audit), so the
     editor's Save becomes "open proposal", the pipeline panel starts jobs, and an
@@ -397,7 +408,7 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
     - the backtest of RFC 0003 phase 3.
 
     Quality-with-labels stays as a secondary view when labels exist.
-  - **Seamless refresh at scale.** The server keeps a per-metric summary updated
+  - **Seamless refresh at scale** (shipped as 4b·2 above). The server keeps a per-metric summary updated
     incrementally after each run. The page renders the last known state at once and
     then receives only what changed, so charts are never empty and a refresh never
     reloads metric by metric. The overview groups and filters by tags and layers.

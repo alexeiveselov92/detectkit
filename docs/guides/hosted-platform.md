@@ -155,6 +155,7 @@ The project is always part of the path:
 | `GET /api/v1/projects/{project}/alert-groups/{group_id}` | `get_alert_group` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/source` | the metric's YAML text, as written, with its `digest` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/report?window=` | the HTML report `dtk run --report` writes, plus a "Part of anomaly events with other metrics" section for the window (see [Project UI](project-ui.md#events-what-broke-together)) |
+| `GET /api/v1/projects/{project}/overview?window=&since=` | every metric's `get_metric_status` row from the server's cache, or only those changed after `since` (only with `--overview-refresh`; see [Web app](#a-big-project-opens-at-once---overview-refresh)) |
 | `GET /api/v1/projects/{project}/jobs?limit=` | `list_jobs` (only with `--enable-writes`) |
 | `GET /api/v1/projects/{project}/jobs/{job_id}?tail=` | `get_job` (only with `--enable-writes`) |
 
@@ -198,6 +199,29 @@ report in the detail view. Every number on it comes from [`/api/v1`](#http-api-a
   that identity. For a trial on your own machine,
   `dtk serve --insecure-no-auth --allow-local-state` and open
   `http://127.0.0.1:8000/ui`.
+
+### A big project opens at once (`--overview-refresh`)
+
+By default the page asks for each metric's row separately, so on a project with
+hundreds of metrics the table fills in row by row, and every viewer makes the database
+compute every row again. With `--overview-refresh SECONDS` (15–30 is a good start), the
+server keeps the rows itself:
+
+- The page gets the whole table in one request. Rows the server hasn't built yet show
+  as loading and fill in within moments.
+- After that the page asks only for what changed since its last read, at the server's
+  pace, and patches those rows in place. A hidden tab skips its turn.
+- Each pass costs the server one small query (the latest `_dtk_tasks` update per
+  metric, which every `dtk run` moves). It rebuilds only the rows of metrics that ran
+  since, plus any row older than 5 minutes, because freshness and status depend on
+  the clock. A rebuilt row that didn't change isn't sent again.
+- The page's default window (`7d`) is always kept warm. Another window is warmed when
+  someone opens it and dropped after an hour without a viewer.
+
+The cache answers the same rows as `/api/v1/…/metrics/{metric}/status`, read through
+`/api/v1/…/overview?window=&since=` (the `cursor` of one answer is the `since` of the
+next). Off (the default), that route answers `404` and the page loads row by row as
+before.
 
 ## Actions (`--enable-writes`)
 
@@ -358,6 +382,7 @@ Everything comes from flags or environment variables. None of it lives in
 | `--select` | `DTK_SERVE_SELECT` | `*` | the metrics each project exposes |
 | `--identity-header` | `DTK_SERVE_IDENTITY_HEADER` | none | |
 | `--tool-timeout` | `DTK_SERVE_TOOL_TIMEOUT` | `60` | seconds |
+| `--overview-refresh` | `DTK_SERVE_OVERVIEW_REFRESH` | `0` (off) | seconds between cache passes (≥ 1) |
 | — | `DTK_SERVE_MCP_TOKEN` | **required** | the gateway's bearer |
 | `--insecure-no-auth` | — | off | local trial, loopback only |
 | `--allow-local-state` | — | off | local trial with a DuckDB file |

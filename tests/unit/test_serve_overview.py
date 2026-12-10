@@ -1,0 +1,203 @@
+"""``dtk serve --overview-refresh``: the web overview's server-side cache (RFC 0001 4b·2).
+
+The cache keeps every metric's status row per window, rebuilds only the rows whose
+metric ran since (``_dtk_tasks`` activity) or that aged out, and hands a client the
+whole table at once and then only what changed after its cursor. Tested directly
+(the warm-up driven by ``refresh_once`` with a fake clock) and through the route.
+"""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+pytest.importorskip("duckdb")
+pytest.importorskip("mcp")
+pytest.importorskip("uvicorn")
+
+from starlette.testclient import TestClient  # noqa: E402
+
+from detectkit.control import queries  # noqa: E402
+from detectkit.control.errors import InvalidRequestError  # noqa: E402
+from detectkit.control.registry import ProjectRegistry  # noqa: E402
+from detectkit.database.duckdb_manager import DuckDBDatabaseManager  # noqa: E402
+from detectkit.database.internal_tables import InternalTablesManager  # noqa: E402
+from detectkit.serve import overview_cache as oc  # noqa: E402
+from detectkit.serve.app import build_app  # noqa: E402
+from detectkit.serve.settings import ServeSettings  # noqa: E402
+from detectkit.serve.web import boot_payload  # noqa: E402
+from tests.unit.test_serve_api import AUTH, TOKEN, _handle, _seed  # noqa: E402
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.t = 1000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def _project(tmp_path: Path) -> tuple[Any, InternalTablesManager]:
+    internal = InternalTablesManager(DuckDBDatabaseManager(path=":memory:"))
+    internal.ensure_tables()
+    _seed(internal, "orders")
+    return _handle(tmp_path / "a", "alpha", internal), internal
+
+
+def _overview(handle: Any, clock: _Clock) -> oc.ProjectOverview:
+    return oc.ProjectOverview(handle, refresh_seconds=15, log=lambda _l: None, clock=clock)
+
+
+def _run(internal: InternalTablesManager, metric: str) -> None:
+    """What a `dtk run` leaves behind in `_dtk_tasks`: its pipeline lock, taken and released."""
+    internal.acquire_lock(metric, "pipeline", "pipeline", timeout_seconds=60)
+    internal.release_lock(metric, "pipeline", "pipeline", status="completed")
+
+
+def test_activity_is_the_latest_task_update_per_metric(tmp_path: Path) -> None:
+    _handle_, internal = _project(tmp_path)
+    assert internal.get_metric_activity() == {}
+    _run(internal, "orders")
+    first = internal.get_metric_activity()
+    assert set(first) == {"orders"}
+    _run(internal, "orders")
+    assert internal.get_metric_activity()["orders"] >= first["orders"]
+
+
+def test_a_cold_window_is_pending_then_complete(tmp_path: Path) -> None:
+    handle, _internal = _project(tmp_path)
+    ov = _overview(handle, _Clock())
+    snap = ov.snapshot("7d")
+    assert snap["pending"] == ["orders", "signups"] and not snap["complete"]
+    assert ov.refresh_once() == 2
+    snap = ov.snapshot("7d")
+    assert snap["complete"] and snap["full"] and snap["cursor"] == 2
+    by_name = {r["name"]: r for r in snap["rows"]}
+    assert set(by_name) == {"orders", "signups"}
+    # The cached row is the row /status serves.
+    direct = queries.get_metric_status(handle, "orders", "7d")
+    assert {k: v for k, v in by_name["orders"].items() if k != "lag_seconds"} == {
+        k: v for k, v in direct.items() if k != "lag_seconds"
+    }
+
+
+def test_only_a_metric_that_ran_is_rebuilt_and_sent(tmp_path: Path, monkeypatch) -> None:
+    handle, internal = _project(tmp_path)
+    clock = _Clock()
+    ov = _overview(handle, clock)
+    ov.refresh_once()
+    cursor = ov.snapshot("7d")["cursor"]
+    built: list[str] = []
+    real = queries.get_metric_status
+
+    def counting(h: Any, name: str, window: str = "7d") -> dict[str, Any]:
+        built.append(name)
+        return real(h, name, window)
+
+    monkeypatch.setattr(oc.q, "get_metric_status", counting)
+    assert ov.refresh_once() == 0 and built == []  # nothing ran, nothing aged
+    _seed(internal, "signups")
+    _run(internal, "signups")
+    assert ov.refresh_once() == 1 and built == ["signups"]
+    delta = ov.snapshot("7d", since=cursor)
+    assert [r["name"] for r in delta["rows"]] == ["signups"] and not delta["full"]
+    assert ov.snapshot("7d", since=delta["cursor"])["rows"] == []
+
+
+def test_an_aged_row_is_rebuilt_but_unchanged_rows_are_not_resent(
+    tmp_path: Path, monkeypatch
+) -> None:
+    handle, _internal = _project(tmp_path)
+    clock = _Clock()
+    ov = _overview(handle, clock)
+    monkeypatch.setattr(
+        oc.q, "get_metric_status", lambda h, name, window="7d": {"name": name, "w": window}
+    )
+    ov.refresh_once()
+    cursor = ov.snapshot("7d")["cursor"]
+    clock.t += oc.MAX_AGE_SECONDS + 1
+    assert ov.refresh_once() == 0  # rebuilt, came out identical
+    assert ov.snapshot("7d", since=cursor)["rows"] == []
+
+
+def test_a_failing_metric_is_that_rows_error(tmp_path: Path, monkeypatch) -> None:
+    handle, _internal = _project(tmp_path)
+    ov = _overview(handle, _Clock())
+
+    def boom(h: Any, name: str, window: str = "7d") -> dict[str, Any]:
+        if name == "signups":
+            raise RuntimeError("connection reset")
+        return {"name": name}
+
+    monkeypatch.setattr(oc.q, "get_metric_status", boom)
+    ov.refresh_once()
+    snap = ov.snapshot("7d")
+    assert snap["errors"] == {"signups": "connection reset"}
+    assert [r["name"] for r in snap["rows"]] == ["orders"] and snap["complete"]
+
+
+def test_windows_are_warmed_on_demand_and_dropped_when_idle(tmp_path: Path, monkeypatch) -> None:
+    handle, _internal = _project(tmp_path)
+    clock = _Clock()
+    ov = _overview(handle, clock)
+    monkeypatch.setattr(oc.q, "get_metric_status", lambda h, name, window="7d": {"name": name})
+    ov.snapshot("30d")
+    ov.refresh_once()
+    assert ov.snapshot("30d")["complete"]
+    clock.t += oc.IDLE_SECONDS + 1
+    ov.refresh_once()
+    assert set(ov._boards) == {oc.WARM_WINDOW}  # 30d dropped; the default stays warm
+    with pytest.raises(InvalidRequestError):
+        ov.snapshot("2w")
+    with pytest.raises(InvalidRequestError):
+        ov.snapshot("7d", since=-1)
+
+
+def test_a_cursor_from_before_a_restart_gets_the_full_table(tmp_path: Path, monkeypatch) -> None:
+    handle, _internal = _project(tmp_path)
+    ov = _overview(handle, _Clock())
+    monkeypatch.setattr(oc.q, "get_metric_status", lambda h, name, window="7d": {"name": name})
+    ov.refresh_once()
+    snap = ov.snapshot("7d", since=999)
+    assert snap["full"] and len(snap["rows"]) == 2
+
+
+# ── the route and the page's boot flag ──────────────────────────────────────
+
+
+def test_the_route_serves_the_cache_and_is_off_by_default(tmp_path: Path) -> None:
+    handle, _internal = _project(tmp_path)
+    registry = ProjectRegistry([handle])
+    path = "/api/v1/projects/alpha/overview"
+    off = ServeSettings(projects=(tmp_path,), token=TOKEN)
+    with TestClient(build_app(registry, off)) as c:
+        res = c.get(path, headers=AUTH)
+        assert res.status_code == 404 and "--overview-refresh" in res.json()["error"]
+    assert "overview" not in boot_payload(registry, "alpha", "7d")["platform"]
+
+    # A fresh project: closing the first app closed the first one's state connection.
+    handle, _internal = _project(tmp_path / "on")
+    on = ServeSettings(projects=(tmp_path,), token=TOKEN, overview_refresh=60)
+    with TestClient(build_app(ProjectRegistry([handle]), on)) as c:
+        body: dict[str, Any] = {}
+        for _ in range(100):  # the warm-up thread fills it within moments
+            body = c.get(path, headers=AUTH).json()
+            if body["complete"]:
+                break
+            time.sleep(0.05)
+        assert body["complete"] and {r["name"] for r in body["rows"]} == {"orders", "signups"}
+        delta = c.get(f"{path}?since={body['cursor']}", headers=AUTH).json()
+        assert delta["rows"] == [] and not delta["full"]
+        assert c.get(f"{path}?since=x", headers=AUTH).status_code == 400
+        page = c.get("/ui/alpha", headers=AUTH).text
+        assert '"overview": true' in page or '"overview":true' in page
+
+
+def test_the_refresh_setting_is_validated(tmp_path: Path) -> None:
+    from detectkit.serve.errors import ServeError
+
+    with pytest.raises(ServeError, match="overview-refresh"):
+        ServeSettings(projects=(tmp_path,), token=TOKEN, overview_refresh=0.5)

@@ -23,6 +23,7 @@ import {
   fetchJobs,
   fetchMetricSource,
   fetchMetricStats,
+  fetchOverview,
   postAutotune,
   postClean,
   postRun,
@@ -940,8 +941,12 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   // captured generation no longer matches the live one silently stops (its
   // in-flight response is applied nowhere).
   let loadGeneration = 0;
+  let overviewTimer: ReturnType<typeof setTimeout> | undefined;
+  let overviewCacheDown = false;
 
   async function loadOverview(): Promise<void> {
+    clearTimeout(overviewTimer);
+    if (platform?.overview && !overviewCacheDown) return loadCachedOverview();
     const generation = ++loadGeneration;
     const windowPreset = state.windowPreset;
     // Snapshot the current metric list — `metricsList` is only ever reassigned
@@ -995,6 +1000,73 @@ function render(boot: BootPayload, mount: HTMLElement): void {
       setLoadProgress(landedCount, metrics.length);
       runPanel.refreshOptions();
     }
+  }
+
+  // ---- overview load from the server's cache (dtk serve --overview-refresh) ----
+  //
+  // RFC 0001 4b·2: the server keeps every row warm, so one request paints the
+  // whole table at once (rows it hasn't built yet stay `pending`). The page then
+  // asks only for what changed since its cursor — quickly while rows are still
+  // pending, at the server's refresh pace after — and patches those rows in place.
+  // A hidden tab skips its turn. The generation counter retires the poll on a
+  // window change or a manual refresh, exactly as in the per-metric path.
+  async function loadCachedOverview(): Promise<void> {
+    const generation = ++loadGeneration;
+    const windowPreset = state.windowPreset;
+    state.metrics = metricsList.map(buildPendingRow);
+    refreshBtn.classList.add('spinning');
+    renderContent();
+    let cursor: number | undefined;
+
+    const schedule = (ms: number): void => {
+      if (generation !== loadGeneration) return;
+      overviewTimer = setTimeout(() => void tick(), ms);
+    };
+
+    async function tick(): Promise<void> {
+      if (generation !== loadGeneration) return;
+      if (cursor !== undefined && document.hidden) {
+        schedule(5000);
+        return;
+      }
+      let snap;
+      try {
+        snap = await fetchOverview(windowPreset, cursor);
+      } catch (e) {
+        if (generation !== loadGeneration) return;
+        if (cursor === undefined) {
+          // The very first read failed: fall back to loading row by row.
+          overviewCacheDown = true;
+          toast(root, 'error', `Overview cache unavailable: ${(e as Error).message}`);
+          void loadOverview();
+          return;
+        }
+        schedule(15000);
+        return;
+      }
+      if (generation !== loadGeneration) return;
+      let changed = false;
+      const patch = (name: string, row: OverviewMetric): void => {
+        const idx = state.metrics.findIndex((m) => m.name === name);
+        if (idx !== -1) {
+          state.metrics[idx] = row;
+          changed = true;
+        }
+      };
+      for (const row of snap.rows) patch(row.name, { ...row, pending: false });
+      for (const [name, message] of Object.entries(snap.errors)) {
+        const bm = metricsList.find((m) => m.name === name);
+        if (bm) patch(name, { ...buildPendingRow(bm), pending: false, error: message });
+      }
+      cursor = snap.cursor;
+      setLoadProgress(snap.metrics - snap.pending.length, snap.metrics);
+      if (snap.complete) refreshBtn.classList.remove('spinning');
+      if (changed) renderContent();
+      schedule(snap.complete ? Math.max(1, snap.refresh_seconds) * 1000 : 1500);
+    }
+
+    await tick();
+    if (generation === loadGeneration) runPanel.refreshOptions();
   }
 
   // ---- events load: one request for the window (the server groups them) ----

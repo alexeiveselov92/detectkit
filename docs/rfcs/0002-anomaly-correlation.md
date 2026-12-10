@@ -523,5 +523,9 @@ already answers "what broke together".
     - **`--json`**: each `alert_groups` entry gains `incident_id` and `incident`
       (`opened` / `follow_up` / `resolved`); a run summary `incidents` list adds the
       silent events (`member_recovered`, `expired`).
-  - [ ] **4c · reads (only if real use asks).** `list_alert_incidents` /
-    `get_alert_incident`, the incident marker in the Events view.
+  - [x] **4c · reads.** ✅ 2026-12-10 (v0.79.0). Shipped as `list_alert_groups` /
+    `get_alert_group` (not `*_incident*`: `get_incidents` already means the `dtk tune`
+    labels) in `control/alert_groups.py`, on stdio MCP, hosted MCP and
+    `/api/v1/projects/{p}/alert-groups[/{id}]`. An anomaly event delivered as a group
+    carries `alert_groups` (ids; absent otherwise), and the `dtk ui` Events view marks
+    it "✉ one alert group".

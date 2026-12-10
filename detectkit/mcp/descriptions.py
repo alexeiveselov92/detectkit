@@ -167,6 +167,27 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         ``co_anomaly`` with the learned evidence), and the
         ``also_anomalous`` neighbours with their own event ids.
         """,
+    "list_alert_groups": """Alert groups: what reached a channel as ONE incident, across runs.
+
+        With ``correlation.alert_grouping`` on, the alerts of one ``lineage``
+        family on one channel are followed across ``dtk run``s: the first
+        grouped message opens a group, later members join it with a
+        follow-up, and one recovery goes out when the last member recovers.
+        Each group has its ``family``, ``channel``, ``lead_metric``,
+        ``status`` (``open`` / ``resolved`` / ``expired``), timing and
+        ``members`` (first/last alert, recovered or still anomalous). Newest
+        opened first, active within ``window`` (``24h``, ``7d`` default,
+        ``30d``, ``90d``, ``all``); filter by ``status`` / ``family``;
+        ``limit`` default 50, hard cap 500. Empty when the project doesn't
+        group alerts. Not the ``dtk tune`` labels (that is ``get_incidents``).
+        """,
+    "get_alert_group": """One alert group in full, by ``group_id``.
+
+        The id comes from ``list_alert_groups``, from an anomaly event's
+        ``alert_groups`` field, or from ``dtk run --json``
+        (``alert_groups[].incident_id``). Same shape as a
+        ``list_alert_groups`` entry.
+        """,
     "get_server_info": """Get this server's identity: detectkit version, project, profile/backend, scope.
 
         Includes ``read_only: true`` (always) and ``tables_ready`` (whether

@@ -188,6 +188,11 @@ export function buildEventsView(st: EventsViewState, cb: EventsCallbacks): HTMLE
       `<span class="dtk-ev-members">${headMember ? memberChip(headMember) : ''}${others.map(memberChip).join('')}</span>` +
       (ev.also_anomalous.length
         ? `<span class="dtk-ev-also" title="anomalous at the same time, no structural link">+ ${ev.also_anomalous.length} also anomalous</span>`
+        : '') +
+      (ev.alert_groups && ev.alert_groups.length
+        ? `<span class="dtk-ev-group" title="delivered as one grouped alert (alert group ${esc(ev.alert_groups.join(', '))})">✉ ${
+            ev.alert_groups.length === 1 ? 'one alert group' : `${ev.alert_groups.length} alert groups`
+          }</span>`
         : '');
     row.appendChild(head);
     const body = document.createElement('div');

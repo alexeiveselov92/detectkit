@@ -1697,7 +1697,7 @@ Thirteen read-only tools: `list_metrics`, `get_metric`, `get_metric_status`,
 `get_project_status`, `query_datapoints`, `query_detections`,
 `replay_alerts`, `get_autotune_history`, `get_incidents`,
 `get_related_metrics`, `list_anomaly_events`, `get_anomaly_event`,
-`get_server_info`.
+`list_alert_groups`, `get_alert_group`, `get_server_info`.
 
 ### `dtk serve`
 

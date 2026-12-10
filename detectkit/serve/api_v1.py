@@ -23,6 +23,8 @@ the web is multi-project — and ``GET /api/v1/projects`` lists them.
     GET /api/v1/projects/{p}/metrics/{m}/related           get_related_metrics
     GET /api/v1/projects/{p}/events                        list_anomaly_events
     GET /api/v1/projects/{p}/events/{id}                   get_anomaly_event
+    GET /api/v1/projects/{p}/alert-groups                  list_alert_groups
+    GET /api/v1/projects/{p}/alert-groups/{id}             get_alert_group
     GET /api/v1/projects/{p}/metrics/{m}/source            the YAML text + digest
     GET /api/v1/projects/{p}/metrics/{m}/report            the HTML report
     GET /api/v1/projects/{p}/jobs                          list_jobs  (--enable-writes)
@@ -195,6 +197,23 @@ def build_routes(platform: Platform | None) -> list[_Route]:
             (*proj, "events", "{event}"),
             (("window", "str", "7d"),),
             lambda h, a, p: q.get_anomaly_event(h, a["event"], p["window"]),
+        ),
+        _Route(
+            (*proj, "alert-groups"),
+            (
+                ("window", "str", "7d"),
+                ("status", "str", None),
+                ("family", "str", None),
+                ("limit", "int", 50),
+            ),
+            lambda h, a, p: q.list_alert_groups(
+                h, p["window"], p["status"], p["family"], p["limit"]
+            ),
+        ),
+        _Route(
+            (*proj, "alert-groups", "{group}"),
+            (),
+            lambda h, a, p: q.get_alert_group(h, a["group"]),
         ),
         *_metric_routes(),
         _Route((*proj, "jobs"), (("limit", "int", 20),), list_jobs, needs_platform=True),

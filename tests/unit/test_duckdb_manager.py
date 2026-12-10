@@ -544,3 +544,19 @@ class TestMotherDuckConnectSeam:
         captured = self._capture_connect(monkeypatch)
         DuckDBDatabaseManager(path="md:analytics", read_only=True)
         assert captured["read_only"] is True
+
+
+@pytest.mark.parametrize("filename", ["detectkit.duckdb", "my-state.duckdb"])
+def test_a_file_named_like_the_schema_is_not_ambiguous(tmp_path, filename):
+    """Issue #152: DuckDB names the catalog after the file, so `detectkit.duckdb` with
+    the default `detectkit` schema made `detectkit.<table>` ambiguous. Table names are
+    qualified by the (quoted) catalog now, for any file name."""
+    mgr = DuckDBDatabaseManager(path=str(tmp_path / filename), internal_schema="detectkit")
+    try:
+        internal = InternalTablesManager(mgr)
+        internal.ensure_tables()
+        stem = filename.removesuffix(".duckdb")
+        assert mgr.get_full_table_name("_dtk_tasks") == f'"{stem}".detectkit._dtk_tasks'
+        assert internal.get_last_datapoint_timestamp("m") is None
+    finally:
+        mgr.close()

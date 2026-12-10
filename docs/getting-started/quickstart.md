@@ -9,6 +9,21 @@ This guide will walk you through creating your first detectkit project and monit
   single local file, no server needed)
 - Basic SQL knowledge
 
+## See it work in a minute (DuckDB, no setup)
+
+DuckDB is a single local file, so this needs no server and no credentials. The example
+metric generates its series in SQL with one injected spike:
+
+```bash
+pip install "detectkit[duckdb]"
+dtk init demo --db-type duckdb && cd demo
+dtk run --select example_cpu_usage --report
+```
+
+Open `reports/example_cpu_usage.html`: the spike is flagged, and the alerts list shows
+the alerts that would have been sent. Then point `metrics/` at your own tables, or keep
+reading to set up a server backend.
+
 ## Fastest start: set up with an AI assistant
 
 If you use [Claude Code](https://claude.com/claude-code), it can do the setup
@@ -108,8 +123,10 @@ profiles:
 > `data_database`, or the run fails with `internal_database must be set for
 > ClickHouse`.)
 
-> **Tip:** `dtk init --db-type postgres` (or `mysql`, `mariadb`) scaffolds
-> `profiles.yml` with the right fields for that backend from the start.
+> **Tip:** `dtk init --db-type postgres` (or `mysql`, `mariadb`, `duckdb`) scaffolds
+> `profiles.yml` with the right fields for that backend from the start. On a server
+> backend the scaffolded `metrics/example_cpu_usage.yml` is a placeholder: it reads an
+> example `system_metrics` table, so point it at a real one before `dtk run`.
 
 ### PostgreSQL Example
 

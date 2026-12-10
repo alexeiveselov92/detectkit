@@ -6,7 +6,7 @@ from detectkit.cli.commands.init import run_init
 from detectkit.config.metric_config import MetricConfig
 
 
-@pytest.mark.parametrize("db_type", ["clickhouse", "postgres", "mysql", "mariadb"])
+@pytest.mark.parametrize("db_type", ["clickhouse", "postgres", "mysql", "mariadb", "duckdb"])
 def test_init_scaffolds_expected_tree(tmp_path, db_type):
     run_init("demo", str(tmp_path), db_type=db_type)
     root = tmp_path / "demo"
@@ -75,3 +75,38 @@ def test_init_refuses_existing_directory(tmp_path):
     run_init("demo", str(tmp_path), db_type="clickhouse")
     # nothing scaffolded into the pre-existing dir
     assert not (tmp_path / "demo" / "detectkit_project.yml").exists()
+
+
+def test_init_server_backends_mark_the_example_query_as_a_placeholder(tmp_path):
+    run_init("demo", str(tmp_path), db_type="postgres")
+    text = (tmp_path / "demo" / "metrics" / "example_cpu_usage.yml").read_text()
+    assert "PLACEHOLDER" in text and "--db-type duckdb" in text
+
+
+def test_init_duckdb_runs_as_is_and_the_report_shows_the_spike(tmp_path, monkeypatch):
+    """Issue #152: `dtk init --db-type duckdb` → `dtk run --report` works with no setup."""
+    pytest.importorskip("duckdb")
+    import json
+
+    from click.testing import CliRunner
+
+    from detectkit.cli.main import cli
+    from detectkit.config.profile import ProfilesConfig
+
+    run_init("demo", str(tmp_path), db_type="duckdb")
+    root = tmp_path / "demo"
+    profiles = ProfilesConfig.from_yaml(root / "profiles.yml")
+    assert profiles.get_profile("dev").type == "duckdb"
+    # The other backends stay commented examples.
+    assert "# Example ClickHouse profile" in (root / "profiles.yml").read_text()
+
+    monkeypatch.chdir(root)
+    monkeypatch.delenv("MATTERMOST_WEBHOOK_URL", raising=False)
+    res = CliRunner().invoke(
+        cli, ["run", "--select", "example_cpu_usage", "--report", "--json"]
+    )
+    assert res.exit_code == 0, res.output
+    html = (root / "reports" / "example_cpu_usage.html").read_text()
+    assert "example_cpu_usage" in html
+    summary = json.loads(res.stdout.strip().splitlines()[-1])
+    assert summary["metrics"][0]["status"] == "success"

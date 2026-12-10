@@ -75,7 +75,11 @@ Directory to create project in.
 
 **`--db-type`** (default: `clickhouse`)
 Database backend to scaffold the dev/prod profiles and example query for.
-One of `clickhouse`, `postgres`, `mysql`, `mariadb`.
+One of `clickhouse`, `postgres`, `mysql`, `mariadb`, `duckdb`. With `duckdb` the
+project runs as is: the example metric generates its series in SQL with one spike, so
+`dtk run --select example_cpu_usage --report` shows a flagged anomaly with no setup. On
+the server backends the example metric reads a placeholder `system_metrics` table;
+point it at a real one first.
 
 #### Examples
 
@@ -92,6 +96,11 @@ dtk init analytics --target-dir /opt/projects
 Scaffold for a MariaDB backend:
 ```bash
 dtk init my_monitoring --db-type mariadb
+```
+
+A zero-setup demo on a local DuckDB file:
+```bash
+dtk init demo --db-type duckdb && cd demo && dtk run --select example_cpu_usage --report
 ```
 
 #### Created Structure

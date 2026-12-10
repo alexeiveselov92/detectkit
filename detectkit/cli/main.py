@@ -40,7 +40,7 @@ def cli():
 )
 @click.option(
     "--db-type",
-    type=click.Choice(["clickhouse", "postgres", "mysql", "mariadb"]),
+    type=click.Choice(["clickhouse", "postgres", "mysql", "mariadb", "duckdb"]),
     default="clickhouse",
     show_default=True,
     help="Database backend to scaffold the dev/prod profiles and example query for.",
@@ -59,6 +59,7 @@ def init(project_name: str, target_dir: str, db_type: str):
         dtk init my_monitoring_project
         dtk init analytics --target-dir /opt/projects
         dtk init my_project --db-type postgres
+        dtk init demo --db-type duckdb   # zero setup: runs as is
     """
     from detectkit.cli.commands.init import run_init
 

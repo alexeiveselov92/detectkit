@@ -429,3 +429,24 @@ labels, and two "incident" tools with unrelated meanings would mislead an agent.
 is the stored `incident_id` (the `--json` field keeps that name). An event's
 `alert_groups` field is added only when non-empty, so the events read is unchanged
 without grouping.
+
+## 2026-12-10 · An alerting block names its detectors by type or position (#160)
+
+**What.** `alerting[].detectors` is a list of detector types (`mad`) or 0-based positions
+in `detectors:` (`1`). It is resolved at load, then turned into the detector ids, and the
+orchestrator filters records by id where they enter (decision, streak, recovery, replay).
+Unset means all detectors, and the field joins `make_alert_config_id` only when set.
+
+**Why.** `DetectorConfig` has no name, and adding one just for this would be a second
+identity next to `detector_id`. A type covers the common case (one band, one floor).
+A position covers two detectors of the same type, and the error for an ambiguous type
+names the positions. Filtering in the orchestrator, not the fetch, keeps one seam for
+live and replay.
+
+**Rejected.**
+- Detector ids in YAML: they are hashes, so nobody can write them.
+- A `name:` on detectors: a new identity concept, out of scope here.
+- Moving detectors under the alerting block: it would break every config and
+  every `detector_id`.
+- Silently skipping an unknown entry: a typo would leave a block that can never fire,
+  so the selector is refused at load.

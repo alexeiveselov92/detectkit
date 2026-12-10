@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-10
+
+### Added
+- **`dtk serve --enable-writes` opens the write tools over HTTP** (RFC 0001 phase 4c·1).
+  - **The routes.** Every MCP write tool is also a `POST` under `/api/v1` with a JSON
+    body: `jobs/run`, `jobs/autotune`, `unlock/preview` → `unlock`, change / create /
+    delete proposals, clean, suppress and labels. Roles, confirmation tokens and
+    `_dtk_audit_log` rows (`via: api`) are the same as over MCP.
+  - **New reads.** `GET …/metrics/{m}/config-source` (the store's text and the digest
+    a change proposal echoes), `GET …/proposals` and `GET …/audit` (operator and up).
+  - **Strictness.** Bodies are strict. A `POST` needs `Content-Type: application/json`,
+    and one whose `Origin` names another host is refused, so a page on another site
+    can't act through a browser proxy that adds the bearer.
+  - **Without the flag.** `/api/v1` stays read-only (`POST` is `405`).
+
 ## [0.83.0] - 2026-12-10
 
 ### Added

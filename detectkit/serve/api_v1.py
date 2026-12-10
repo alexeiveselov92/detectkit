@@ -56,6 +56,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qsl, unquote
 
 from detectkit.control import queries as q
+from detectkit.control.actor import Actor
 from detectkit.control.errors import ControlError, InvalidRequestError, NotFoundError
 from detectkit.control.project import ProjectHandle
 from detectkit.control.registry import ProjectRegistry
@@ -88,6 +89,7 @@ class _Route:
     run: Callable[..., Any]
     html: bool = False
     needs_platform: bool = False
+    with_actor: bool = False  # run(handle, path_args, params, actor)
 
 
 _NO_PARAMS = _Route((), (), lambda _h, _a, _p: None)
@@ -174,6 +176,24 @@ def build_routes(platform: Platform | None, overview: OverviewCache | None = Non
         assert platform is not None
         return w.get_job(platform, project=h.name, job_id=a["job"], tail=p["tail"])
 
+    def config_source(h: ProjectHandle, a: dict[str, str], _p: dict[str, Any]) -> dict[str, Any]:
+        from detectkit.serve import api_v1_writes as aw  # noqa: PLC0415
+
+        assert platform is not None
+        return aw.config_source(platform, h.name, a["metric"])
+
+    def proposals(h: ProjectHandle, _a: dict[str, str], p: dict[str, Any]) -> dict[str, Any]:
+        from detectkit.serve import api_v1_writes as aw  # noqa: PLC0415
+
+        assert platform is not None
+        return aw.list_proposals(platform, h.name, p["metric"])
+
+    def audit(h: ProjectHandle, _a: dict[str, str], p: dict[str, Any], actor: Any) -> dict:
+        from detectkit.serve import api_v1_writes as aw  # noqa: PLC0415
+
+        assert platform is not None
+        return aw.list_audit(platform, actor, h.name, p["limit"])
+
     return [
         _Route(proj, (), lambda h, a, p: q.get_server_info(h)),
         _Route(
@@ -232,6 +252,13 @@ def build_routes(platform: Platform | None, overview: OverviewCache | None = Non
         *_metric_routes(),
         _Route((*proj, "jobs"), (("limit", "int", 20),), list_jobs, needs_platform=True),
         _Route((*proj, "jobs", "{job}"), (("tail", "int", 50),), get_job, needs_platform=True),
+        _Route(
+            (*proj, "metrics", "{metric}", "config-source"), (), config_source, needs_platform=True
+        ),
+        _Route((*proj, "proposals"), (("metric", "str", None),), proposals, needs_platform=True),
+        _Route(
+            (*proj, "audit"), (("limit", "int", 50),), audit, needs_platform=True, with_actor=True
+        ),
     ]
 
 
@@ -321,6 +348,11 @@ class ApiV1:
         self._settings = settings
         self._platform = platform
         self._routes = build_routes(platform, overview)
+        self._write_routes = None
+        if platform is not None:
+            from detectkit.serve.api_v1_writes import build_write_routes  # noqa: PLC0415
+
+            self._write_routes = build_write_routes()
         self._log = log or (lambda _line: None)
 
     def _identity(self, scope: Scope) -> str | None:
@@ -332,24 +364,67 @@ class ApiV1:
             return None
         return raw.decode("latin-1").strip() or None
 
+    async def _write(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """A ``POST``: the write tool the route names, as the identified actor."""
+        import anyio  # noqa: PLC0415 - a dependency of the serve extra
+
+        from detectkit.serve import api_v1_writes as aw  # noqa: PLC0415
+
+        path: str = scope.get("path") or ""
+        who = self._identity(scope)
+        self._log(f"  [serve] POST {path} actor={who or 'anonymous'}")
+        try:
+            assert self._write_routes is not None
+            matched = aw.match_write(self._write_routes, _segments(scope))
+            if matched is None:
+                raise NotFoundError(f"no such endpoint: POST {path}")
+            route, args = matched
+            if scope.get("query_string"):
+                raise InvalidRequestError(
+                    "POST routes take no query string: send the fields in the JSON body"
+                )
+            aw.check_request(dict(scope.get("headers") or []))
+            body = aw.parse_body(route, await _read_body(receive))
+            handle = self._registry.get(args["project"])
+            call = functools.partial(
+                route.run, self._platform, Actor(identity=who, via="api"), handle.name, args, body
+            )
+            with anyio.fail_after(self._settings.tool_timeout):
+                result = await anyio.to_thread.run_sync(call, abandon_on_cancel=True)
+            payload = json.dumps(result, default=_json_default, allow_nan=False).encode()
+        except ControlError as exc:
+            await _reply_json(send, exc.http_status, {"error": str(exc)})
+            return
+        except TimeoutError:
+            await _reply_json(
+                send,
+                504,
+                {"error": f"the action did not finish within {self._settings.tool_timeout:g}s"},
+            )
+            return
+        except Exception as exc:  # noqa: BLE001 - an API must answer, not drop the connection
+            self._log(f"  [serve] 500 POST {path}: {type(exc).__name__}: {exc}")
+            await _reply_json(send, 500, {"error": f"internal error: {type(exc).__name__}"})
+            return
+        await _reply(send, 200, payload, "application/json")
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         import anyio  # noqa: PLC0415 - a dependency of the serve extra
 
         path: str = scope.get("path") or ""
         who = self._identity(scope) or "anonymous"
-        if scope.get("method") != "GET":
-            await _reply_json(
-                send,
-                405,
-                {"error": f"{scope.get('method')} not allowed: /api/v1 is read-only"},
-                allow="GET",
-            )
+        method = scope.get("method")
+        if method == "POST" and self._write_routes is not None:
+            await self._write(scope, receive, send)
             return
-        # Split the *raw* path, then decode each segment: ASGI's ``path`` is already
-        # percent-decoded, so a name holding an encoded "/" would split wrongly.
-        raw = scope.get("raw_path") or path.encode("utf-8")
-        rest = raw.decode("latin-1").split("?", 1)[0][len(PREFIX) :].strip("/")
-        segments = [unquote(s) for s in rest.split("/")] if rest else []
+        if method != "GET":
+            if self._write_routes is not None:
+                allow, why = "GET, POST", "use GET to read and POST to act"
+            else:
+                allow, why = "GET", "/api/v1 is read-only (start the server with --enable-writes)"
+            await _reply_json(send, 405, {"error": f"{method} not allowed: {why}"}, allow=allow)
+            return
+        segments = _segments(scope)
         self._log(f"  [serve] GET {path} actor={who}")
         try:
             if segments == ["projects"]:
@@ -363,11 +438,14 @@ class ApiV1:
             params = _parse_params(route, scope.get("query_string") or b"")
             handle = self._registry.get(args["project"])
             if route.needs_platform and self._platform is None:
-                raise NotFoundError("jobs exist only when the server runs with --enable-writes")
-            with anyio.fail_after(self._settings.tool_timeout):
-                result = await anyio.to_thread.run_sync(
-                    functools.partial(route.run, handle, args, params), abandon_on_cancel=True
+                raise NotFoundError(
+                    "this route exists only when the server runs with --enable-writes"
                 )
+            call = functools.partial(route.run, handle, args, params)
+            if route.with_actor:
+                call = functools.partial(call, Actor(identity=self._identity(scope), via="api"))
+            with anyio.fail_after(self._settings.tool_timeout):
+                result = await anyio.to_thread.run_sync(call, abandon_on_cancel=True)
             if route.html:
                 body = str(result).encode("utf-8")
                 content_type = "text/html; charset=utf-8"
@@ -394,3 +472,30 @@ class ApiV1:
             await _reply_json(send, 500, {"error": f"internal error: {type(exc).__name__}"})
             return
         await _reply(send, 200, body, content_type)
+
+
+def _segments(scope: Scope) -> list[str]:
+    """The path below ``/api/v1``, split on the *raw* path and then decoded.
+
+    ASGI's ``path`` is already percent-decoded, so a name holding an encoded "/"
+    would split wrongly.
+    """
+    raw = scope.get("raw_path") or (scope.get("path") or "").encode("utf-8")
+    rest = raw.decode("latin-1").split("?", 1)[0][len(PREFIX) :].strip("/")
+    return [unquote(s) for s in rest.split("/")] if rest else []
+
+
+async def _read_body(receive: Receive) -> bytes:
+    from detectkit.serve.api_v1_writes import MAX_BODY_BYTES  # noqa: PLC0415
+
+    chunks: list[bytes] = []
+    size = 0
+    while True:
+        message = await receive()
+        chunk = message.get("body", b"")
+        size += len(chunk)
+        if size > MAX_BODY_BYTES:
+            raise InvalidRequestError(f"the body is over {MAX_BODY_BYTES} bytes")
+        chunks.append(chunk)
+        if not message.get("more_body"):
+            return b"".join(chunks)

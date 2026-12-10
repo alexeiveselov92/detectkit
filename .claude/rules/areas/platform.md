@@ -205,6 +205,18 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   window rides in `?window=`. `dtk ui` passes every callback, so its page is
   unchanged. Behind the same gate; each page load logged with the identity
   header. The inline boot payload escapes `</` (a name can't close the script).
+- **Writes over HTTP** (`api_v1_writes.py`, phase 4c·1, only with `--enable-writes`).
+  `build_write_routes()` maps each MCP write tool to a `POST` route under
+  `/api/v1/projects/{p}/…` (`jobs/run`, `jobs/autotune`, `jobs/{id}/proposal`,
+  `unlock[/preview]`, `proposals`, `metrics/{m}/proposals`, `metrics/{m}/clean[/preview]`,
+  `…/delete[/preview]`, `…/suppress[/preview]`, `…/labels`). Each calls the same
+  `write_tools` function with `Actor(identity header, via="api")`, so roles, tokens and
+  audit are shared. `ApiV1._write` runs `match_write` → no query string →
+  `check_request` (the CSRF guard: `Content-Type: application/json` plus no foreign
+  `Origin` against `X-Forwarded-Host`/`Host`) → `parse_body` (strict fields: `str`,
+  `str?`, `list?`; 1 MB cap). GET routes with `needs_platform`: `…/metrics/{m}/
+  config-source` (store text + digest), `…/proposals?metric=`, `…/audit?limit=`
+  (`with_actor=True`, operator). Without writes a POST is 405 naming the flag.
 - **The overview cache** (`overview_cache.py`, phase 4b·2, opt-in
   `--overview-refresh N`). `OverviewCache` holds one `ProjectOverview` per project,
   each with its own daemon thread (started and stopped in the app lifespan). Per window

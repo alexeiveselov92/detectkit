@@ -388,7 +388,24 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
   - [ ] **4c · Writes from the web.** `/api/v1` gains `POST` routes over the same
     write paths the MCP write tools use (roles, two-step tokens, audit), so the
     editor's Save becomes "open proposal", the pipeline panel starts jobs, and an
-    audit view reads `_dtk_audit_log`. Only with `--enable-writes`.
+    audit view reads `_dtk_audit_log`. Only with `--enable-writes`. Split in two:
+    - [x] **4c·1 · The routes.** ✅ 2026-12-10 (v0.84.0).
+      - **The routes.** Each write tool is a `POST` that calls the same
+        `write_tools` function as the person in the identity header (`via=api`).
+      - **The bodies.** JSON, strict.
+      - **The CSRF guard.** A browser proxy adds the bearer to every request, so a
+        cross-site form could post through it. A `POST` therefore needs
+        `Content-Type: application/json`, and an `Origin` naming another host is
+        refused.
+      - **The reads.** `config-source` (the store's text and `base_digest`),
+        `proposals` and `audit` (operator) are `GET`s.
+    - [ ] **4c·2 · The page.** The platform `/ui` learns the viewer's role (the boot
+      payload) and turns on:
+      - the pipeline panel and jobs drawer over `jobs/run` and `GET jobs`;
+      - the editor's Save as `metrics/{m}/proposals` / `proposals` (with
+        `config-source`'s digest);
+      - Clean / Delete over the two-step routes;
+      - an audit view for operators.
   - [ ] **4d · The tune cockpit under `/tune/<project>/<metric>/`**, in-process and
     lock-free as today; Apply and Save incidents become proposals.
   - [ ] **4e · The browser identity** per open question 1 (the front proxy's

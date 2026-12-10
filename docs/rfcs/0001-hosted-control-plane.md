@@ -399,12 +399,21 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
         refused.
       - **The reads.** `config-source` (the store's text and `base_digest`),
         `proposals` and `audit` (operator) are `GET`s.
-    - [ ] **4c·2 · The page.** The platform `/ui` learns the viewer's role (the boot
-      payload) and turns on:
-      - the pipeline panel and jobs drawer over `jobs/run` and `GET jobs`;
+    - [x] **4c·2a · The page's pipeline side.** ✅ 2026-12-10 (v0.85.0). The boot payload
+      carries `writes: {role, config_writes}`. By role the page shows:
+      - the Run pipeline panel and jobs (editor; the alert step only from operator);
+      - Unlock (operator);
+      - Clean stale (admin, preview → confirm).
+
+      Adapters in `api.ts` map the local callbacks to the 4c·1 routes. Stop, tune and
+      autotune stay local-only.
+    - [ ] **4c·2b · The page's config side.** Planned:
       - the editor's Save as `metrics/{m}/proposals` / `proposals` (with
-        `config-source`'s digest);
-      - Clean / Delete over the two-step routes;
+        `config-source`'s digest). The Builder's tab sync needs a project-free
+        `POST …/parse` on `/api/v1`, and `form_meta` (channel and profile names) in
+        the boot payload;
+      - Delete over the two-step routes;
+      - a Stop route for jobs;
       - an audit view for operators.
   - [ ] **4d · The tune cockpit under `/tune/<project>/<metric>/`**, in-process and
     lock-free as today; Apply and Save incidents become proposals.

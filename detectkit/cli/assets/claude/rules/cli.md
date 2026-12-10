@@ -477,7 +477,9 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
   (`…/jobs/run`, `…/unlock/preview` → `…/unlock`, `…/metrics/{m}/proposals`, …) with
   a JSON body. The roles, confirmation tokens and audit are the same as over MCP.
   `GET …/audit` lists the audit log (operator).
-- `/ui/{project}` serves the `dtk ui` overview read-only. On a big project, add
+- `/ui/{project}` serves the `dtk ui` overview. With `--enable-writes` it shows the
+  viewer's role and offers what that role may do: run (editor), unlock and the alert
+  step (operator), clean (admin). Without the flag it is read-only. On a big project, add
   `--overview-refresh 30`: the server keeps every row cached and rebuilds only the
   metrics that ran since. The page then opens with the whole table at once and
   receives only the rows that changed. It is off by default.

@@ -168,3 +168,15 @@ def test_without_writes_the_api_stays_read_only(tmp_path: Path) -> None:
         res = c.post(f"{BASE}/jobs/run", json={"select": "orders"}, headers=AUTH)
         assert res.status_code == 405 and "--enable-writes" in res.json()["error"]
         assert c.get(f"{BASE}/audit", headers=AUTH).status_code == 404
+
+
+def test_the_page_learns_the_viewers_role(client) -> None:
+    """4c·2: the boot payload names the role, so the page shows only what it may do."""
+    c, _internal, _root = client
+    page = c.get("/ui/alpha", headers={**AUTH, HEADER: ADMIN}).text
+    assert '"role": "admin"' in page or '"role":"admin"' in page
+    editor = c.get("/ui/alpha", headers={**AUTH, HEADER: EDITOR}).text
+    assert '"role": "editor"' in editor or '"role":"editor"' in editor
+    assert '"config_writes": "local"' in editor or '"config_writes":"local"' in editor
+    anon = c.get("/ui/alpha", headers=AUTH).text
+    assert '"role": null' in anon or '"role":null' in anon

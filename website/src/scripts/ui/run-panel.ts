@@ -19,8 +19,14 @@ export interface RunRequestDraft {
 
 export interface RunPanelCallbacks {
   submitRun(req: RunRequestDraft): void;
-  submitAutotune(req: { select: string; from: string | null; to: string | null }): void;
-  submitUnlock(req: { select: string }): void;
+  /** Omitted on the platform: the button is not shown. */
+  submitAutotune?(req: { select: string; from: string | null; to: string | null }): void;
+  /** Omitted when the viewer may not unlock: the button is not shown. */
+  submitUnlock?(req: { select: string }): void;
+  /** Show the `force` / `full refresh` flags (local `dtk ui` only). Default true. */
+  flags?: boolean;
+  /** Why the `alert` step is off-limits (a role too low), or omitted when it's allowed. */
+  alertBlocked?: string;
   getSelectOptions(): string[];
   /** Whether a run/autotune/unlock job is currently in flight, and why to show if so. */
   isPipelineBusy(): { busy: boolean; reason: string };
@@ -90,6 +96,12 @@ export function buildRunPanel(root: HTMLElement, cb: RunPanelCallbacks): RunPane
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.checked = true;
+    if (step === 'alert' && cb.alertBlocked) {
+      // A run that alerts pages people: the server refuses it below operator.
+      box.checked = false;
+      box.disabled = true;
+      label.title = cb.alertBlocked;
+    }
     box.onchange = validate;
     label.append(box, document.createTextNode(step));
     stepsRow.appendChild(label);
@@ -136,7 +148,7 @@ export function buildRunPanel(root: HTMLElement, cb: RunPanelCallbacks): RunPane
   fullRefreshBox.type = 'checkbox';
   fullRefreshLabel.append(fullRefreshBox, document.createTextNode('full refresh'));
   flagsRow.append(forceLabel, fullRefreshLabel);
-  body.appendChild(flagsRow);
+  if (cb.flags !== false) body.appendChild(flagsRow);
 
   // --- action buttons ----------------------------------------------------------
   const btnRow = document.createElement('div');
@@ -153,7 +165,9 @@ export function buildRunPanel(root: HTMLElement, cb: RunPanelCallbacks): RunPane
   unlockBtn.type = 'button';
   unlockBtn.className = 'dtk-ui-btn danger';
   unlockBtn.textContent = 'Unlock';
-  btnRow.append(runBtn, autotuneBtn, unlockBtn);
+  btnRow.append(runBtn);
+  if (cb.submitAutotune) btnRow.append(autotuneBtn);
+  if (cb.submitUnlock) btnRow.append(unlockBtn);
   body.appendChild(btnRow);
 
   const reason = document.createElement('div');
@@ -224,7 +238,7 @@ export function buildRunPanel(root: HTMLElement, cb: RunPanelCallbacks): RunPane
 
   runBtn.onclick = (): void => cb.submitRun(draft());
   autotuneBtn.onclick = (): void =>
-    cb.submitAutotune({
+    cb.submitAutotune?.({
       select: selectInput.value.trim(),
       from: fromInput.value.trim() || null,
       to: toInput.value.trim() || null,
@@ -232,7 +246,7 @@ export function buildRunPanel(root: HTMLElement, cb: RunPanelCallbacks): RunPane
   unlockBtn.onclick = (): void => {
     const select = selectInput.value.trim();
     if (window.confirm(`Unlock the pipeline lock for "${select}"? Only do this if you're sure no dtk process is actually running against it.`)) {
-      cb.submitUnlock({ select });
+      cb.submitUnlock?.({ select });
     }
   };
 

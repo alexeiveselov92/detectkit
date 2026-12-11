@@ -75,6 +75,45 @@ interface TuneHooks {
   }) => void;
 }
 
+/** The platform's answer to Run autotune: a job to poll (RFC 0001 4d). */
+interface AutotuneJob {
+  job_id: string;
+  poll_url: string;
+}
+
+/** Poll a platform autotune job until it ends; resolve with its re-seed result. */
+async function pollAutotune(url: string, msg: HTMLElement): Promise<AutotuneResult> {
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const r = await fetch(url);
+    const body = await r.text();
+    if (!r.ok) throw new Error(errorText(body) || `HTTP ${r.status}`);
+    const job = JSON.parse(body) as {
+      status: string;
+      log_tail?: string[];
+      result?: AutotuneResult;
+    };
+    const last = job.log_tail?.length ? job.log_tail[job.log_tail.length - 1] : '';
+    if (job.status === 'running') {
+      msg.textContent = `Autotuning on the server… ${last}`.trim();
+      continue;
+    }
+    if (job.status === 'done' && job.result) return job.result;
+    throw new Error(`the autotune job ${job.status}${last ? `: ${last}` : ''}`);
+  }
+}
+
+/** A server error body as a sentence: `{"error": …}` (the platform) or plain text. */
+function errorText(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { error?: unknown };
+    if (parsed && typeof parsed.error === 'string') return parsed.error;
+  } catch {
+    // not JSON: the text itself
+  }
+  return body;
+}
+
 function render(
   payload: TunePayload,
   mount: HTMLElement,
@@ -1787,11 +1826,14 @@ function render(
 
   if (payload.save_url) {
     const applyWrap = el('div', 'dtk-tune-apply');
-    const btn = el('button', 'dtk-apply-btn', 'Apply to metric');
+    const viaPr = payload.apply_mode === 'pr';
+    const btn = el('button', 'dtk-apply-btn', viaPr ? 'Propose change' : 'Apply to metric');
     btn.type = 'button';
-    btn.title =
-      'Write this detector config back into the metric YAML (the previous version is archived ' +
-      'under metrics/.history/). Trimming the sample does not change what is written.';
+    btn.title = viaPr
+      ? 'Open a pull request with this detector config on the config repository; nothing ' +
+        'changes until it is merged. Trimming the sample does not change what is proposed.'
+      : 'Write this detector config back into the metric YAML (the previous version is archived ' +
+        'under metrics/.history/). Trimming the sample does not change what is written.';
     const msg = el('span', 'dtk-apply-msg');
     btn.onclick = (): void => {
       const activeParams = readParams();
@@ -1817,7 +1859,7 @@ function render(
       }
       btn.disabled = true;
       msg.className = 'dtk-apply-msg info';
-      msg.textContent = 'Applying…';
+      msg.textContent = viaPr ? 'Opening pull request…' : 'Applying…';
       fetch(payload.save_url as string, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1836,11 +1878,24 @@ function render(
           r.ok
             ? r.json()
             : r.text().then((t) => {
-                throw new Error(t || `HTTP ${r.status}`);
+                throw new Error(errorText(t) || `HTTP ${r.status}`);
               }),
         )
-        .then((res: { saved?: string; updated?: string[]; preserved?: string[] }) => {
+        .then((res: {
+          saved?: string;
+          updated?: string[];
+          preserved?: string[];
+          pull_request?: string | null;
+        }) => {
           msg.className = 'dtk-apply-msg ok';
+          if (res.pull_request) {
+            msg.textContent = `Pull request opened: ${res.pull_request} — nothing changes until it is merged.`;
+            return;
+          }
+          if (payload.apply_mode) {
+            msg.textContent = 'Applied to the metric file (previous version archived). The next run uses it.';
+            return;
+          }
           const kept =
             res.preserved && res.preserved.length ? ` Kept: ${res.preserved.join(', ')}.` : '';
           msg.textContent = `Applied → ${res.saved ?? 'metric'} (previous archived).${kept} You can close this tab.`;
@@ -1859,8 +1914,9 @@ function render(
       el(
         'div',
         'dtk-tune-note',
-        'Static preview — sliders recompute live, but there is no write-back. ' +
-          'Run `dtk tune` (without --no-serve) to apply a config.',
+        payload.preview_note ??
+          'Static preview — sliders recompute live, but there is no write-back. ' +
+            'Run `dtk tune` (without --no-serve) to apply a config.',
       ),
     );
   }
@@ -1951,7 +2007,7 @@ function render(
         r.ok
           ? r.json()
           : r.text().then((t) => {
-              throw new Error(t || `HTTP ${r.status}`);
+              throw new Error(errorText(t) || `HTTP ${r.status}`);
             }),
       )
       .then((res: { saved?: string }) => {
@@ -2106,8 +2162,12 @@ function render(
           r.ok
             ? r.json()
             : r.text().then((t) => {
-                throw new Error(t || `HTTP ${r.status}`);
+                throw new Error(errorText(t) || `HTTP ${r.status}`);
               }),
+        )
+        .then((res: AutotuneResult | AutotuneJob) =>
+          // On the platform the search runs as a job: poll it until it ends.
+          'poll_url' in res ? pollAutotune(res.poll_url, atMsg) : res,
         )
         .then((res: AutotuneResult) => {
           atBtn.disabled = false;
@@ -2131,7 +2191,7 @@ function render(
       el(
         'div',
         'dtk-tune-note',
-        'Autotune needs the live server — run `dtk tune` without --no-serve.',
+        payload.autotune_note ?? 'Autotune needs the live server — run `dtk tune` without --no-serve.',
       ),
     );
   }

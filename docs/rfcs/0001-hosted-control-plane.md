@@ -419,8 +419,18 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
       - `stop_job` is a write tool and `POST …/jobs/{id}/stop`: the starter as an
         editor, anyone else as an operator. A job on another replica is a 409.
       - An Audit tab over `…/audit` for operators.
-  - [ ] **4d · The tune cockpit under `/tune/<project>/<metric>/`**, in-process and
-    lock-free as today; Apply and Save incidents become proposals.
+  - [x] **4d · The tune cockpit under `/tune/<project>/<metric>`.** ✅ 2026-12-11
+    (v0.89.0). In-process and lock-free: `serve/tune_web.py` builds the `dtk tune`
+    payload over the served state and renders the same `tune.js`.
+    - Apply → `POST …/metrics/{m}/tune/apply` → `propose_tuned_config` (editor):
+      `proposals.plan_tuned`, the pure `merge_tuned_config` against the store's
+      current text (shared with the autotune proposal).
+    - Save incidents → `…/tune/labels` → `save_incident_labels`.
+    - Without the role or `--config-writes` the page is a preview with a note.
+    - Run autotune → `…/tune/autotune` starts `run_autotune` over the shown window and
+      answers with a `poll_url`; the cockpit polls `GET …/tune/autotune/{job}`, whose
+      done answer is `tuning.payload.reseed_from_advisory` (the localhost `/autotune`
+      shape), then re-seeds the knobs.
   - [ ] **4e · The browser identity** per open question 1 (the front proxy's
     verified header first), and the end of the bearer-only browser path.
   - **Label-free headline metrics (maintainer, 2026-11-28)** — ✅ in `dtk ui` and the

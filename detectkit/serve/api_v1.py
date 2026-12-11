@@ -196,6 +196,12 @@ def build_routes(platform: Platform | None, overview: OverviewCache | None = Non
         assert platform is not None
         return aw.list_proposals(platform, h.name, p["metric"])
 
+    def tune_autotune(h: ProjectHandle, a: dict[str, str], _p: dict[str, Any]) -> dict[str, Any]:
+        from detectkit.serve import tune_web  # noqa: PLC0415
+
+        assert platform is not None
+        return tune_web.poll_autotune(platform, h.name, a["metric"], a["job"])
+
     def audit(h: ProjectHandle, _a: dict[str, str], p: dict[str, Any], actor: Any) -> dict:
         from detectkit.serve import api_v1_writes as aw  # noqa: PLC0415
 
@@ -265,6 +271,12 @@ def build_routes(platform: Platform | None, overview: OverviewCache | None = Non
             (*proj, "metrics", "{metric}", "config-source"), (), config_source, needs_platform=True
         ),
         _Route((*proj, "proposals"), (("metric", "str", None),), proposals, needs_platform=True),
+        _Route(
+            (*proj, "metrics", "{metric}", "tune", "autotune", "{job}"),
+            (),
+            tune_autotune,
+            needs_platform=True,
+        ),
         _Route(
             (*proj, "audit"), (("limit", "int", 50),), audit, needs_platform=True, with_actor=True
         ),

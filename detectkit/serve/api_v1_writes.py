@@ -34,6 +34,7 @@ from detectkit.control import drafts
 from detectkit.control.actor import Actor
 from detectkit.control.errors import ForbiddenError, InvalidRequestError
 from detectkit.control.roles import Role
+from detectkit.serve import tune_web as tw
 from detectkit.serve import write_tools as w
 
 if TYPE_CHECKING:
@@ -107,6 +108,28 @@ def build_write_routes() -> list[WriteRoute]:
             (*proj, "jobs", "{job}", "proposal"),
             (),
             lambda pf, a, p, x, _b: w.propose_autotune_result(pf, a, project=p, job_id=x["job"]),
+        ),
+        # The tune cockpit's two buttons (RFC 0001 4d): its own bodies, as dtk tune posts them.
+        WriteRoute(
+            (*proj, "metrics", "{metric}", "tune", "apply"),
+            (),
+            lambda pf, a, p, x, b: w.propose_tuned_config(
+                pf, a, project=p, metric=x["metric"], apply=b
+            ),
+            raw=True,
+        ),
+        WriteRoute(
+            (*proj, "metrics", "{metric}", "tune", "autotune"),
+            (),
+            lambda pf, a, p, x, b: tw.start_autotune(pf, a, p, x["metric"], b),
+            raw=True,
+        ),
+        WriteRoute(
+            (*proj, "metrics", "{metric}", "tune", "labels"),
+            (("yaml", "str", None), ("name", "str?", "")),
+            lambda pf, a, p, x, b: w.save_incident_labels(
+                pf, a, project=p, metric=x["metric"], labels_yaml=b["yaml"], name=b["name"]
+            ),
         ),
         WriteRoute(
             (*proj, "jobs", "{job}", "stop"),

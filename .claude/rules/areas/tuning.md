@@ -324,6 +324,16 @@ Three pure-ish pieces + a server:
   file (sliders recompute, no write-back; **Save incidents** downloads the labels
   file instead; **Autotune** is unavailable — no live server).
 
+**On the hosted platform** (`dtk serve`, RFC 0001 4d) the same bundle is served at
+`/tune/{project}/{metric}` (`serve/tune_web.py`). The payload gains three optional
+fields the cockpit reads: `apply_mode` (`pr` relabels Apply to **Propose change** and
+reads a `pull_request` in the answer), `preview_note` and `autotune_note` (shown in
+place of the `dtk tune` hints when `save_url` / `autotune_url` are null). Error bodies
+may be `{"error": …}` JSON (`errorText`). Run autotune on the platform answers with a
+job (`{job_id, poll_url}`) instead of the result; `pollAutotune` follows `poll_url` until
+the job ends and then takes the same `AutotuneResult` path. `dtk tune`'s payload sets
+none of these, and its `/autotune` answers synchronously, so its page is unchanged.
+
 Unlike `run`/`autotune`, `dtk tune` takes **no pipeline lock** — it neither runs
 the pipeline nor persists detections, it only edits a config file (the **Autotune**
 mode computes a config server-side but persists nothing — no run record,

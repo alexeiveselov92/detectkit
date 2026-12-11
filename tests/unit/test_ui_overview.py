@@ -636,6 +636,31 @@ def test_g_window_preset_math_fixed_vs_all_capped(monkeypatch):
     assert start_no_first == end - timedelta(seconds=INTERVAL_S * 5)
 
 
+def test_g_a_range_in_the_past_caps_the_end_and_any_duration_works():
+    stub = _StubManager()
+    last = datetime(2026, 6, 10, 5, 0, 0)
+    now = last + timedelta(hours=3)
+    stub.add_metric(
+        "m",
+        ts=np.array([], dtype="datetime64[ms]"),
+        val=np.array([], dtype=np.float64),
+        last=last,
+        first=datetime(2020, 1, 1),
+        det_rows=[],
+    )
+    # an explicit range that ended before the last datapoint: both ends respected
+    start, end = overview_mod._resolve_metric_window(
+        stub, "m", INTERVAL_S, "2026-06-08T00:00..2026-06-09T12:00", now
+    )
+    assert (start, end) == (datetime(2026, 6, 8), datetime(2026, 6, 9, 12))
+    # a range to now (or past the data) ends at the last datapoint
+    _, end_now = overview_mod._resolve_metric_window(stub, "m", INTERVAL_S, "2026-06-08..now", now)
+    assert end_now == last
+    # any duration, not only the old presets
+    start_6h, _ = overview_mod._resolve_metric_window(stub, "m", INTERVAL_S, "6h", now)
+    assert start_6h == now - timedelta(hours=6)
+
+
 def test_unknown_window_preset_raises(tmp_path):
     with pytest.raises(ValueError):
         build_overview_payload(

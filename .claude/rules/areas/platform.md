@@ -202,7 +202,8 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   (`TableCallbacks.onTune/onRun/onEdit`, `DetailCallbacks.onTune/onClean*`) are
   optional and omitted, so their buttons, the pipeline panel, jobs and the editor
   never render; a header `<select>` switches projects by navigation, and the
-  window rides in `?window=`. `dtk ui` passes every callback, so its page is
+  range rides in `?from=&to=` (an old `?window=` still opens; `web.py` `_window` takes
+  any `time_range` window). `dtk ui` passes every callback, so its page is
   unchanged. Behind the same gate; each page load logged with the identity
   header. The inline boot payload escapes `</` (a name can't close the script).
 - **Writes over HTTP** (`api_v1_writes.py`, phase 4c·1, only with `--enable-writes`).

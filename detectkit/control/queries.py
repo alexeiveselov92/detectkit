@@ -43,8 +43,6 @@ from detectkit.control.health import summarize
 from detectkit.control.jobs import JobManager
 from detectkit.control.metric_files import text_digest
 from detectkit.control.overview import (
-    ALL_WINDOW_PRESETS,
-    WINDOW_PRESETS,
     _alert_rule_summary,
     build_metric_row,
     build_overview_payload,
@@ -52,6 +50,7 @@ from detectkit.control.overview import (
 )
 from detectkit.control.project import MetricEntry, ProjectHandle
 from detectkit.control.serialize import clamp_limit, ms_to_iso, num_or_none, parse_iso, to_iso
+from detectkit.control.time_range import WindowError, parse_window
 from detectkit.detectors.factory import DetectorFactory
 from detectkit.orchestration.task_manager._types import make_alert_config_id
 from detectkit.reporting import build_report_payload, render_report_html
@@ -80,9 +79,11 @@ def _safe_json(value: Any) -> Any:
 
 
 def _require_window(window: str) -> None:
-    if window not in ALL_WINDOW_PRESETS:
-        allowed = ", ".join(sorted(ALL_WINDOW_PRESETS))
-        raise InvalidRequestError(f"Unknown window {window!r}. Choose one of: {allowed}.")
+    """Refuse a window outside the shared grammar (``control/time_range.py``)."""
+    try:
+        parse_window(window, now_utc_naive())
+    except WindowError as exc:
+        raise InvalidRequestError(str(exc)) from exc
 
 
 def _status_row_public(row: dict[str, Any]) -> dict[str, Any]:
@@ -606,6 +607,7 @@ def _event_episodes(
     chosen = {c.name for _p, c in matched if c.name in project.metric_names}
     configs = [config for _p, config in project.metrics]
     now = now_utc_naive()
+    range_end = parse_window(window, now).end
     episodes: list[Any] = []
     scanned = 0
     for config in configs:
@@ -656,7 +658,9 @@ def _event_episodes(
                 timestamps=dp["timestamp"],
                 values=np.array([num_or_none(v) for v in dp["value"]], dtype=object),
                 alert_times=alert_times,
-                window_end=end,
+                # "still going" only when the range reaches the metric's newest point;
+                # a range that ends in the past cuts its episodes there, it can't see on
+                window_end=end if range_end is None or end < range_end else None,
                 quorums=quorums,
             )
         )
@@ -1010,8 +1014,7 @@ def metric_entries(project: ProjectHandle) -> list[dict[str, Any]]:
 
 def overview(project: ProjectHandle, window: str) -> dict[str, Any]:
     """Every in-scope metric's overview row in one payload (kept for programmatic use)."""
-    if window not in ALL_WINDOW_PRESETS:
-        raise InvalidRequestError(f"unknown window preset: {window!r}")
+    _require_window(window)
     internal = project.require_internal()
     with project.lock:
         return build_overview_payload(
@@ -1030,6 +1033,7 @@ def metric_stats(project: ProjectHandle, name: str, window: str) -> dict[str, An
     degrades to its row's ``error`` field without sinking the rest.
     """
     metric_path, config = _find_or_404(project, name)
+    _require_window(window)
     internal = project.require_internal()
     with project.lock:
         return build_metric_row(
@@ -1043,19 +1047,18 @@ def metric_stats(project: ProjectHandle, name: str, window: str) -> dict[str, An
 
 
 def report_window(window: str) -> tuple[datetime | None, datetime | None]:
-    """Map a window preset to ``build_report_payload``'s ``(start, end)``.
+    """Map a window to ``build_report_payload``'s ``(start, end)``.
 
-    ``end`` is always ``None`` (the builder resolves it to the last datapoint);
-    ``"all"`` also leaves ``start`` at ``None`` so the builder falls back to its
-    own default recent-points window (the report is a detail view, not the
-    overview's bounded-history stats).
+    ``end`` is ``None`` while the range ends now (the builder resolves it to the last
+    datapoint) and the range's end otherwise; ``"all"`` also leaves ``start`` at
+    ``None`` so the builder falls back to its own default recent-points window (the
+    report is a detail view, not the overview's bounded-history stats).
     """
-    if window == "all":
-        return None, None
-    days = WINDOW_PRESETS.get(window)
-    if days is None:
-        raise InvalidRequestError(f"unknown window preset: {window!r}")
-    return now_utc_naive() - timedelta(days=days), None
+    try:
+        parsed = parse_window(window, now_utc_naive())
+    except WindowError as exc:
+        raise InvalidRequestError(str(exc)) from exc
+    return parsed.start, parsed.end
 
 
 def metric_report_html(project: ProjectHandle, name: str, window: str) -> str:

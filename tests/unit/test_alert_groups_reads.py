@@ -58,6 +58,10 @@ def test_list_and_get_alert_groups(tmp_path: Path) -> None:
     assert list_alert_groups(h, "all", status="open")["groups"] == []
     assert list_alert_groups(h, "all", family="signups")["groups"] == []
     assert list_alert_groups(h, "7d")["groups"] == []  # long ago
+    # an explicit range: the group must be active in it, and opened before its end
+    assert len(list_alert_groups(h, "2026-01-01..2026-01-02")["groups"]) == 1
+    assert list_alert_groups(h, "2026-01-01T00:00..2026-01-01T01:00")["groups"] == []
+    assert list_alert_groups(h, "2026-01-01T03:00..2026-01-02")["groups"] == []
     assert get_alert_group(h, gid)["group_id"] == gid
     with pytest.raises(NotFoundError, match="list_alert_groups"):
         get_alert_group(h, "nope")

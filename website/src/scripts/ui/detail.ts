@@ -10,10 +10,17 @@
 // → the report iframe reloads so only the current config's series remain.
 
 import { esc } from './format';
+import { fromWindowText, rangeLabel } from './range';
 import { metricUrl } from './api';
 import { openOverlay } from './overlay';
 import type { CleanPreviewResponse, RelatedResponse } from './payload';
 
+
+/** The range in words ("Last 7 days · 4 Dec 15:00 → now"), or the raw window. */
+function windowWords(w: string): string {
+  const r = fromWindowText(w);
+  return r ? rangeLabel(r) : `window: ${w}`;
+}
 export interface DetailHandle {
   /** Point the iframe at a new window preset without closing the overlay. */
   setWindow(windowPreset: string): void;
@@ -94,7 +101,7 @@ export function openDetailOverlay(
   head.className = 'dtk-ui-overlay-head';
   head.innerHTML =
     `<span><span class="dtk-ui-overlay-title">${esc(metric)}</span>` +
-    `<span class="dtk-ui-overlay-sub">window: ${esc(windowPreset)}</span></span>`;
+    `<span class="dtk-ui-overlay-sub">${esc(windowWords(windowPreset))}</span></span>`;
   const actions = document.createElement('div');
   actions.className = 'dtk-ui-overlay-actions';
   const cleanBtn = document.createElement('button');
@@ -252,7 +259,7 @@ export function openDetailOverlay(
     setWindow(w: string): void {
       currentWindow = w;
       const sub = head.querySelector('.dtk-ui-overlay-sub');
-      if (sub) sub.textContent = `window: ${w}`;
+      if (sub) sub.textContent = windowWords(w);
       loading.style.display = '';
       iframe.style.visibility = 'hidden';
       iframe.src = metricUrl(metric, w);

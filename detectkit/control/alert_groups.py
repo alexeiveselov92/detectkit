@@ -12,13 +12,13 @@ has no table and lists nothing.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from detectkit.control.errors import InvalidRequestError, NotFoundError
-from detectkit.control.overview import ALL_WINDOW_PRESETS, WINDOW_PRESETS
 from detectkit.control.project import ProjectHandle
 from detectkit.control.serialize import clamp_limit, to_iso
+from detectkit.control.time_range import WindowError, parse_window
 from detectkit.utils.datetime_utils import now_utc_naive
 
 _DEFAULT_LIMIT = 50
@@ -92,14 +92,15 @@ def list_alert_groups(
     limit: int = _DEFAULT_LIMIT,
 ) -> dict[str, Any]:
     """Alert groups active within *window*, newest opened first."""
-    if window not in ALL_WINDOW_PRESETS:
-        allowed = ", ".join(sorted(ALL_WINDOW_PRESETS))
-        raise InvalidRequestError(f"Unknown window {window!r}. Choose one of: {allowed}.")
+    try:
+        span = parse_window(window, now_utc_naive())
+    except WindowError as exc:
+        raise InvalidRequestError(str(exc)) from exc
     if status is not None and status not in _STATUSES:
         raise InvalidRequestError(
             f"Unknown status {status!r}. Choose one of: {', '.join(sorted(_STATUSES))}."
         )
-    since = None if window == "all" else now_utc_naive() - timedelta(days=WINDOW_PRESETS[window])
+    since, until = span.start, span.end
     groups = [
         inc
         for inc in _records(project)
@@ -107,6 +108,7 @@ def list_alert_groups(
         and (status is None or inc["status"] == status)
         and (family is None or inc["family"] == family)
         and (since is None or (inc.get("last_activity_at") or datetime.min) >= since)
+        and (until is None or (inc.get("opened_at") or datetime.min) <= until)
     ]
     effective = clamp_limit(limit, default=_DEFAULT_LIMIT, hard_cap=_HARD_CAP)
     scope = set(project.metrics_by_name)

@@ -38,8 +38,9 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
 
         The same row ``dtk ui``'s overview table shows, computed by replaying
         alerts from stored detections (not by reading last-writer-wins alert
-        state) over ``window`` — one of ``24h``, ``7d`` (default), ``30d``,
-        ``90d``, ``all``. Includes last-datapoint lag, whether the pipeline
+        state) over ``window`` — ``24h``, ``7d`` (default), ``30d``, ``90d``,
+        ``all``, any duration like ``6h`` / ``2w``, or a UTC range
+        ``2026-12-04T15:00..2026-12-05T09:00`` (the end may be ``now``). Includes last-datapoint lag, whether the pipeline
         lock is currently held, point/anomaly counts, per-day alert
         frequency, stale-detector-generation count, and (when
         ``incidents/<metric>/`` has labels) recall/false-alert-rate quality
@@ -150,7 +151,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         Only events where at least one member alerted are listed;
         ``include_unalerted=true`` adds the blips the alert rule judged too
         small (they still join the grouping either way).
-        ``window``: ``24h``, ``7d`` (default), ``30d``, ``90d``, ``all``;
+        ``window``: ``24h``, ``7d`` (default), ``30d``, ``90d``, ``all``, any
+        duration like ``6h`` / ``2w``, or a UTC range ``<from>..<to|now>``;
         ``multi_metric=true`` keeps only events spanning several metrics;
         ``limit`` default 50, hard cap 500. Computed from stored detections,
         like ``replay_alerts``. Use ``get_anomaly_event`` for one event's detail.
@@ -177,7 +179,7 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         ``status`` (``open`` / ``resolved`` / ``expired``), timing and
         ``members`` (first/last alert, recovered or still anomalous). Newest
         opened first, active within ``window`` (``24h``, ``7d`` default,
-        ``30d``, ``90d``, ``all``); filter by ``status`` / ``family``;
+        ``30d``, ``90d``, ``all``, a duration or a ``<from>..<to>`` range); filter by ``status`` / ``family``;
         ``limit`` default 50, hard cap 500. Empty when the project doesn't
         group alerts. Not the ``dtk tune`` labels (that is ``get_incidents``).
         """,

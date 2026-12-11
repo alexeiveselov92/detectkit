@@ -43,6 +43,17 @@ import { buildActivityView } from './activity';
 import type { AuditViewState } from './audit';
 import { buildIncidentsView, newIncidentsState } from './incidents';
 import { PLACES, buildPlaceHeading, placeFromQuery, placeHeading, type Place } from './places';
+import {
+  buildRangeControl,
+  fromQuery,
+  fromWindowText,
+  isLive,
+  presetOf,
+  toQuery,
+  windowText,
+  type RangeContext,
+  type TimeRange,
+} from './range';
 import { RELATIONS_TABS, buildRelationsView, newRelationsState, type RelationsTab } from './relations';
 import { ROOT_CLASS, injectStyle } from './style';
 import { toast } from './toast';
@@ -75,15 +86,10 @@ import type {
 /** Per-metric stats fetches in flight at once (the server serializes DB access anyway). */
 const STATS_CONCURRENCY = 3;
 
-const WINDOW_PRESETS: Array<{ value: string; label: string }> = [
-  { value: '24h', label: '24h' },
-  { value: '7d', label: '7d' },
-  { value: '30d', label: '30d' },
-  { value: '90d', label: '90d' },
-  { value: 'all', label: 'All' },
-];
 
 interface State {
+  /** the shared time range (`range.ts`) and its server window text, kept in step */
+  range: TimeRange;
   windowPreset: string;
   /**
    * One row per boot metric, always fully populated (never `null`/empty while
@@ -149,8 +155,13 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     : null;
   if (platform) usePlatformApi(platform.api_base);
 
+  // The range: the address (`?from=&to=`, or an older `?window=`), else the boot's.
+  const initialRange: TimeRange =
+    fromQuery(new URLSearchParams(location.search)) ??
+    fromWindowText(boot.initial_window || '30d') ?? { kind: 'last', seconds: 30 * 86400 };
   const state: State = {
-    windowPreset: boot.initial_window || '30d',
+    range: initialRange,
+    windowPreset: windowText(initialRange),
     metrics: metricsList.map(buildPendingRow),
     jobs: [],
     followedJobId: null,
@@ -222,7 +233,9 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     }
     sel.onchange = (): void => {
       const target = new URL(platform.ui_base + encodeURIComponent(sel.value), location.origin);
-      target.searchParams.set('window', state.windowPreset);
+      const q = toQuery(state.range);
+      target.searchParams.set('from', q.from);
+      if (q.to) target.searchParams.set('to', q.to);
       location.href = target.toString();
     };
     const nameEl = brand.querySelector('.dtk-ui-brand-name');
@@ -315,38 +328,59 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   }
   header.insertBefore(nav, headerRight);
 
-  const seg = document.createElement('div');
-  seg.className = 'dtk-ui-seg';
-  for (const preset of WINDOW_PRESETS) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'dtk-ui-seg-btn' + (state.windowPreset === preset.value ? ' on' : '');
-    btn.textContent = preset.label;
-    btn.onclick = (): void => {
-      if (state.windowPreset === preset.value) return;
-      state.windowPreset = preset.value;
-      seg.querySelectorAll('.dtk-ui-seg-btn').forEach((b) => b.classList.remove('on'));
-      btn.classList.add('on');
-      if (detailHandle) detailHandle.setWindow(preset.value);
-      if (platform) {
-        // Keep the window in the address so a reload or a shared link reopens it.
-        const here = new URL(location.href);
-        here.searchParams.set('window', preset.value);
-        history.replaceState(null, '', here.toString());
-      }
-      incState.events = null;
-      incState.groups = null;
-      if (view === 'incidents') void loadIncidents();
-      void loadOverview();
-    };
-    seg.appendChild(btn);
+  // ---- the place bar: the place's heading, and the shared time range beside it ----
+  const placeBar = document.createElement('div');
+  placeBar.className = 'dtk-place-bar';
+  const placeHead = document.createElement('div');
+  placeBar.appendChild(placeHead);
+  const rangeCtl = buildRangeControl({
+    initial: state.range,
+    onChange: (r) => applyRange(r),
+    context: () => incidentContext(),
+  });
+  placeBar.appendChild(rangeCtl.el);
+
+  function applyRange(r: TimeRange): void {
+    state.range = r;
+    state.windowPreset = windowText(r);
+    if (detailHandle) detailHandle.setWindow(state.windowPreset);
+    // Keep the range in the address so a reload or a shared link reopens it.
+    const q = toQuery(r);
+    setQuery('window', null);
+    setQuery('from', q.from);
+    setQuery('to', q.to);
+    incState.events = null;
+    incState.groups = null;
+    if (view === 'incidents') void loadIncidents();
+    void loadOverview();
   }
-  headerRight.appendChild(seg);
+
+  /** "Around the open incident": the expanded incident, padded by its own length. */
+  function incidentContext(): RangeContext | null {
+    if (view !== 'incidents' || !incState.events) return null;
+    const id = [...incState.expanded][0];
+    const ev = incState.events.events.find((e) => e.id === id);
+    if (!ev) return null;
+    const a = Date.parse(ev.start);
+    const b = Date.parse(ev.end);
+    const pad = Math.max(2 * 3600_000, b - a);
+    const end = ev.open || b + pad >= Date.now() ? null : b + pad;
+    return { label: 'Around the incident you opened', range: { kind: 'abs', start: a - pad, end } };
+  }
+
   // The range applies to Overview and Incidents; Relations and Activity don't read it.
   function syncRangeControl(): void {
-    seg.style.display = view === 'relations' || view === 'activity' ? 'none' : '';
+    rangeCtl.el.style.display = view === 'relations' || view === 'activity' ? 'none' : '';
+    placeHead.replaceChildren(buildPlaceHeading(view));
   }
-  syncRangeControl();
+
+  // A live range refreshes every minute while the page is visible.
+  window.setInterval(() => {
+    rangeCtl.refresh();
+    if (!isLive(state.range) || document.visibilityState !== 'visible') return;
+    if (view === 'overview') void loadOverview(true);
+    if (view === 'incidents' && incState.expanded.size === 0) void loadIncidents();
+  }, 60_000);
 
   const refreshBtn = document.createElement('button');
   refreshBtn.type = 'button';
@@ -466,14 +500,14 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   }
 
   // ---- content (tiles / tags / table), rebuilt on every state change --------
+  root.appendChild(placeBar);
+  syncRangeControl();
   const content = document.createElement('div');
   content.className = 'dtk-ui-content';
   root.appendChild(content);
 
   function renderContent(): void {
     content.innerHTML = '';
-
-    content.appendChild(buildPlaceHeading(view));
 
     if (view === 'activity') {
       content.appendChild(
@@ -1106,9 +1140,10 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   let overviewTimer: ReturnType<typeof setTimeout> | undefined;
   let overviewCacheDown = false;
 
-  async function loadOverview(): Promise<void> {
+  async function loadOverview(soft = false): Promise<void> {
     clearTimeout(overviewTimer);
-    if (platform?.overview && !overviewCacheDown) return loadCachedOverview();
+    // the server's cache keeps the old presets warm; any other range reads per metric
+    if (platform?.overview && !overviewCacheDown && presetOf(state.range)) return loadCachedOverview();
     const generation = ++loadGeneration;
     const windowPreset = state.windowPreset;
     // Snapshot the current metric list — `metricsList` is only ever reassigned
@@ -1116,10 +1151,13 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     // again with a fresh generation), so one invocation stays consistent.
     const metrics = metricsList;
 
-    state.metrics = metrics.map(buildPendingRow);
+    // a soft reload (the live range's minute tick) keeps the rows until new ones land
+    if (!soft || state.metrics.length !== metrics.length) {
+      state.metrics = metrics.map(buildPendingRow);
+      setLoadProgress(0, metrics.length);
+      renderContent();
+    }
     refreshBtn.classList.add('spinning');
-    setLoadProgress(0, metrics.length);
-    renderContent();
 
     if (metrics.length === 0) {
       refreshBtn.classList.remove('spinning');

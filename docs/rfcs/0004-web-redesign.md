@@ -336,8 +336,12 @@ Each phase is a separate PR and release. The bundles are regenerated, and the
     2026-12-11, v0.96.0. The place is held in `?view=` rather than a path route:
     `dtk ui` and `dtk serve` serve one page per project, and path routes arrive with
     the metric page in phase 3, which needs server routes anyway.
-  - [ ] 2b — the time range control, shared by every place (`?from=&to=`, the
-    popover, the chart and the control as one state).
+  - [x] 2b — the time range control, shared by every place (`?from=&to=`, the
+    popover, the chart and the control as one state). ✅ 2026-12-11, v0.97.0. Every
+    `window` argument takes one grammar (`control/time_range.py`: `all`, a duration,
+    or `<from>..<to|now>`), so a range in the past is respected at its end. The
+    chart half of "one state" (dragging the chart moves the control) waits for the
+    metric page in phase 3, where the chart and the control share a page.
   - [ ] 2c — the incident page `/incidents/<id>` with the "how far each metric
     fell" chart, the Overview "Watched by" column and its describer, and *Add to
     this family* as a config proposal.

@@ -16,9 +16,10 @@ import click
 from detectkit.cli.commands.run import find_project_root, select_metrics
 from detectkit.config.profile import ProfilesConfig
 from detectkit.config.project_config import ProjectConfig
-from detectkit.control.overview import ALL_WINDOW_PRESETS
+from detectkit.control.time_range import is_window
 from detectkit.database.internal_tables import InternalTablesManager
 from detectkit.ui.server import build_form_meta, serve_ui
+from detectkit.utils.datetime_utils import now_utc_naive
 
 
 def run_ui(
@@ -29,11 +30,11 @@ def run_ui(
     no_open: bool = False,
 ) -> None:
     """Bootstrap the project and serve the cockpit until Ctrl-C."""
-    if window not in ALL_WINDOW_PRESETS:
-        allowed = ", ".join(sorted(ALL_WINDOW_PRESETS))
+    if not is_window(window, now_utc_naive()):
         click.echo(
             click.style(
-                f"Error: invalid --window '{window}'. Choose one of: {allowed}.",
+                f"Error: invalid --window '{window}'. Use all, a duration like 24h, "
+                "7d or 2w, or a range like 2026-12-04..now.",
                 fg="red",
                 bold=True,
             )

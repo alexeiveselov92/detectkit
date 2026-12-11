@@ -1068,10 +1068,11 @@ dtk ui --select tag:critical
 
 ##### `--window` (default: `30d`)
 
-The window preset selected when the page first opens: `24h`, `7d`, `30d`,
-`90d`, or `all`. You can switch presets live in the browser afterward — this
-only sets the initial one. An invalid value is rejected before the server
-starts.
+The time range the page first opens with: `24h`, `7d`, `30d`, `90d`, `all`, any
+duration (`6h`, `2w`, `90min`), or a UTC range `<from>..<to>` whose end may be `now`
+(`2026-12-04..now`). You change it in the browser afterward — this only sets the
+initial one, and a `?from=&to=` address wins over it. An invalid value is rejected
+before the server starts.
 
 ```bash
 dtk ui --window 7d

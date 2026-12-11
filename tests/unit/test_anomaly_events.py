@@ -455,3 +455,19 @@ def test_events_see_an_alert_from_the_second_block(tmp_path: Path) -> None:
     listing = list_anomaly_events(handle, "all")
     assert listing["events_total"] == 1
     assert listing["events"][0]["alerted"] is True
+
+
+def test_a_range_in_the_past_cuts_events_there_and_never_calls_them_still_going(
+    tmp_path: Path,
+) -> None:
+    from detectkit.control.queries import list_anomaly_events
+
+    h = _project(tmp_path)
+    # orders breaks at 01:40-02:10; the range stops at 02:00, inside it
+    cut = list_anomaly_events(h, "2026-01-01T00:00..2026-01-01T02:00", include_unalerted=True)
+    orders = next(e for e in cut["events"] if e["headline"] == "orders")
+    assert orders["end"] == "2026-01-01T02:00:00Z"
+    assert orders["open"] is False
+    # a range before the break sees nothing
+    before = list_anomaly_events(h, "2026-01-01T00:00..2026-01-01T01:00", include_unalerted=True)
+    assert before["events_total"] == 0

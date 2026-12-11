@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.87.1] - 2026-12-11
+
+### Fixed
+- **Flat series no longer "look derived".** The `contained` check in
+  `dtk lineage check`, `get_related_metrics` and the Families view flagged pairs of
+  flat series.
+  - **Example:** two counts of configured items that stay 1 and 21 for weeks, or an
+    average that barely moves, keep any share "stable", so they read as a total and
+    its slice.
+  - **The fix:** `contained` now also needs the larger metric to move: its median
+    absolute deviation must be at least 5 % of its median.
+  - **On a real 14-metric project:** this took the flagged pairs from 8 false ones to
+    none. Real slices of varying totals are still caught.
+
 ## [0.87.0] - 2026-12-11
 
 ### Added

@@ -1441,7 +1441,8 @@ declared lineage relation**, are on the **same interval** and aren't listed unde
 [`correlation.independent`](../guides/configuration.md#correlation-object-optional). It
 needs at least 100 common points, and flags a pair when either holds:
 
-- `contained`: the smaller metric is at most the larger at 99% or more of the points,
+- `contained`: the larger metric moves (it isn't flat: a count that stays 1 or 21 for
+  weeks says nothing about another), and the smaller metric is at most the larger at 99% or more of the points,
   with a stable share (the median absolute deviation of the share is at most 5% of the
   median share). It looks like a slice of the other.
 - `moves_together`: the seasonal residuals correlate at 0.95 or more. A residual is the

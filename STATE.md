@@ -7,7 +7,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.87.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.87.0`.
+- **Released: v0.87.1** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.87.1`.
   Each tag went on a green `main` (scripted: merge → main CI green → tag → publish → PyPI).
 - **RFC 0002 (anomaly correlation) is fully shipped**: lineage, events, learned links,
   the lint, and alert grouping within a run, across runs, and its reads.
@@ -15,7 +15,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   fields behave as before. No `detector_id` changed, and no existing `alert_config_id`
   changed.
 
-## What shipped this session (v0.77.1 – v0.87.0)
+## What shipped this session (v0.77.1 – v0.87.1)
 
 - **v0.77.1 · #200.** A run that sees no fresh detection since the last alert is no
   longer a recovery. Before, it reset the cooldown and re-alerted, or sent a false
@@ -41,10 +41,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
     and rows older than 5 minutes.
   - Opt-in: off, the route 404s and the page is unchanged.
 - **v0.84.0 · RFC 0001 4c·1.** With `--enable-writes`, every MCP write tool is also a
-  `POST` under `/api/v1`.
-  - It uses the same function, roles, tokens and audit as over MCP (`via=api`).
-  - The CSRF guard needs a JSON content type and refuses a foreign `Origin`.
-  - New reads: `config-source`, `proposals` and `audit` (operator).
+  `POST` under `/api/v1` (same roles, tokens, audit; `via=api`; CSRF guard).
 - **v0.85.0 · RFC 0001 4c·2a.** The platform `/ui` acts by role (`--enable-writes`):
   - run and jobs for editors (the alert step from operator), Unlock for operators;
   - Clean stale for admins, preview → confirm;
@@ -54,6 +51,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   strip in the detail, local and platform. Read: `…/relations`.
 - **v0.87.0 · alert → web link.** Project `web_url` (`${DTK_WEB_URL}`): set ⇒ every
   alert links "Open in detectkit" to `/ui/<p>?metric=<m>`; unset ⇒ no link, unchanged.
+- **v0.87.1 · flat series aren't slices.** First real-data run of the Families view:
+  8 false looks-derived pairs (flat counts), now 0 (Case C-004).
 
 ## How it was verified
 
@@ -109,7 +108,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 ## What the author needs to do
 
 1. **Pin detectkit in production** (see the private STATE). The next image build will
-   otherwise pull 0.87.0 by itself. That is safe (all new behavior is opt-in), but upgrade
+   otherwise pull 0.87.1 by itself. That is safe (all new behavior is opt-in), but upgrade
    when you choose.
 2. **Try grouping in a real Slack / Mattermost:** set `correlation.alert_grouping: {}`
    on a project whose slices declare `lineage`, and run it twice.
@@ -117,7 +116,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
    to on-call with `alerting[].detectors`. That block's alert state starts fresh.
 4. **On the gateway deployment:** start `dtk serve` with `--overview-refresh 30`, and
    add `web_url: ${DTK_WEB_URL}` + the variable on the prod scheduler for alert links.
-5. **Switch Pritunl to the `hz` profile** so the read-only prod MCP answers.
+5. **Prod reads work** (the read-only MCP, address in the private STATE). The prod
+   project declares no `lineage` yet: see item 6.
 6. **Declare `lineage`** on the partition slices in prod (grouping needs it; the
    Families view's looks-derived list is the draft).
 7. **For the gateway deployment:** a bot account and a fine-grained PAT for the config

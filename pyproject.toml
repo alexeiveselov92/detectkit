@@ -51,6 +51,8 @@ snowflake = ["snowflake-connector-python>=3.12"]
 # google-cloud-bigquery's CORE deps stay pyarrow-free (pyarrow rides its
 # `pandas`/`bqstorage` extras, which detectkit does not need).
 bigquery = ["google-cloud-bigquery>=3.15"]
+# Pure-Python DB-API client; auth helpers (basic/JWT) and `verify` ship in core.
+trino = ["trino>=0.330"]
 all-db = [
     "clickhouse-driver>=0.2.0",
     "psycopg2-binary>=2.9.0",
@@ -58,6 +60,7 @@ all-db = [
     "duckdb>=1.1",
     "snowflake-connector-python>=3.12",
     "google-cloud-bigquery>=3.15",
+    "trino>=0.330",
 ]
 
 # Advanced detectors
@@ -88,6 +91,7 @@ all = [
     "duckdb>=1.1",
     "snowflake-connector-python>=3.12",
     "google-cloud-bigquery>=3.15",
+    "trino>=0.330",
     "prophet>=1.1.0",
     "timesfm>=0.1.0",
     "sqlglot>=20.0",

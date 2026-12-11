@@ -53,6 +53,11 @@ only be referenced as a hybrid-mode [`source_profile`](hybrid-mode.md), never as
 the state profile — see the [BigQuery profile](#bigquery-profile-source-only)
 below and the [BigQuery guide](databases-bigquery.md).
 
+**Trino** (`type: trino`) is a **source-only** backend as well: it can only be
+referenced as a hybrid-mode [`source_profile`](hybrid-mode.md) — see the
+[Trino profile](#trino-profile-source-only) below and the
+[Trino guide](databases-trino.md).
+
 #### ClickHouse Profile
 
 ```yaml
@@ -288,6 +293,37 @@ profiles:
 
 There is **no `host` / `port` / `user` / `password`** — BigQuery connects
 through the Google client with the `project` and credentials above.
+
+#### Trino Profile (source-only)
+
+Trino is a **source-only** backend — a `type: trino` profile is valid **only**
+as a hybrid-mode [`source_profile`](hybrid-mode.md); detectkit refuses to store
+`_dtk_*` state in it. See the [Trino guide](databases-trino.md).
+
+```yaml
+profiles:
+  lake:
+    type: trino
+    host: trino.example.com
+    port: 8443                    # default 8080
+    user: detectkit
+    jwt_token: "${TRINO_JWT}"     # or password; omit both for no auth
+    catalog: iceberg              # optional
+    schema: web                   # optional
+    settings:                     # optional session properties
+      query_max_run_time: 5m
+```
+
+**Required fields**: `type: trino`, `host`, `user` (set explicitly).
+
+**Optional fields**:
+- `port`: default `8080`
+- `password` / `jwt_token`: HTTP basic or JWT bearer auth (mutually exclusive;
+  both require `https`; use `${ENV_VAR}` for secrets)
+- `http_scheme`: `http` or `https`; default `https` when auth is set, else `http`
+- `verify`: TLS verification — `true` (default), `false` or a CA bundle path
+- `catalog`, `schema`: session defaults for unqualified table names
+- `settings`: Trino session properties sent with every query
 
 ### Alert Channels
 

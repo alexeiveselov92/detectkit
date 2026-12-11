@@ -153,7 +153,7 @@ paths:
   backends double as sources). Valid **only** as a metric/project
   `source_profile` (hybrid mode: its load SQL runs on Snowflake, all `_dtk_*`
   state stays in a full state backend); `ProfileConfig.STATE_TYPES` vs
-  `SOURCE_ONLY_TYPES` split (`{snowflake, bigquery}`) — `create_manager()`
+  `SOURCE_ONLY_TYPES` split (`{snowflake, bigquery, trino}`) — `create_manager()`
   refuses it as state, the pool builds it via `create_source_manager()`.
   `SnowflakeSourceManager` (`snowflake_manager.py`): eager connect, key-pair
   (recommended) or password auth, session `TIMEZONE` pinned UTC (`settings`
@@ -178,6 +178,12 @@ paths:
   column folding (aliases keep case). Source-only for billing: on-demand queries
   bill a **10 MiB minimum** of bytes processed per referenced table, so keep
   state in a cheap local DB and cap scans with `settings: {maximum_bytes_billed: …}`.
+- **Trino** (`type: trino`, extra `[trino]`) is the **third** source-only
+  backend on that seam (`TrinoSourceManager`, `trino_manager.py`): lakehouse
+  engine (Iceberg/Delta/Hive), eager `SELECT 1` probe, auth none / `password` /
+  `jwt_token` (TLS required for credentials), `settings` → session properties,
+  port defaults to 8080, naive and tz-aware timestamps both handled, no column
+  folding (aliases keep case).
 
 - **Autotune engines:** `search` (the grid + CV, the default) and `profile` (RFC 0003:
   label-free keys → `mad` baseline-mode / `autoreg` → a threshold calibrated to an

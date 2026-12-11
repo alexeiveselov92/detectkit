@@ -29,8 +29,9 @@ connected to for everything else.
 PostgreSQL, MySQL/MariaDB, DuckDB) doubles as one. Some backends are
 **source-only**: they can *only* be a `source_profile`, never hold state.
 [Snowflake](databases-snowflake.md) (`type: snowflake`) and
-[BigQuery](databases-bigquery.md) (`type: bigquery`) are the two today —
-pointing `--profile` / `default_profile` at either is refused with a clear error
+[BigQuery](databases-bigquery.md) (`type: bigquery`) and
+[Trino](databases-trino.md) (`type: trino`) are the three today —
+pointing `--profile` / `default_profile` at any of them is refused with a clear error
 (see [Fail-fast below](#fail-fast-validation)).
 
 Set it at the **project level** (`detectkit_project.yml`) when most metrics
@@ -200,6 +201,45 @@ alerting:
 See the [BigQuery guide](databases-bigquery.md) for credential setup, the
 `TIMESTAMP`-vs-`DATETIME` note, and the `maximum_bytes_billed` cost guardrail.
 
+### A Trino source
+
+[Trino](databases-trino.md) reads a lakehouse (Iceberg, Delta, Hive) and is
+source-only too, so the same pairing applies:
+
+```yaml
+# profiles.yml
+profiles:
+  state:
+    type: duckdb
+    path: "./detectkit.duckdb"
+  lake:                           # source-only: metric SQL runs here
+    type: trino
+    host: trino.example.com
+    port: 8443
+    user: detectkit
+    jwt_token: "${TRINO_JWT}"     # or password; omit for no auth (http)
+    catalog: iceberg
+    schema: web
+```
+
+```yaml
+# metrics/orders_per_min.yml
+name: orders_per_min
+interval: 1min
+source_profile: lake
+query: |
+  SELECT date_trunc('minute', created_at) AS timestamp, count(*) AS value
+  FROM orders
+  WHERE created_at >= timestamp '{{ dtk_start_time }}'
+    AND created_at <  timestamp '{{ dtk_end_time }}'
+  GROUP BY 1
+  ORDER BY 1
+detectors:
+  - type: mad
+```
+
+See the [Trino guide](databases-trino.md) for auth, TLS and the timestamp notes.
+
 > Don't confuse `source_profile` with the metric-level `profile:` field.
 > `profile:` predates hybrid mode, is unrelated to it, and is not applied at
 > runtime by `dtk run` today (it's only round-tripped by the `dtk autotune`
@@ -252,7 +292,7 @@ instead of surfacing deep inside whichever metric's load step happens to hit
 it first.
 
 Pointing `--profile` / `default_profile` (the **state** profile) at a
-source-only type such as `snowflake` or `bigquery` is refused the same way, with
+source-only type such as `snowflake`, `bigquery` or `trino` is refused the same way, with
 a clear error — a source-only backend can never hold `_dtk_*` state, so it's
 rejected up front rather than failing mid-run when detectkit tries to create a
 table.
@@ -285,7 +325,7 @@ table.
   credentials are allowed to reach, or grant `CREATE`. On DuckDB, setting
   `read_only: true` on the source profile skips this DDL entirely — the
   cleanest choice for a source you only ever read from. **Source-only types
-  (Snowflake, BigQuery) run no DDL at all**: they connect and read, need no
+  (Snowflake, BigQuery, Trino) run no DDL at all**: they connect and read, need no
   `internal_*`/`data_*` locations, and never create anything on the
   warehouse.
 - **A DuckDB source is still subject to the single-writer rule.** If the

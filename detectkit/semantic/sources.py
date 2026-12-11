@@ -24,6 +24,7 @@ _DIALECTS = {
     "duckdb": "duckdb",
     "snowflake": "snowflake",
     "bigquery": "bigquery",
+    "trino": "trino",
 }
 
 

@@ -26,7 +26,7 @@ writer](databases-duckdb.md#single-writer-one-process-at-a-time) before
 relying on it for anything beyond local use or CI.
 
 Install everything at once with `detectkit[all-db]` (every state backend plus
-the Snowflake and BigQuery source drivers, DuckDB included).
+the Snowflake, BigQuery and Trino source drivers, DuckDB included).
 
 ## Source-only backends (hybrid mode)
 
@@ -50,6 +50,12 @@ from), never as a place to store state:
   queries are disproportionately expensive — hybrid mode (read from BigQuery,
   keep state in a cheap local database) is the way to use it — see its guide and
   the [Hybrid Mode guide](./hybrid-mode.md).
+- **[Trino](./databases-trino.md)** — the federated SQL engine of the
+  self-hosted lakehouse (Iceberg/Delta/Hive over S3 or HDFS; the Athena-like
+  dialect). A `type: trino` profile can only be a metric source; detectkit
+  refuses it as a state profile with a clear error. Read from Trino, keep state
+  in a cheap local database — see its guide and the
+  [Hybrid Mode guide](./hybrid-mode.md).
 
 ## How detectkit uses the database
 
@@ -89,6 +95,8 @@ any of this; detectkit picks the right strategy per backend.
   runs a metric's load SQL, never holds detectkit state.
 - **[BigQuery](./databases-bigquery.md)** — **source-only** (hybrid mode);
   runs a metric's load SQL, never holds detectkit state.
+- **[Trino](./databases-trino.md)** — **source-only** (hybrid mode);
+  runs a metric's load SQL, never holds detectkit state.
 
 Only the **connection** and the **SQL dialect of your metric queries** differ
 between backends — detectors, alerting, the CLI and the project layout are
@@ -101,9 +109,9 @@ extras.
 By default, one profile does everything: it runs your metric SQL *and* holds
 every `_dtk_*` table. **Hybrid mode** splits the two — a metric's SQL runs
 against one profile (the source, e.g. a billed-per-query warehouse like
-[Snowflake](./databases-snowflake.md) or [BigQuery](./databases-bigquery.md))
+[Snowflake](./databases-snowflake.md), [BigQuery](./databases-bigquery.md) or [Trino](./databases-trino.md))
 while all `_dtk_*` state stays in a separate, cheaper profile (e.g. a local
-DuckDB file). Source-only backends such as Snowflake and BigQuery can be used
+DuckDB file). Source-only backends such as Snowflake, BigQuery and Trino can be used
 *only* this way. See the [Hybrid Mode
 guide](./hybrid-mode.md) for the full config, what runs where, and the
 operational caveats.

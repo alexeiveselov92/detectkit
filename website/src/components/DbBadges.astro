@@ -9,7 +9,8 @@
 // source-only hybrid-mode backend, hence the title hint) is likewise a
 // hand-drawn 6-armed snowflake stroke in its brand blue. BigQuery (also
 // source-only, same title hint) is a hand-drawn segmented query-circle in
-// Google blue. MotherDuck rides the same DuckDB backend (md: paths), so its
+// Google blue. Trino (source-only, same hint) is a hand-drawn hexagon-and-spokes
+// mark in magenta. MotherDuck rides the same DuckDB backend (md: paths), so its
 // chip sits beside DuckDB — a hand-drawn mother-duck-and-duckling outline in a
 // warm egg-yellow (stroke discipline, not the filled DuckDB duck), with a
 // title hint noting it goes through the DuckDB backend.
@@ -89,5 +90,15 @@
       </svg>
     </span>
     BigQuery<span class="db-hybrid">hybrid</span>
+  </span>
+
+  <span class="db-badge" style="--db-chip:#DD00A1;--db-name:#DD00A1" title="source-only (hybrid mode)">
+    <span class="db-chip">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"></path>
+        <path d="M12 3v18M4 7.5l16 9M20 7.5l-16 9"></path>
+      </svg>
+    </span>
+    Trino<span class="db-hybrid">hybrid</span>
   </span>
 </div>

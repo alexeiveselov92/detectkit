@@ -40,7 +40,9 @@ def _families(configs: list[Any]) -> list[dict[str, Any]]:
     return sorted(out, key=lambda f: (-(len(f["members"]) + len(f["ratios"])), f["measure"]))
 
 
-def _same_source(project: ProjectHandle, configs: list[Any]) -> tuple[list[dict[str, Any]], list[str]]:
+def _same_source(
+    project: ProjectHandle, configs: list[Any]
+) -> tuple[list[dict[str, Any]], list[str]]:
     from detectkit.control.relations import scope_source_indexes  # noqa: PLC0415
 
     readers: dict[str, set[str]] = {}

@@ -486,10 +486,11 @@ class AutoTuneConfig(BaseModel):
         default=None, description="Cap on training points used during the search"
     )
     engine: str = Field(
-        default="search",
-        description="search (cross-validated grid search, the default) or profile "
-        "(RFC 0003: label-free key selection + a baseline-seasonality recipe + a "
-        "threshold calibrated to alert_budget_per_week)",
+        default="auto",
+        description="auto (the default: profile without labels, search with labeled "
+        "incidents or a detector_types restriction), search (cross-validated grid "
+        "search) or profile (RFC 0003: label-free key selection + a baseline-seasonality "
+        "recipe + a threshold calibrated to alert_budget_per_week)",
     )
     alert_budget_per_week: float = Field(
         default=0.5,
@@ -501,8 +502,8 @@ class AutoTuneConfig(BaseModel):
     @field_validator("engine")
     @classmethod
     def validate_engine(cls, v: str) -> str:
-        if v not in ("search", "profile"):
-            raise ValueError(f"Invalid autotune engine: '{v}'. Allowed: search, profile")
+        if v not in ("auto", "search", "profile"):
+            raise ValueError(f"Invalid autotune engine: '{v}'. Allowed: auto, search, profile")
         return v
 
     @field_validator("alert_budget_per_week")

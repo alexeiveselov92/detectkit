@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.93.0] - 2026-12-11
+
+### Changed
+- **`dtk autotune` picks its engine per run by default** (`engine: auto`, RFC 0003
+  phase 4). Without labeled incidents it now runs the label-free `profile` engine;
+  with labels, or an `autotune.detector_types` restriction, it runs the `search`
+  engine as before. On real production series with no labels the `search` engine
+  dropped every seasonal key and settled on thresholds that raised no alert at all,
+  while `profile` kept the keys and alerted mostly where the hand-made configs did.
+  The run log and the tuned config's header say which engine ran and why; pin one
+  with `--engine search|profile` or `autotune.engine`. A metric that already sets
+  `engine:` is unaffected. The `dtk tune` and platform Autotune buttons follow the
+  same rule.
+
+### Added
+- The `profile` engine now gives the same level-shift `regime` advisory as the
+  search (a concrete `--from <date>` when an off-center shift splits the history).
+
 ## [0.92.0] - 2026-12-11
 
 ### Added

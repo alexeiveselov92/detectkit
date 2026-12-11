@@ -450,3 +450,17 @@ live and replay.
   every `detector_id`.
 - Silently skipping an unknown entry: a typo would leave a block that can never fire,
   so the selector is refused at load.
+
+## 2026-12-11 · Autotune defaults to `engine: auto` (RFC 0003 phase 4)
+
+- **Evidence:** Case C-002 re-run on fresh history (9 weeks, 8 metrics, no labels;
+  tune on 60 %, judge on the last 3.5 weeks). `search` without labels dropped every
+  seasonal key and went to 6σ: zero alerts on all 8. `profile` kept the keys, raised
+  0–0.6 alerts a week, and 50–100 % of them landed on a hand-config alert.
+- **Decision:** the default is `auto`, not `profile`: labels are exactly what the
+  search optimizes against, so a labeled run keeps it; a `detector_types` list is a
+  search-only constraint and keeps it too. Explicit `engine:` values are untouched.
+- **Kept:** the `regime` advisory now runs in both engines (shared helper), so the
+  switch drops no hint the user had.
+- **Known gap:** `profile` is quieter than the hand configs (0.3–2.3 a week). The
+  budget (`alert_budget_per_week`) is the knob; not changed without labels to judge.

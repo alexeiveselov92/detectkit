@@ -292,24 +292,43 @@ See [Detector Identity and
 Recomputation](detectors.md#detector-identity-and-recomputation) for why this is
 needed.
 
+## Which Engine Runs: `engine: auto`
+
+There are two engines, and by default (`engine: auto`, since v0.93.0) detectkit picks
+one per run:
+
+| The run has… | `auto` runs | Why |
+|---|---|---|
+| no labeled incidents (most metrics) | `profile` | built for the no-label case (below) |
+| labeled incidents (`incidents/<metric>/` or `--incidents`) | `search` | it scores every candidate against the labels |
+| an `autotune.detector_types` restriction | `search` | only the search honors that list |
+
+The run log and the tuned config's header say which engine ran and why
+(`ENGINE: engine auto → profile: no labels`). Pin one with `--engine search|profile` or
+`autotune: {engine: …}`. Until v0.93.0 the default was `search`; a metric that set
+`engine:` explicitly is unaffected.
+
 ## The `profile` Engine: Built for Metrics Without Labels
 
-Most monitored metrics have no incident labels. The default `search` engine falls
-back to a heuristic objective on them, and it measured badly there. On
-product-shaped series it caught 8 % of incidents and dropped the seasonal keys
-that matter: its window is capped by the cross-validation budget, below what any
-seasonal group needs (see `benchmarks/README.md`, "Autotune audit").
-`--engine profile` (RFC 0003) is built from the no-label case instead:
+Most monitored metrics have no incident labels. The `search` engine falls back to a
+heuristic objective on them, and it measured badly there. On product-shaped series
+it caught 8 % of incidents and dropped the seasonal keys that matter: its window is
+capped by the cross-validation budget, below what any seasonal group needs (see
+`benchmarks/README.md`, "Autotune audit"). On real production series with no labels
+it dropped the keys on every metric and settled on 6σ thresholds that raised no
+alert in 3.5 held-out weeks. The `profile` engine (RFC 0003) is built from the
+no-label case instead, and `auto` runs it whenever there are no labels:
 
 ```bash
-dtk autotune --select orders --engine profile
+dtk autotune --select orders                    # auto → profile without labels
+dtk autotune --select orders --engine profile   # pinned
 ```
 
 Or set it once in the metric:
 
 ```yaml
 autotune:
-  engine: profile
+  engine: profile              # or auto (the default) / search
   alert_budget_per_week: 0.5   # excess alerts/week the threshold may add (default 0.5)
 ```
 
@@ -372,7 +391,7 @@ autotune:
   fixed_params: {window_size: 4320}  # pin hyperparameters (excluded from the search)
   folds: 5                           # number of walk-forward folds
   max_history: 50000                 # cap training points
-  engine: search                     # search (default) | profile — see above
+  engine: auto                       # auto (default) | search | profile — see above
   alert_budget_per_week: 0.5         # profile engine: excess alerts/week the threshold may add
 ```
 

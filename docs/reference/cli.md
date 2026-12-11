@@ -737,8 +737,10 @@ dtk run --select api_error_rate --steps load --from "2026-01-01"
 
 ##### `--engine` (optional)
 
-`search` (default) or `profile` (RFC 0003). `search` is the cross-validated grid
-search. `profile` is built for metrics without labels: it chooses the seasonal
+`auto` (default), `search` or `profile` (RFC 0003). `auto` runs `profile` when the
+run has no labeled incidents and `search` when it has them (or when the metric
+restricts `autotune.detector_types`); the run log names the choice and why. `search`
+is the cross-validated grid search. `profile` is built for metrics without labels: it chooses the seasonal
 keys label-free, uses `mad` in `seasonality_mode: baseline` (or `autoreg` when no
 key helps), and calibrates the threshold to the metric's
 `autotune.alert_budget_per_week` (default 0.5). That budget counts the excess

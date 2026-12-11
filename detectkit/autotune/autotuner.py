@@ -9,7 +9,7 @@ from __future__ import annotations
 import contextlib
 import logging
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -298,8 +298,53 @@ def run_autotune_engine(
     """Run the configured engine (the command↔engine entry point).
 
     ``settings.engine == "profile"`` runs :mod:`detectkit.autotune.profile_engine`;
-    anything else builds an :class:`AutoTuner` (the cross-validated search).
+    ``"search"`` builds an :class:`AutoTuner` (the cross-validated search);
+    ``"auto"`` (the default, RFC 0003 phase 4) picks one by :func:`resolve_engine`.
     """
+    engine, reason = resolve_engine(settings, ground_truth)
+    if engine != settings.engine:
+        settings = replace(settings, engine=engine)
+    result = _run_engine(
+        metric_name=metric_name,
+        data=data,
+        ground_truth=ground_truth,
+        interval_seconds=interval_seconds,
+        settings=settings,
+        on_stage=on_stage,
+    )
+    if reason:
+        result.decision_log.insert(
+            0, {"stage": "engine", "message": f"engine auto → {engine}: {reason}", "fields": {}}
+        )
+    return result
+
+
+def resolve_engine(settings: TuneSettings, ground_truth: GroundTruth) -> tuple[str, str | None]:
+    """The engine to run, and why when it was chosen automatically.
+
+    ``auto`` runs the label-free ``profile`` engine unless the run has labels (the
+    ``search`` engine scores candidates against them) or the metric restricts
+    ``detector_types``, a constraint only the search honors. An explicit engine is
+    returned as is, with no reason.
+    """
+    if settings.engine != "auto":
+        return settings.engine, None
+    if ground_truth.mode == TuneMode.SUPERVISED:
+        return "search", "labeled incidents to score against"
+    if settings.allowed_detector_types:
+        return "search", "detector_types is set (only the search honors it)"
+    return "profile", "no labels"
+
+
+def _run_engine(
+    *,
+    metric_name: str,
+    data: dict[str, np.ndarray],
+    ground_truth: GroundTruth,
+    interval_seconds: int,
+    settings: TuneSettings,
+    on_stage: Callable[[str, str], None] | None,
+) -> AutoTuneResult:
     if settings.engine == "profile":
         from detectkit.autotune.profile_engine import run_profile_engine  # noqa: PLC0415
 

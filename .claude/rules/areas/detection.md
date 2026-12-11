@@ -262,7 +262,14 @@ cockpit and on the command line are the same computation). Stages
 
 **The `profile` engine (RFC 0003 phase 2)** is a second engine behind the same seam.
 `run_autotune_engine` dispatches on `TuneSettings.engine`, which comes from
-`autotune.engine` / `--engine` (default `search`). It lives in `profile_engine.py`,
+`autotune.engine` / `--engine`. The default is **`auto`** (phase 4, v0.93.0):
+`autotuner.resolve_engine` picks `profile` without labels and `search` with labeled
+incidents or an `allowed_detector_types` restriction (only the search honors it); an
+explicit engine passes through. An auto choice leads the decision log as an `engine`
+entry (`ENGINE` in both config headers; the CLI echoes it). The level-shift `regime`
+advisory is shared (`window_select.regime_advisory`): the search logs it when the
+trend test reads stationary, the profile engine always checks. It lives in
+`profile_engine.py`,
 with `key_select.py` and `alert_sim.py` beside it, and it is built for metrics
 **without labels**:
 - **Profile.** The value type picks a transform.

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from detectkit.autotune._base import AutoTuneError, _AutoTuneBase
 from detectkit.autotune._types import ScoringMetric, TuneMode
-from detectkit.autotune.autotuner import AutoTuner, run_autotune_engine
+from detectkit.autotune.autotuner import AutoTuner, resolve_engine, run_autotune_engine
 from detectkit.autotune.config_emitter import compute_run_id, emit_tuned_config
 from detectkit.autotune.labels import (
     GroundTruth,
@@ -38,5 +38,6 @@ __all__ = [
     "emit_tuned_config",
     "parse_incident_labels",
     "parse_labels_file",
+    "resolve_engine",
     "run_autotune_engine",
 ]

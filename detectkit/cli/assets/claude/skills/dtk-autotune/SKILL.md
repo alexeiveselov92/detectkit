@@ -171,13 +171,14 @@ dtk autotune --select <name>
 # Supervised — point at a specific labels file or set explicitly:
 dtk autotune --select <name> --incidents incidents/<name>.yml
 
-# No labels anywhere (most metrics) — prefer the label-free profile engine:
-dtk autotune --select <name> --engine profile
+# No labels anywhere (most metrics) — the default engine (auto) runs the
+# label-free profile engine by itself:
+dtk autotune --select <name>
 # (it picks the seasonal keys itself, uses mad in seasonality_mode baseline or
 #  autoreg, and calibrates the threshold to ≤ 0.5 excess alerts/week by default)
 
-# Unsupervised with the default search engine (heuristic objective):
-dtk autotune --select <name>
+# Force the cross-validated grid search without labels (rarely better):
+dtk autotune --select <name> --engine search
 ```
 
 `dtk autotune` reads the metric's **already-loaded** datapoints. If there are

@@ -72,7 +72,7 @@ def test_autotune_from_data_unsupervised():
         data=_series(),
         labels=IncidentLabels([], []),
         interval_seconds=3600,
-        autotune_cfg=AutoTuneConfig(folds=3),
+        autotune_cfg=AutoTuneConfig(folds=3, engine="search"),
     )
     assert isinstance(result, AutoTuneResult)
     assert result.mode == TuneMode.UNSUPERVISED.value

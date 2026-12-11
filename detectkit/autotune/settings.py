@@ -68,8 +68,9 @@ class TuneSettings:
     max_history: int | None = None
 
     # Engine (RFC 0003): "search" = this grid + CV; "profile" = label-free keys,
-    # a baseline-seasonality recipe, a threshold calibrated to an alert budget.
-    engine: str = "search"
+    # a baseline-seasonality recipe, a threshold calibrated to an alert budget;
+    # "auto" (the default since phase 4) = profile without labels, else search.
+    engine: str = "auto"
     alert_budget_per_week: float = 0.5  # excess alerts/week over the highest threshold's
     alert_direction: str | None = None  # the alerting direction the budget counts
     profile_threshold_grid: tuple[float, ...] = (3.0, 3.5, 4.0, 5.0, 6.0)

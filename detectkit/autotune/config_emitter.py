@@ -21,6 +21,7 @@ from detectkit.utils.json_utils import json_dumps_sorted
 
 _RULE = "# " + "─" * 61
 _STAGE_LABELS = {
+    "engine": "ENGINE",
     "seasonality": "SEASONALITY",
     "detector_select": "DETECTOR",
     "regime": "REGIME",
@@ -154,7 +155,7 @@ def _build_comments(result: AutoTuneResult, source_label: str, run_id: str) -> s
         lines.append("#")
         for entry in result.decision_log:
             stage, message = entry.get("stage", ""), entry.get("message", "")
-            if stage in ("profile", "recipe", "backtest") or (
+            if stage in ("engine", "regime", "profile", "recipe", "backtest") or (
                 stage in ("keys", "calibrate")
                 and message.startswith(("chosen", "skipped", "pinned", "no ", "only "))
             ):

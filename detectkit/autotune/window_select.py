@@ -147,7 +147,12 @@ def detect_level_shift(tuner: _AutoTuneBase) -> tuple[bool, float, int]:
     is ``True`` only when the strongest step clears :data:`_SHIFT_SIGMA_BAR`
     within-regime sigmas.
     """
-    v = np.asarray(tuner.data["value"], dtype=float)
+    return level_shift(tuner.data["value"])
+
+
+def level_shift(values: np.ndarray) -> tuple[bool, float, int]:
+    """:func:`detect_level_shift` over a bare value array (no tuner needed)."""
+    v = np.asarray(values, dtype=float)
     n = int(v.size)
     min_side = max(4, int(n * _SHIFT_MIN_SIDE_FRAC))
     if n < _SHIFT_MIN_POINTS or n - 2 * min_side < 1:
@@ -169,6 +174,30 @@ def detect_level_shift(tuner: _AutoTuneBase) -> tuple[bool, float, int]:
         if sigmas > best_sigmas:
             best_sigmas, best_idx = sigmas, s
     return (best_sigmas >= _SHIFT_SIGMA_BAR, min(best_sigmas, 99.0), best_idx)
+
+
+def regime_advisory(
+    values: np.ndarray, timestamps: np.ndarray
+) -> tuple[str, dict[str, object]] | None:
+    """The ``regime`` decision-log entry for a large off-center level shift, or None.
+
+    Shared by both engines: the message names a concrete ``--from <date>`` mapped
+    from the boundary index. Advisory only; it changes no chosen parameter.
+    """
+    found, sigmas, idx = level_shift(values)
+    if not found:
+        return None
+    n = int(len(timestamps))
+    from_date = str(np.datetime64(timestamps[idx], "D"))
+    pct = round(idx / n * 100) if n else 0
+    message = (
+        f"series reads stationary, but a large level shift (~{sigmas:.1f}σ "
+        f"within-regime) sits ~{pct}% in, around {from_date} — the midpoint "
+        "trend test misses an off-center shift, so the baseline may average "
+        f"two regimes. If the earlier regime is stale, re-tune with "
+        f"`--from {from_date}` (or set `autotune.max_history`)."
+    )
+    return message, {"shift_sigmas": round(sigmas, 2), "shift_at": from_date}
 
 
 def half_life_grid(window_size: int, min_samples: int) -> list[int]:

@@ -1,6 +1,6 @@
 # RFC 0003 · Autotune v2: built for no labels — choose keys, size the lookback, stop searching
 
-**Status:** In progress (phase 4) — phases 0–3 shipped in v0.68.0 ✅ 2026-11-29 · **Epic:** — · **Cases:** C-002
+**Status:** Shipped — phases 0–3 in v0.68.0 ✅ 2026-11-29, phase 4 in v0.93.0 ✅ 2026-12-11 · **Epic:** — · **Cases:** C-002
 
 ## Problem
 
@@ -203,4 +203,14 @@ the end.
   This becomes the **headline** of those screens, replacing the label-based recall /
   false-alert rate that leads today (see RFC 0001 phase 4). Without labels those
   numbers say nothing, and labels are the rare case.
-- [ ] Phase 4 — switch the default engine once the exported cases agree.
+- [x] Phase 4 — switch the default engine once the exported cases agree. ✅ 2026-12-11
+  (v0.93.0). Case C-002's 8 real production series (10-minute, 9 weeks; no labels),
+  each engine tuned on the first 60 % and judged on the last 3.5 weeks against the
+  hand configs: `search` dropped the seasonal keys on all 8 and settled on 6σ, so it
+  raised **no alert at all**; `profile` kept the hour key (× day of week on 3) and
+  raised 0–0.6 alerts a week, 50–100 % of them on a hand-config alert where it fired.
+  The hand configs are louder (0.3–2.3 a week), so `profile` is the quieter reading
+  of the same incidents, never the silent one. The default became **`auto`**:
+  `profile` without labels, `search` with labeled incidents (its home ground) or a
+  `detector_types` restriction (a search-only constraint). The `regime` advisory
+  moved to a shared helper so `profile` keeps the `--from` hint.

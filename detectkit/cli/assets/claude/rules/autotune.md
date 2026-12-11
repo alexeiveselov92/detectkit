@@ -83,12 +83,15 @@ ratios to choose.
 ## Command
 
 ```bash
-dtk autotune --select <sel> [--engine search|profile] [--incidents FILE] [--scoring METRIC] \
+dtk autotune --select <sel> [--engine auto|search|profile] [--incidents FILE] [--scoring METRIC] \
              [--from DATE] [--to DATE] [--profile NAME] [--force] [--dry-run] [--report]
 ```
 
-- `--engine profile` (or `autotune: {engine: profile}`) is the engine for metrics
-  **without labels**, which is most of them:
+- **The engine is picked per run by default** (`engine: auto`, v0.93.0): `profile`
+  when there are no labels, `search` when there are labeled incidents or an
+  `autotune.detector_types` restriction. The run log and the tuned config's header
+  say which ran and why; `--engine` / `autotune.engine` pins one.
+- `profile` is the engine for metrics **without labels**, which is most of them:
   - **Keys:** the seasonal keys are chosen label-free, from every seasonality column
     in the loaded data, built-in or query. A key is kept only if it predicts
     held-out values ≥ 5 % better, consistently. A twin key that splits the series

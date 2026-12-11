@@ -118,7 +118,7 @@ def _run(data):
         data=data,
         ground_truth=gt,
         interval_seconds=3600,
-        settings=TuneSettings(),
+        settings=TuneSettings(engine="search"),
     )
 
 
@@ -156,3 +156,27 @@ def test_engine_silent_when_midpoint_test_already_detects_the_shift():
     # redundant — the engine already prefers a fresher window).
     result = _run(_series(shift_at=int(1600 * 0.65)))
     assert not [e for e in result.decision_log if e["stage"] == "regime"]
+
+
+def test_profile_engine_emits_the_same_regime_advisory():
+    # RFC 0003 phase 4: auto runs the profile engine without labels, so it must not
+    # lose the --from hint the search engine gives; it lands in its config header too.
+    gt = IncidentLabels([], []).to_ground_truth(_series(shift_at=240)["timestamp"], 3600)
+    result = run_autotune_engine(
+        metric_name="demo",
+        data=_series(shift_at=240),
+        ground_truth=gt,
+        interval_seconds=3600,
+        settings=TuneSettings(engine="profile"),
+    )
+    regime = [e for e in result.decision_log if e["stage"] == "regime"]
+    assert len(regime) == 1 and re.search(r"--from \d{4}-\d{2}-\d{2}", regime[0]["message"])
+    orig = MetricConfig(name="demo", interval="1h", query="SELECT 1")
+    _out, text, _rid = emit_tuned_config(
+        original_config=orig,
+        original_path=Path("metrics/demo.yml"),
+        result=result,
+        project_root=Path("."),
+        run_id=compute_run_id(result),
+    )
+    assert "# REGIME" in text

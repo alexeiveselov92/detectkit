@@ -261,11 +261,11 @@ def run(
 )
 @click.option(
     "--engine",
-    type=click.Choice(["search", "profile"]),
+    type=click.Choice(["auto", "search", "profile"]),
     default=None,
-    help="search (grid + cross-validation, the default) or profile (label-free keys, a "
-    "baseline-seasonality recipe, a threshold calibrated to an alert budget); overrides "
-    "the metric's autotune.engine",
+    help="auto (the default: profile without labels, search with labels), search (grid + "
+    "cross-validation) or profile (label-free keys, a baseline-seasonality recipe, a "
+    "threshold calibrated to an alert budget); overrides the metric's autotune.engine",
 )
 @click.option(
     "--report",

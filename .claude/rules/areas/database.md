@@ -145,7 +145,9 @@ metric's `source_profile`. `ProfileConfig` splits the types into
 while the new `create_source_manager()` (on both `ProfileConfig` and
 `ProfilesConfig`, keyed by profile name) is the pool's construction seam
 (`orchestration/task_manager/_base.py`) — it routes a full type through
-`create_manager()` and a source-only type to its dedicated source manager.
+`create_manager(ensure_locations=False)` (a source runs no DDL, so a read-only
+warehouse user connects — v0.93.1; a DuckDB/SQLite source file opens read-only)
+and a source-only type to its dedicated source manager.
 
 - `snowflake_manager.py` (`SnowflakeSourceManager`, extra `[snowflake]` →
   `snowflake-connector-python`) — the first source-only backend. Eager connect

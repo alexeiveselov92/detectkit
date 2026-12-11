@@ -812,6 +812,34 @@ def mcp(project_dir: str | None, select: str, profile: str | None) -> None:
     help="Request header carrying the person's identity, set by the gateway",
 )
 @click.option(
+    "--identity-jwt-header",
+    envvar="DTK_SERVE_IDENTITY_JWT_HEADER",
+    help="Header with the sign-in proxy's signed identity assertion (the browser path), "
+    "e.g. Cf-Access-Jwt-Assertion",
+)
+@click.option(
+    "--identity-jwks-url",
+    envvar="DTK_SERVE_IDENTITY_JWKS_URL",
+    help="Where the proxy publishes the keys that sign the assertion (JWKS, https)",
+)
+@click.option(
+    "--identity-audience",
+    envvar="DTK_SERVE_IDENTITY_AUDIENCE",
+    help="The audience the assertion must carry (the proxy's id for this app)",
+)
+@click.option(
+    "--identity-issuer",
+    envvar="DTK_SERVE_IDENTITY_ISSUER",
+    help="The issuer the assertion must carry (optional)",
+)
+@click.option(
+    "--identity-claim",
+    default="email",
+    show_default=True,
+    envvar="DTK_SERVE_IDENTITY_CLAIM",
+    help="The assertion claim naming the person",
+)
+@click.option(
     "--tool-timeout",
     default=60.0,
     show_default=True,
@@ -883,6 +911,11 @@ def serve(
     profile: str | None,
     select: str,
     identity_header: str | None,
+    identity_jwt_header: str | None,
+    identity_jwks_url: str | None,
+    identity_audience: str | None,
+    identity_issuer: str | None,
+    identity_claim: str,
     tool_timeout: float,
     overview_refresh: float,
     insecure_no_auth: bool,
@@ -912,6 +945,10 @@ def serve(
     --config-writes pr adds config proposals: each change becomes a pull request
     on --git-repo, opened by a bot (DTK_SERVE_GIT_TOKEN) naming the requester.
 
+    For browsers, put a sign-in proxy in front and pass --identity-jwt-header with
+    --identity-jwks-url and --identity-audience: a request carrying the proxy's
+    verified assertion needs no bearer, and the person comes from the assertion.
+
     Examples:
         DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0
 
@@ -926,6 +963,11 @@ def serve(
         profile=profile,
         select=select,
         identity_header=identity_header,
+        identity_jwt_header=identity_jwt_header,
+        identity_jwks_url=identity_jwks_url,
+        identity_audience=identity_audience,
+        identity_issuer=identity_issuer,
+        identity_claim=identity_claim,
         tool_timeout=tool_timeout,
         overview_refresh=overview_refresh,
         insecure_no_auth=insecure_no_auth,

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.90.0] - 2026-12-11
+
+### Added
+- **Browser sign-in for `dtk serve`** (RFC 0001 phase 4e). Put a sign-in proxy in front
+  (Cloudflare Access, Google Cloud IAP, Pomerium, …) and pass `--identity-jwt-header`,
+  `--identity-jwks-url` and `--identity-audience` (optionally `--identity-issuer`,
+  `--identity-claim`). A request whose signed assertion verifies needs no bearer, and
+  the person comes from the assertion, replacing anything sent in `--identity-header`.
+  An assertion that does not verify is a 401, never a fallback to the bearer. The
+  bearer path for the MCP gateway and scripts is unchanged. The `serve` extra now
+  names `pyjwt[crypto]` (already a dependency of `mcp`).
+
 ## [0.89.0] - 2026-12-11
 
 ### Added

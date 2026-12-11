@@ -7,7 +7,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.89.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.89.0`.
+- **Released: v0.90.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.90.0`.
   Each tag went on a green `main` (scripted: merge → main CI green → tag → publish → PyPI).
 - **RFC 0002 (anomaly correlation) is fully shipped**: lineage, events, learned links,
   the lint, and alert grouping within a run, across runs, and its reads.
@@ -15,7 +15,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   fields behave as before. No `detector_id` changed, and no existing `alert_config_id`
   changed.
 
-## What shipped this session (v0.77.1 – v0.89.0)
+## What shipped this session (v0.77.1 – v0.90.0)
 
 - **v0.77.1 · #200.** A run that sees no fresh detection since the last alert is no
   longer a recovery. Before, it reset the cooldown and re-alerted, or sent a false
@@ -52,6 +52,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   proposal (PR or in place), admin Delete, `stop_job`, an Audit tab.
 - **v0.89.0 · the tune cockpit on the platform** (4d): `/tune/{p}/{m}`; Apply and Save
   incidents go through the config store, Run autotune is a polled job.
+- **v0.90.0 · browser sign-in** (4e): a sign-in proxy's signed assertion (JWKS +
+  audience) replaces the bearer for browsers; a bad one is a 401.
 
 ## How it was verified
 
@@ -83,19 +85,18 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 | Workstream | Status | Where |
 |---|---|---|
 | Real-data check: events, links, lint, grouping/incidents, detector scope on prod state | Waits on the author | private STATE |
-| RFC 0001 4e browser identity | Next queue | `docs/rfcs/0001-hosted-control-plane.md` |
+| RFC 0001 done through 4e; next: a real deployment behind a proxy | Waits on the author | `docs/rfcs/0001-hosted-control-plane.md` |
 | RFC 0003 phase 4 · make `--engine profile` the default | Waits for real use | `docs/rfcs/0003-autotune-v2-profiles.md` |
 | #144 Trino source-only backend; #133 SQLite WAL state store | Backlog | issues |
 | Moving production state behind the gateway: **no state copy**. Reprocess on PostgreSQL with `--steps load,detect`, and switch the schedule when nothing is alerting. | Waits on the author | private STATE |
 
 ## The next step
 
-1. **RFC 0001 4e: the browser identity** (open question 1: the front proxy's verified
-   header) and the end of the bearer-only browser path.
+1. **Backlog:** #144 (Trino source-only backend, on the Snowflake/BigQuery seam), then
+   #133 (SQLite WAL state store; settle the schema model first). RFC 0001 is complete
+   through 4e.
 2. **Production:** lineage + alert grouping are live (private STATE); watch the first
    grouped message.
-3. Backlog when there is a gap: #144 (Trino, on the Snowflake/BigQuery seam), then #133
-   (settle the SQLite schema model first).
 
 ## Open issues
 

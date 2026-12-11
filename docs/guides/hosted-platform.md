@@ -232,13 +232,49 @@ report in the detail view. Every number on it comes from [`/api/v1`](#http-api-a
     then.
 - **`?window=`** (`24h`, `7d`, `30d`, `90d`, `all`; default `7d`) picks the window.
   Changing it updates the address, so a link reopens the same view.
-- **Auth.** The page sits behind the same bearer token as `/mcp` and `/api/v1`, and
-  so do the reads it makes. A browser can't add that header by itself: put the
-  service behind a proxy that authenticates people and adds the bearer and the
-  identity header to every request. Each page load and each read is logged with
-  that identity. For a trial on your own machine,
-  `dtk serve --insecure-no-auth --allow-local-state` and open
+- **Auth.** The page sits behind the same gate as `/mcp` and `/api/v1`, and so do
+  the reads it makes. A browser can't add the bearer by itself, so for people use a
+  sign-in proxy and its signed assertion: see [Browser sign-in](#browser-sign-in).
+  Each page load and each read is logged with the person. For a trial on your own
+  machine, `dtk serve --insecure-no-auth --allow-local-state` and open
   `http://127.0.0.1:8000/ui`.
+
+### Browser sign-in
+
+Put a sign-in proxy in front of `dtk serve`: Cloudflare Access, Google Cloud IAP,
+Pomerium, or any proxy that adds a **signed JWT** naming the person to every request
+it forwards. detectkit has no sign-in code of its own. It verifies that assertion:
+
+```bash
+DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
+  --identity-header X-User-Email \
+  --identity-jwt-header Cf-Access-Jwt-Assertion \
+  --identity-jwks-url https://myteam.cloudflareaccess.com/cdn-cgi/access/certs \
+  --identity-audience <the application's AUD tag> \
+  --enable-writes --config-writes pr ...
+```
+
+- A request with a valid assertion needs **no bearer**. The person is the assertion's
+  `email` claim (`--identity-claim` to pick another). It replaces anything the request
+  sent in `--identity-header`, so nobody can name someone else.
+- The assertion must be signed by a key from `--identity-jwks-url` (asymmetric
+  algorithms only; the keys are cached and refetched for an unknown key id), carry
+  `--identity-audience`, carry `--identity-issuer` when you set it, and not be
+  expired (30 s of clock leeway).
+- A request with an assertion that does not verify gets `401`, even if it also carries
+  the bearer. It never falls back to the bearer path.
+- The bearer path is unchanged: the MCP gateway and scripts keep sending
+  `DTK_SERVE_MCP_TOKEN` and the identity header.
+
+| Proxy | `--identity-jwt-header` | `--identity-jwks-url` | `--identity-audience` | `--identity-issuer` |
+|---|---|---|---|---|
+| Cloudflare Access | `Cf-Access-Jwt-Assertion` | `https://<team>.cloudflareaccess.com/cdn-cgi/access/certs` | the application's AUD tag | `https://<team>.cloudflareaccess.com` |
+| Google Cloud IAP | `X-Goog-Iap-Jwt-Assertion` | `https://www.gstatic.com/iap/verify/public_key-jwk` | `/projects/<number>/global/backendServices/<id>` | `https://cloud.google.com/iap` |
+| Pomerium | `X-Pomerium-Jwt-Assertion` | `https://<route host>/.well-known/pomerium/jwks.json` | the route's host | the authenticate service URL |
+
+Keep `dtk serve` reachable only through the proxy and the MCP gateway. The assertion
+proves who signed in at the proxy. The network policy proves that the request came
+through it.
 
 ### A big project opens at once (`--overview-refresh`)
 
@@ -471,6 +507,11 @@ Everything comes from flags or environment variables. None of it lives in
 | `--profile` | `DTK_SERVE_PROFILE` | each project's `default_profile` | the state profile |
 | `--select` | `DTK_SERVE_SELECT` | `*` | the metrics each project exposes |
 | `--identity-header` | `DTK_SERVE_IDENTITY_HEADER` | none | |
+| `--identity-jwt-header` | `DTK_SERVE_IDENTITY_JWT_HEADER` | none | the sign-in proxy's assertion header ([Browser sign-in](#browser-sign-in)) |
+| `--identity-jwks-url` | `DTK_SERVE_IDENTITY_JWKS_URL` | none | the proxy's signing keys (https) |
+| `--identity-audience` | `DTK_SERVE_IDENTITY_AUDIENCE` | none | the audience the assertion must carry |
+| `--identity-issuer` | `DTK_SERVE_IDENTITY_ISSUER` | none | the issuer it must carry (optional) |
+| `--identity-claim` | `DTK_SERVE_IDENTITY_CLAIM` | `email` | the claim naming the person |
 | `--tool-timeout` | `DTK_SERVE_TOOL_TIMEOUT` | `60` | seconds |
 | `--overview-refresh` | `DTK_SERVE_OVERVIEW_REFRESH` | `0` (off) | seconds between cache passes (≥ 1) |
 | — | `DTK_SERVE_MCP_TOKEN` | **required** | the gateway's bearer |

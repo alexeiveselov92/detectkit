@@ -477,6 +477,10 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
   (`…/jobs/run`, `…/unlock/preview` → `…/unlock`, `…/metrics/{m}/proposals`, …) with
   a JSON body. The roles, confirmation tokens and audit are the same as over MCP.
   `GET …/audit` lists the audit log (operator).
+- For people in a browser, put a sign-in proxy in front (Cloudflare Access, Google
+  IAP, Pomerium) and pass `--identity-jwt-header` with `--identity-jwks-url` and
+  `--identity-audience`: a request whose signed assertion verifies needs no bearer,
+  and the person comes from it. A bad assertion is a 401.
 - `/ui/{project}` serves the `dtk ui` overview. With `--enable-writes` it shows the
   viewer's role and offers what that role may do: run and stop your own job (editor),
   unlock, the alert step and the Audit tab (operator), clean (admin). With

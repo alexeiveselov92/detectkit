@@ -298,7 +298,8 @@ detail, not a redesign.
 
 ## Open questions
 
-1. **The browser's sign-in** (deferred to the last phase). Two options:
+1. **The browser's sign-in.** ✅ Settled in 4e: the front proxy signs people in and
+   detectkit verifies its signed assertion. Two options were:
    - the front proxy or gateway signs people in and forwards a verified identity header
      (the preferred shape: no sign-in code in detectkit);
    - detectkit signs people in itself through OIDC.
@@ -431,8 +432,12 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
       answers with a `poll_url`; the cockpit polls `GET …/tune/autotune/{job}`, whose
       done answer is `tuning.payload.reseed_from_advisory` (the localhost `/autotune`
       shape), then re-seeds the knobs.
-  - [ ] **4e · The browser identity** per open question 1 (the front proxy's
-    verified header first), and the end of the bearer-only browser path.
+  - [x] **4e · The browser identity.** ✅ 2026-12-11 (v0.90.0). Open question 1 settled
+    on the proxy's shape: `--identity-jwt-header` + `--identity-jwks-url` +
+    `--identity-audience` (+ `--identity-issuer`, `--identity-claim`). The gate
+    (`serve/identity.py`, PyJWT) verifies the assertion off the event loop; a valid
+    one passes without the bearer and its claim replaces the identity header; an
+    invalid one is a 401, never a bearer fallback. No OIDC client in detectkit.
   - **Label-free headline metrics (maintainer, 2026-11-28)** — ✅ in `dtk ui` and the
     MCP status tools (`control/health.py`); the platform's own web inherits them. Today's overview and the
     tune cockpit's HUD lead with recall / false-alert rate / reviewed. Those numbers

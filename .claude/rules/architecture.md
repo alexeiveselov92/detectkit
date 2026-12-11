@@ -299,10 +299,11 @@ so they stay discoverable.
 
 ## Roadmap & known gaps
 
-- **Vectorize `WindowedStatDetector.detect()`** — points are scored in a Python
-  loop. Fine for incremental runs, slow for large historical backfills; numpy
-  rolling-window operations are the main performance opportunity. (The same
-  applies, more acutely, to `AutoregDetector`'s per-point refit.)
+- **Detection speed** — the windowed detectors run batched and skip the
+  stripped context (v0.94.0, see the detection area rule). What remains:
+  `AutoregDetector`'s per-point refit (a third of a `search` autotune), the
+  per-point `DetectionResult` construction autotune pays for on every candidate,
+  and speculative clamp blocks that restart on every flag.
 - **Advanced detectors** — Prophet and TimesFM integrations are planned (the
   optional extras are already reserved in `pyproject.toml`).
 - **`benchmarks/`** (top-level, dev tooling, not in the wheel) — the

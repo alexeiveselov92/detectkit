@@ -57,14 +57,55 @@ def invert_transform(z: float, transform: str | None) -> float:
     return float(max(z, 0.0) / 2.0) ** 2 - 0.375
 
 
+def factorize(values: np.ndarray, n: int) -> tuple[np.ndarray, dict[Any, int]]:
+    """Integer code per element (first-appearance order) + the value → code map.
+
+    Codes follow Python ``==`` / ``hash`` (a dict), exactly like keying a dict
+    by the elements one at a time, but in one comprehension.
+    """
+    mapping: dict[Any, int] = {}
+    items = values[:n].tolist() if isinstance(values, np.ndarray) else list(values)[:n]
+    codes = np.fromiter((mapping.setdefault(v, len(mapping)) for v in items), np.int64, count=n)
+    return codes, mapping
+
+
 def combo_codes(
     seasonality_dict: dict[str, np.ndarray], cols: list[str], n: int
 ) -> tuple[np.ndarray, int]:
-    """Integer code per point for the key combination of *cols* (-1: a key is missing)."""
+    """Integer code per point for the key combination of *cols* (-1: a key is missing).
+
+    Codes are numbered in order of first appearance; the second value is the
+    number of distinct combinations.
+    """
     present = [c for c in cols if c in seasonality_dict]
     codes = np.full(n, -1, dtype=np.int64)
-    if len(present) != len(cols):
+    if len(present) != len(cols) or n == 0:
         return codes, 0
+    missing = np.zeros(n, dtype=bool)
+    combined = np.zeros(n, dtype=np.int64)
+    radix = 1
+    for col in cols:
+        col_codes, mapping = factorize(seasonality_dict[col], n)
+        if None in mapping:
+            missing |= col_codes == mapping[None]
+        radix *= max(len(mapping), 1)
+        if radix >= 2**62:  # too many combinations for one int64 key
+            return _combo_codes_slow(seasonality_dict, cols, n)
+        combined = combined * max(len(mapping), 1) + col_codes
+    keep = np.flatnonzero(~missing)
+    if keep.size == 0:
+        return codes, 0
+    uniq, first, inverse = np.unique(combined[keep], return_index=True, return_inverse=True)
+    rank = np.empty(len(uniq), dtype=np.int64)
+    rank[np.argsort(first, kind="stable")] = np.arange(len(uniq))
+    codes[keep] = rank[inverse.reshape(-1)]
+    return codes, len(uniq)
+
+
+def _combo_codes_slow(
+    seasonality_dict: dict[str, np.ndarray], cols: list[str], n: int
+) -> tuple[np.ndarray, int]:
+    codes = np.full(n, -1, dtype=np.int64)
     mapping: dict[tuple, int] = {}
     arrays = [seasonality_dict[c] for c in cols]
     for i in range(n):
@@ -118,6 +159,80 @@ class BaselineSeasonalityMixin:
         lookback = self.params.get("seasonality_lookback")
         return int(lookback) if lookback is not None else 4 * int(self.params["window_size"])
 
+    def _finish_baseline_point(
+        self,
+        *,
+        timestamp: Any,
+        value: Any,
+        processed: Any,
+        current_z: float,
+        level: float,
+        offset: float,
+        stats: dict[str, float],
+        profile_meta: list[dict[str, Any]],
+        n_valid: int,
+        ess: float | None,
+        slope: float,
+        smoothed_value: Any,
+    ) -> tuple[Any, bool, float, float]:
+        """Band, flag and metadata of one scored baseline point.
+
+        Shared by the per-point loop and the batched path (``_baseline_fast.py``)
+        so both build the same result, metadata key order included. Returns the
+        result, the flag and the transformed-space bounds.
+        """
+        from detectkit.detectors.base import DetectionResult  # noqa: PLC0415
+
+        p = self.params
+        transform = p.get("transform")
+        lo_r, hi_r = self._build_interval(stats, p["threshold"])  # type: ignore[attr-defined]
+        if lo_r > hi_r:
+            lo_r, hi_r = hi_r, lo_r
+        lower, upper = offset + lo_r, offset + hi_r
+        is_anomaly = current_z < lower or current_z > upper
+
+        metadata: dict[str, Any] = {"seasonality_mode": "baseline", "level": level}
+        for name, _kind in self.STATS:  # type: ignore[attr-defined]
+            metadata[f"residual_{name}"] = float(stats[name])
+        metadata["window_size"] = n_valid
+        metadata["seasonal_offsets"] = profile_meta
+        if transform:
+            metadata["transform"] = transform
+        if ess is not None:
+            metadata["ess"] = ess
+        if p.get("detrend") == "linear":
+            metadata["trend_slope_per_point"] = float(slope)
+        if p.get("smoothing") or p.get("input_type") != "values":
+            metadata["preprocessing"] = {
+                "input_type": p.get("input_type", "values"),
+                "smoothing": p.get("smoothing"),
+            }
+            if p.get("smoothing"):
+                metadata["preprocessing"]["smoothed_value"] = float(smoothed_value)
+        if is_anomaly:
+            below = current_z < lower
+            distance = (lower - current_z) if below else (current_z - upper)
+            metadata.update(
+                {
+                    "direction": "below" if below else "above",
+                    "severity": float(
+                        self._severity(current_z - offset, stats, distance)  # type: ignore[attr-defined]
+                    ),
+                    "distance": float(distance),
+                }
+            )
+
+        result = DetectionResult(
+            timestamp=timestamp,
+            value=value,
+            processed_value=processed,
+            is_anomaly=is_anomaly,
+            confidence_lower=invert_transform(lower, transform),
+            confidence_upper=invert_transform(upper, transform),
+            detection_metadata=metadata,
+        )
+        return result, is_anomaly, lower, upper
+
     def _detect_baseline(
         self,
         *,
@@ -127,12 +242,12 @@ class BaselineSeasonalityMixin:
         smoothed_values: np.ndarray,
         seasonality_dict: dict[str, np.ndarray],
         weight_lut: np.ndarray | None,
+        emit_from: int = 0,
     ) -> list[Any]:
         from detectkit.detectors.base import DetectionResult  # noqa: PLC0415
         from detectkit.utils.stats import effective_sample_size  # noqa: PLC0415
 
         p = self.params
-        threshold = p["threshold"]
         window_size = int(p["window_size"])
         min_samples = int(p["min_samples"])
         min_per_group = int(p["min_samples_per_group"])
@@ -157,6 +272,8 @@ class BaselineSeasonalityMixin:
             current_processed = processed_values[i]
             ts = timestamps[i]
             if np.isnan(current_processed) or np.isnan(z[i]):
+                if i < emit_from:
+                    continue
                 reason = "missing_data" if np.isnan(current_processed) else "outside_transform"
                 results.append(
                     DetectionResult(
@@ -173,6 +290,8 @@ class BaselineSeasonalityMixin:
             level_window = work[start:i]
             level_window = level_window[~np.isnan(level_window)]
             if len(level_window) < min_samples:
+                if i < emit_from:
+                    continue
                 results.append(self._insufficient(DetectionResult, ts, current_val, current_processed, len(level_window), min_samples))  # type: ignore[attr-defined]
                 continue
             level = float(np.median(level_window))
@@ -199,6 +318,11 @@ class BaselineSeasonalityMixin:
                         }
                     )
             offset = level + sum(offsets)
+            if i < emit_from:
+                # History only (no stabilization): the residual is all later
+                # points need from it.
+                _record(resid, i, float(z[i]), level, offsets)
+                continue
 
             window = resid[n_comp][start:i]
             valid_mask = ~np.isnan(window)
@@ -215,57 +339,22 @@ class BaselineSeasonalityMixin:
                 slope = self._estimate_slope(window_valid, ages, weights)  # type: ignore[attr-defined]
             for_stats = window_valid + slope * ages if slope != 0.0 else window_valid
             stats = self._compute_stats(for_stats, weights)  # type: ignore[attr-defined]
-            lo_r, hi_r = self._build_interval(stats, threshold)  # type: ignore[attr-defined]
-            if lo_r > hi_r:
-                lo_r, hi_r = hi_r, lo_r
-            lower, upper = offset + lo_r, offset + hi_r
-
-            current_z = float(z[i])
-            is_anomaly = current_z < lower or current_z > upper
-            if stabilization == "clamp" and is_anomaly:
-                work[i] = lower if current_z < lower else upper
-            _record(resid, i, float(work[i]), level, offsets)
-
-            metadata: dict[str, Any] = {"seasonality_mode": "baseline", "level": level}
-            for name, _kind in self.STATS:  # type: ignore[attr-defined]
-                metadata[f"residual_{name}"] = float(stats[name])
-            metadata["window_size"] = int(len(window_valid))
-            metadata["seasonal_offsets"] = profile_meta
-            if transform:
-                metadata["transform"] = transform
-            if weighted:
-                metadata["ess"] = round(effective_sample_size(weights), 1)
-            if detrend == "linear":
-                metadata["trend_slope_per_point"] = float(slope)
-            if p.get("smoothing") or p.get("input_type") != "values":
-                metadata["preprocessing"] = {
-                    "input_type": p.get("input_type", "values"),
-                    "smoothing": p.get("smoothing"),
-                }
-                if p.get("smoothing"):
-                    metadata["preprocessing"]["smoothed_value"] = float(smoothed_values[i])
-            if is_anomaly:
-                below = current_z < lower
-                distance = (lower - current_z) if below else (current_z - upper)
-                metadata.update(
-                    {
-                        "direction": "below" if below else "above",
-                        "severity": float(
-                            self._severity(current_z - offset, stats, distance)  # type: ignore[attr-defined]
-                        ),
-                        "distance": float(distance),
-                    }
-                )
-
-            results.append(
-                DetectionResult(
-                    timestamp=ts,
-                    value=current_val,
-                    processed_value=current_processed,
-                    is_anomaly=is_anomaly,
-                    confidence_lower=invert_transform(lower, transform),
-                    confidence_upper=invert_transform(upper, transform),
-                    detection_metadata=metadata,
-                )
+            result, is_anomaly, lower, upper = self._finish_baseline_point(
+                timestamp=ts,
+                value=current_val,
+                processed=current_processed,
+                current_z=float(z[i]),
+                level=level,
+                offset=offset,
+                stats=stats,
+                profile_meta=profile_meta,
+                n_valid=int(len(window_valid)),
+                ess=round(effective_sample_size(weights), 1) if weighted else None,
+                slope=slope,
+                smoothed_value=smoothed_values[i],
             )
+            if stabilization == "clamp" and is_anomaly:
+                work[i] = lower if float(z[i]) < lower else upper
+            _record(resid, i, float(work[i]), level, offsets)
+            results.append(result)
         return results

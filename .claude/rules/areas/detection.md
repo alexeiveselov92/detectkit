@@ -103,6 +103,38 @@ in baseline mode, and Apply writes the three params.
 Keep the windowed detectors detector-agnostic: a new statistical detector should
 implement only the three hooks + defaults, never duplicate the pipeline.
 
+**Batched detection (v0.94.0).** `detect()` runs a batched path whenever the
+detector implements `_compute_stats_rows` (the three built-ins do). It returns
+**exactly** what the per-point loop returns: same flags, bounds and metadata, key
+order included, compared with `repr` in `test_detect_batched_parity.py`. The
+loop stays as the reference and the fallback. It runs for a subclass whose
+`_compute_stats` is newer than its batched twin, for ±inf values or NaN
+seasonality keys, and when `DTK_DETECT_LOOP=1` is set.
+- `_windowed_fast.py` (multiplier mode) front-pads the series with
+  `window_size` NaNs, so every row's trailing window is one row of a
+  `sliding_window_view`. Seasonality groups are integer key codes compared with
+  `==`, the same set `create_seasonality_mask` selects. `_baseline_fast.py`
+  computes a block in dependency order: levels, then each component's offsets
+  and residuals (block rows included), then the residual-window statistics.
+- `_rowstats.py` holds the exact row-wise twins of `utils/stats.py`. Rows are
+  grouped by member count, so each group compacts to a contiguous `(k, n)`
+  array whose row-wise stable `argsort`, `cumsum` and pairwise `sum` repeat the
+  1-D float operations. `np.interp` is emulated with its own C formula. Uniform
+  weights use `np.partition` (rows holding `-0.0` take the 1-D helper, because
+  a partition doesn't order signed zeros). Scalar `x ** 2` (C `pow`) can differ
+  from an array square in the last bit, so the effective sample size squares
+  per row. A reduction over a stride-0 broadcast may reorder its additions, so
+  shared weights are normalized once as 1-D.
+- `stabilization: clamp` is sequential. A block is speculative: it is accepted
+  up to and including its first flagged row, that row's clamp is written back,
+  and the next block starts after it. Blocks grow while no row is flagged.
+- **`score_from`.** The detect step sets `data["score_from"]` to the first
+  point it keeps. Without stabilization the windowed detectors skip scoring
+  the context before it; baseline mode still records those rows' residuals.
+  The scored points never change, and other detectors ignore the key. A
+  scheduled run of a month-long window went from about 1.2 s of context
+  scoring per metric to about 0.01 s.
+
 `detectkit/detectors/statistical/manual_bounds.py` (`ManualBoundsDetector`) is
 **separate and stateless** — no window, no statistics, just user `lower_bound` /
 `upper_bound` checks (with optional `input_type`). It extends `BaseDetector`

@@ -193,8 +193,8 @@ alerting:
 - **Batch processing** - Handle large datasets efficiently
 - **Incremental loading** - Only load new data
 - **Idempotent operations** - Safe to re-run
-- **numpy-based detectors** - numpy core, no pandas (windowed detectors use a
-  per-point loop — fine incrementally, slower for large backfills)
+- **numpy-based detectors** - numpy core, no pandas; the windowed detectors
+  score whole blocks of windows at once and skip the history they only read
 
 ### Database Support
 
@@ -467,9 +467,12 @@ alerting:
 ## Performance
 
 Detectors are fast enough for routine incremental runs, so choose primarily on
-accuracy. Note that the windowed detectors (MAD, Z-Score, IQR) use a per-point
-loop, which is fine incrementally but can be slow for large historical
-backfills over big windows.
+accuracy. The windowed detectors (MAD, Z-Score, IQR) score blocks of windows at
+once and don't score the history a run only reads (since v0.94.0), so a scheduled
+run costs about the same for a month-long window as for a day-long one.
+Backfills over big windows still cost O(points × window_size); `stabilization:
+clamp` is the slowest case, because each flagged point changes the windows after
+it.
 
 ## Best Practices
 

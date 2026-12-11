@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 from abc import abstractmethod
 from typing import Any
 
@@ -47,6 +48,8 @@ from detectkit.detectors.statistical._baseline import (
     combo_codes,
     invert_transform,
 )
+from detectkit.detectors.statistical._baseline_fast import FastBaselineMixin
+from detectkit.detectors.statistical._windowed_fast import FastPathUnsupported, FastWindowMixin
 from detectkit.utils.stats import effective_sample_size, weighted_median
 
 logger = logging.getLogger(__name__)
@@ -59,7 +62,9 @@ _DETREND_METHODS = {None, "linear"}
 _STABILIZATION_METHODS = {None, "clamp"}
 
 
-class WindowedStatDetector(BaselineSeasonalityMixin, BaseDetector):
+class WindowedStatDetector(
+    FastWindowMixin, FastBaselineMixin, BaselineSeasonalityMixin, BaseDetector
+):
     """Base class for detectors that compare each point against statistics
     of a trailing window, with optional recency weighting, detrending and
     seasonality-group adjustments.
@@ -559,6 +564,122 @@ class WindowedStatDetector(BaselineSeasonalityMixin, BaseDetector):
                     needed,
                 )
 
+    def _first_emitted_index(self, data: dict[str, Any], timestamps: np.ndarray) -> int:
+        """Index of the first point whose result ``detect()`` returns.
+
+        Points before ``data["score_from"]`` (the detect step's context) are
+        history only. Without stabilization no later result depends on scoring
+        them, so they are skipped — the scored points' results are unchanged.
+        Under ``stabilization`` every point is scored (the flags drive the
+        substituted history), as is everything when ``score_from`` is absent.
+        """
+        score_from = data.get("score_from")
+        if score_from is None or self.params.get("stabilization") or len(timestamps) == 0:
+            return 0
+        before = timestamps.astype("datetime64[ms]") < np.datetime64(score_from, "ms")
+        return len(before) if before.all() else int(np.argmin(before))
+
+    def _use_fast_path(self, z_values: np.ndarray) -> bool:
+        """Whether ``detect()`` runs the batched path (``_windowed_fast.py``).
+
+        It needs the detector's batched statistics hook and finite values well
+        inside the float range (the reference loop handles ±inf). Both paths
+        return identical results; ``DTK_DETECT_LOOP=1`` forces the loop.
+        """
+        if os.environ.get("DTK_DETECT_LOOP") == "1" or not self._batch_supported():
+            return False
+        finite = z_values[~np.isnan(z_values)]
+        return bool(finite.size == 0 or np.abs(finite).max() < 1e300)
+
+    def _finish_point(
+        self,
+        *,
+        timestamp: Any,
+        value: Any,
+        processed: Any,
+        current_z: float,
+        global_stats: dict[str, float],
+        adjusted_stats: dict[str, float],
+        multipliers_applied: list[dict[str, Any]],
+        n_valid: int,
+        ess: float | None,
+        slope: float,
+        n_replaced: int,
+        smoothed_value: Any,
+    ) -> tuple[DetectionResult, bool, float, float]:
+        """Interval, anomaly flag and metadata of one scored point.
+
+        Shared by the per-point loop and the batched path, so both build the
+        same result (and the same metadata key order) from the same statistics.
+        Returns the result, the flag and the (transformed-space) bounds.
+        """
+        threshold = self.params["threshold"]
+
+        # STEP 3: Confidence interval
+        confidence_lower, confidence_upper = self._build_interval(adjusted_stats, threshold)
+        if confidence_lower > confidence_upper:
+            # Seasonality multipliers are applied per-statistic and can
+            # invert a degenerate band; normalize deterministically.
+            confidence_lower, confidence_upper = confidence_upper, confidence_lower
+
+        # STEP 4: Anomaly check on the PROCESSED (and transformed) value
+        is_anomaly = (current_z < confidence_lower) or (current_z > confidence_upper)
+
+        # STEP 5: Metadata
+        metadata: dict[str, Any] = {}
+        for name, _ in self.STATS:
+            metadata[f"global_{name}"] = float(global_stats[name])
+        for name, _ in self.STATS:
+            metadata[f"adjusted_{name}"] = float(adjusted_stats[name])
+        metadata["window_size"] = n_valid
+
+        if ess is not None:
+            metadata["ess"] = ess
+        if self.params.get("detrend") == "linear":
+            metadata["trend_slope_per_point"] = float(slope)
+        if n_replaced:
+            metadata["stabilized_in_window"] = n_replaced
+
+        if self.params.get("smoothing") or self.params.get("input_type") != "values":
+            metadata["preprocessing"] = {
+                "input_type": self.params.get("input_type", "values"),
+                "smoothing": self.params.get("smoothing"),
+            }
+            if self.params.get("smoothing"):
+                metadata["preprocessing"]["smoothed_value"] = float(smoothed_value)
+
+        if self.params.get("seasonality_components") and multipliers_applied:
+            metadata["seasonality_groups"] = multipliers_applied
+        transform = self.params.get("transform")
+        if transform:
+            metadata["transform"] = transform
+
+        if is_anomaly:
+            if current_z < confidence_lower:
+                direction = "below"
+                distance = confidence_lower - current_z
+            else:
+                direction = "above"
+                distance = current_z - confidence_upper
+            metadata.update(
+                {
+                    "direction": direction,
+                    "severity": float(self._severity(current_z, adjusted_stats, distance)),
+                    "distance": float(distance),
+                }
+            )
+
+        result = DetectionResult(
+            timestamp=timestamp,
+            value=value,
+            processed_value=processed,
+            is_anomaly=is_anomaly,
+            confidence_lower=float(invert_transform(confidence_lower, transform)),
+            confidence_upper=float(invert_transform(confidence_upper, transform)),
+            detection_metadata=metadata,
+        )
+        return result, is_anomaly, confidence_lower, confidence_upper
+
     # ------------------------------------------------------------------
     # Detection pipeline
     # ------------------------------------------------------------------
@@ -571,7 +692,6 @@ class WindowedStatDetector(BaselineSeasonalityMixin, BaseDetector):
         seasonality_data = data.get("seasonality_data", np.array([]))
         seasonality_columns = data.get("seasonality_columns", [])
 
-        threshold = self.params["threshold"]
         window_size = self.params["window_size"]
         min_samples = self.params["min_samples"]
         seasonality_components = self.params.get("seasonality_components")
@@ -615,8 +735,19 @@ class WindowedStatDetector(BaselineSeasonalityMixin, BaseDetector):
                 )
 
         weight_lut = self._build_weight_lut(timestamps)
+        emit_from = self._first_emitted_index(data, timestamps)
 
         if baseline:
+            if self._use_fast_path(z_values):
+                return self._detect_baseline_fast(
+                    timestamps=timestamps,
+                    values=values,
+                    processed_values=processed_values,
+                    smoothed_values=smoothed_values,
+                    seasonality_dict=seasonality_dict,
+                    weight_lut=weight_lut,
+                    emit_from=emit_from,
+                )
             return self._detect_baseline(
                 timestamps=timestamps,
                 values=values,
@@ -624,12 +755,28 @@ class WindowedStatDetector(BaselineSeasonalityMixin, BaseDetector):
                 smoothed_values=smoothed_values,
                 seasonality_dict=seasonality_dict,
                 weight_lut=weight_lut,
+                emit_from=emit_from,
             )
+
+        if self._use_fast_path(z_values):
+            try:
+                return self._detect_fast(
+                    timestamps=timestamps,
+                    values=values,
+                    processed_values=processed_values,
+                    smoothed_values=smoothed_values,
+                    z_values=z_values,
+                    seasonality_dict=seasonality_dict,
+                    weight_lut=weight_lut,
+                    emit_from=emit_from,
+                )
+            except FastPathUnsupported:
+                pass  # e.g. NaN seasonality keys: the reference loop below
 
         results: list[DetectionResult] = []
         n_points = len(timestamps)
 
-        for i in range(n_points):
+        for i in range(emit_from, n_points):
             current_val = values[i]
             current_processed = processed_values[i]
             current_z = z_values[i]
@@ -731,15 +878,23 @@ class WindowedStatDetector(BaselineSeasonalityMixin, BaseDetector):
                         entry[f"{name}_multiplier"] = float(multiplier)
                     multipliers_applied.append(entry)
 
-            # STEP 3: Confidence interval
-            confidence_lower, confidence_upper = self._build_interval(adjusted_stats, threshold)
-            if confidence_lower > confidence_upper:
-                # Seasonality multipliers are applied per-statistic and can
-                # invert a degenerate band; normalize deterministically.
-                confidence_lower, confidence_upper = confidence_upper, confidence_lower
-
-            # STEP 4: Anomaly check on the PROCESSED (and transformed) value
-            is_anomaly = (current_z < confidence_lower) or (current_z > confidence_upper)
+            n_replaced = 0
+            if replaced is not None:
+                n_replaced = int(np.count_nonzero(replaced[window_start:i]))
+            result, is_anomaly, confidence_lower, confidence_upper = self._finish_point(
+                timestamp=current_ts,
+                value=current_val,
+                processed=current_processed,
+                current_z=current_z,
+                global_stats=global_stats,
+                adjusted_stats=adjusted_stats,
+                multipliers_applied=multipliers_applied,
+                n_valid=int(len(window_valid)),
+                ess=round(effective_sample_size(weights), 1) if weighted else None,
+                slope=slope,
+                n_replaced=n_replaced,
+                smoothed_value=smoothed_values[i],
+            )
 
             # Stabilization write-back: later windows see this point clamped
             # to the bound it violated, not the anomalous observation.
@@ -749,61 +904,6 @@ class WindowedStatDetector(BaselineSeasonalityMixin, BaseDetector):
                 )
                 replaced[i] = True  # type: ignore[index]
 
-            # STEP 5: Metadata
-            metadata: dict[str, Any] = {}
-            for name, _ in self.STATS:
-                metadata[f"global_{name}"] = float(global_stats[name])
-            for name, _ in self.STATS:
-                metadata[f"adjusted_{name}"] = float(adjusted_stats[name])
-            metadata["window_size"] = int(len(window_valid))
-
-            if weighted:
-                metadata["ess"] = round(effective_sample_size(weights), 1)
-            if detrend == "linear":
-                metadata["trend_slope_per_point"] = float(slope)
-            if replaced is not None:
-                n_replaced = int(np.count_nonzero(replaced[window_start:i]))
-                if n_replaced:
-                    metadata["stabilized_in_window"] = n_replaced
-
-            if self.params.get("smoothing") or self.params.get("input_type") != "values":
-                metadata["preprocessing"] = {
-                    "input_type": self.params.get("input_type", "values"),
-                    "smoothing": self.params.get("smoothing"),
-                }
-                if self.params.get("smoothing"):
-                    metadata["preprocessing"]["smoothed_value"] = float(smoothed_values[i])
-
-            if seasonality_components and multipliers_applied:
-                metadata["seasonality_groups"] = multipliers_applied
-            if transform:
-                metadata["transform"] = transform
-
-            if is_anomaly:
-                if current_z < confidence_lower:
-                    direction = "below"
-                    distance = confidence_lower - current_z
-                else:
-                    direction = "above"
-                    distance = current_z - confidence_upper
-                metadata.update(
-                    {
-                        "direction": direction,
-                        "severity": float(self._severity(current_z, adjusted_stats, distance)),
-                        "distance": float(distance),
-                    }
-                )
-
-            results.append(
-                DetectionResult(
-                    timestamp=current_ts,
-                    value=current_val,
-                    processed_value=current_processed,
-                    is_anomaly=is_anomaly,
-                    confidence_lower=float(invert_transform(confidence_lower, transform)),
-                    confidence_upper=float(invert_transform(confidence_upper, transform)),
-                    detection_metadata=metadata,
-                )
-            )
+            results.append(result)
 
         return results

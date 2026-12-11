@@ -1,4 +1,4 @@
-# State — 10 December 2026
+# State — 11 December 2026
 
 Rewritten entirely by `/close` at the end of every session. Never appended. 150 lines max.
 One screen about the present. History lives in `CHANGELOG.md`, git and the issue tracker,
@@ -7,7 +7,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.93.2** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.93.2` (fixes: a hybrid source connects without DDL; events see alerts from every alerting block).
+- **Released: v0.94.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.94.0`
+  (after 0.93.1 / 0.93.2: a hybrid source connects without DDL; events see every alerting block).
   Each tag went on a green `main` (scripted: merge → main CI green → tag → publish → PyPI).
 - **RFC 0002 (anomaly correlation) is fully shipped**: lineage, events, learned links,
   the lint, and alert grouping within a run, across runs, and its reads.
@@ -15,7 +16,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   fields behave as before. No `detector_id` changed, and no existing `alert_config_id`
   changed.
 
-## What shipped this session (v0.77.1 – v0.93.2)
+## What shipped this session (v0.77.1 – v0.94.0)
 
 - **v0.77.1 · #200.** A run that sees no fresh detection since the last alert is no
   longer a recovery. Before, it reset the cooldown and re-alerted, or sent a false
@@ -44,9 +45,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 - **v0.86.0 · RFC 0002 phase 5.** The web's **Groups** and **Families** views (alert
   groups; families, shared tables, learned links, looks-derived pairs) and a **Related**
   strip in the detail, local and platform. Read: `…/relations`.
-- **v0.87.0 · alert → web link.** Project `web_url` (`${DTK_WEB_URL}`): set ⇒ every
-  alert links "Open in detectkit" to `/ui/<p>?metric=<m>`; unset ⇒ no link, unchanged.
-- **v0.87.1 · flat series aren't slices** (Case C-004): 8 false looks-derived pairs → 0.
+- **v0.87.0 / v0.87.1 · alert → web link** (`web_url`: "Open in detectkit", unset ⇒
+  unchanged) **and flat series aren't slices** (Case C-004: 8 false pairs → 0).
 - **v0.88.0 · the platform page edits configs** (RFC 0001 4c·2b): the editor saves as a
   proposal (PR or in place), admin Delete, `stop_job`, an Audit tab.
 - **v0.89.0 · the tune cockpit on the platform** (4d): `/tune/{p}/{m}`; Apply and Save
@@ -58,17 +58,19 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   + a spawned `dtk run` share one local file (DuckDB can't).
 - **v0.93.0 · autotune `engine: auto`** (RFC 0003 phase 4): profile without labels,
   search with them; evidence on C-002's fresh history in DECISIONS.
+- **v0.94.0 · batched detection**, bit-identical: scheduled runs skip the stripped context
+  (30-day window 1.1 s → < 0.01 s), month backfills ≤ 12× faster; clamp/autotune gain least.
 
 ## How it was verified
 
+- **v0.94.0:** 103 exact-parity tests (fast path vs loop, `repr`-equal) + the full suite.
 - **Full unit suite:** 1995 passed, 3 skipped. ruff and black are clean, and the leak
   check is clean. Each release's CI was green before its tag.
 - **End-to-end DuckDB `dtk run` tests:** #200 (two runs, no new point), 4b (follow-up,
   incident recovery), #152 (init demo: 3 anomalies, 2 alerts), #160 (two blocks, only
   the scoped channel posts).
-- **4b·2:** 9 unit tests (warm-up, deltas, aging, errors, idle windows, the route).
-  A live `dtk serve --overview-refresh 2` on the DuckDB demo was checked in headless
-  Chromium: one `/overview` read, then only `?since=` polls; no per-metric `/status`.
+- **4b·2:** 9 unit tests + a live `dtk serve --overview-refresh 2` in headless Chromium
+  (one `/overview` read, then only `?since=` polls).
 - **4c·1:** 11 tests through the ASGI app (roles, audit `via=api`, two-step unlock,
   stale digest, strict bodies, the CSRF guard, read-only without the flag).
 - **4c·2a:** a headless-Chromium harness (real Uvicorn, `--enable-writes`, stubbed
@@ -94,15 +96,14 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## The next step
 
-1. **No planned item left:** RFC 0001 (through 4e) and RFC 0003 (phase 4) are done,
-   Trino (#144) and SQLite (#133) shipped. Next: the open issues by priority.
+1. **No planned item and no open issue left.** Candidates, by value: `autoreg`'s
+   per-point refit + lean autotune results (detection speed), `--threads`, Prophet/TimesFM (RFC).
 2. **Production:** lineage + alert grouping are live (private STATE); watch the first
    grouped message.
 
 ## Open issues
 
-- #144 Trino as a source-only hybrid backend.
-- #133 SQLite as a WAL state store.
+None open.
 
 ## What the author needs to do
 

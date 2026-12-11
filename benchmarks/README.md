@@ -422,6 +422,44 @@ What it shows:
    8/8) and misses every slice at 0.6 or below (0/32), with 1 false positive in 528
    unrelated pairs. Same picture as C-003's real series (0.998 vs 0.84).
 
+## Detection speed (2026-12-11, v0.94.0)
+
+`detect_speed.py` times the detect step as `dtk run` drives it: each batch loads
+the detector's context window, then the points it scores. The data is a synthetic
+10-minute series with a daily and weekly rhythm, spikes and gaps. There are two
+workloads: one scheduled run (one new point) and one month of history in the
+default 1000-point batches. Measured on one aarch64 core, v0.93.0 (per-point
+loop) against v0.94.0 (batched, context skipped). Results are identical, bit for
+bit.
+
+| Config | Context | Scheduled run | Month backfill |
+|---|---|---|---|
+| MAD, 30-day window, hourly key | 4 428 | 1.11 s → < 0.01 s | 7.6 s → 0.6 s |
+| MAD, 30-day window, exp. weights, hourly key | 4 320 | 1.17 s → < 0.01 s | 7.7 s → 2.9 s |
+| Z-Score, 7-day window, detrend + weights | 1 008 | 0.08 s → < 0.01 s | 0.9 s → 0.5 s |
+| IQR, 1-day window | 144 | < 0.01 s → < 0.01 s | 0.1 s → < 0.1 s |
+| MAD, 7-day window, clamp | 2 016 | 0.15 s → 0.11 s | 1.2 s → 0.7 s |
+| `profile` output: baseline mode + clamp + log | 18 144 | 2.39 s → 1.42 s | 12.7 s → 7.6 s |
+
+What the numbers say:
+- **Scheduled runs gained the most.** Before v0.94.0 every run scored its whole
+  context window (about a month of points for a 30-day window), and the detect
+  step then dropped those results. Without stabilization nothing depends on
+  scoring them, so they are skipped.
+- **Recency weights cost more than uniform ones.** Uniform weights need two
+  order statistics per window, which `np.partition` gives in O(n). Weighted
+  percentiles need a full stable sort to place the cumulative weights.
+- **`stabilization: clamp` gains least.** Each flag changes the history after it,
+  so a block is accepted only up to its first flag and the rest is recomputed.
+  The context can't be skipped either, because its flags build the history.
+- **`dtk autotune` gained 10–15 %** on two months of 10-minute data: `profile`
+  7.2 s → 6.6 s, `search` 47.5 s → 40.0 s. A third of a `search` run is
+  `autoreg`'s per-point refit, and every candidate still builds one Python
+  result per point. Both are listed as known gaps.
+
+Reproduce: `PYTHONPATH=. python benchmarks/detect_speed.py` on each checkout
+(`--old` for one that predates `score_from`).
+
 ## MEDIFF: declined without implementation
 
 The same Yandex article that motivated `stabilization: clamp` and the
@@ -477,3 +515,4 @@ gitignored):
 - `run.py` — the `python -m benchmarks.run` CLI.
 - `product_synth.py` / `autotune_audit.py` — the autotune audit (product-shaped series, alert-level scoring).
 - `correlation_synth.py` / `correlation_audit.py` — the correlation audit (RFC 0002 phase 0).
+- `detect_speed.py` — detect-step timing on production-shaped workloads (scheduled run, month backfill).

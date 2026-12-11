@@ -130,9 +130,13 @@ class BaseDetector(ABC):
                 - value: np.array of float64 (may contain NaN for missing data)
                 - seasonality_data: np.array of JSON strings
                 - seasonality_columns: list of column names
+                - score_from (optional): np.datetime64. Points before it are
+                  history only (the detect step's context window); a
+                  detector MAY omit their results when no later result
+                  depends on scoring them. Results at or after it never change.
 
         Returns:
-            List of DetectionResult for each data point
+            List of DetectionResult for each data point (see ``score_from``)
 
         Notes:
             - Handle NaN values appropriately (missing data)

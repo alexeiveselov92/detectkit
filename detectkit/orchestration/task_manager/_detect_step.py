@@ -131,6 +131,9 @@ class _DetectStepMixin(_TaskManagerBase):
                     current_from = batch_to
                     continue
 
+                # Context points are history only: a detector may skip scoring
+                # them (see BaseDetector.detect); they're stripped below anyway.
+                data["score_from"] = np.datetime64(current_from, "ms")
                 results = detector.detect(data)
 
                 # Strip the historical context window from the persisted output.

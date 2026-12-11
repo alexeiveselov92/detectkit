@@ -22,6 +22,7 @@ grouping are shared with MAD and IQR — see
 
 import numpy as np
 
+from detectkit.detectors.statistical._rowstats import rowwise_mean_std
 from detectkit.detectors.statistical._windowed import WindowedStatDetector
 from detectkit.utils.stats import weighted_mean, weighted_std
 
@@ -57,6 +58,12 @@ class ZScoreDetector(WindowedStatDetector):
     def _compute_stats(self, values: np.ndarray, weights: np.ndarray) -> dict[str, float]:
         mean = weighted_mean(values, weights)
         return {"mean": mean, "std": weighted_std(values, weights, center=mean, ddof=1)}
+
+    def _compute_stats_rows(
+        self, values: np.ndarray, weights: np.ndarray | None, mask: np.ndarray
+    ) -> dict[str, np.ndarray]:
+        mean, std = rowwise_mean_std(values, weights, mask, ddof=1)
+        return {"mean": mean, "std": std}
 
     def _build_interval(self, stats: dict[str, float], threshold: float) -> tuple[float, float]:
         if stats["std"] == 0:

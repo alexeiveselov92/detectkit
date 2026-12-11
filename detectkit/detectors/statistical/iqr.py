@@ -21,6 +21,7 @@ grouping are shared with MAD and Z-Score — see
 
 import numpy as np
 
+from detectkit.detectors.statistical._rowstats import rowwise_percentiles
 from detectkit.detectors.statistical._windowed import WindowedStatDetector
 from detectkit.utils.stats import weighted_percentile
 
@@ -53,6 +54,12 @@ class IQRDetector(WindowedStatDetector):
     def _compute_stats(self, values: np.ndarray, weights: np.ndarray) -> dict[str, float]:
         q1 = weighted_percentile(values, weights, 25)
         q3 = weighted_percentile(values, weights, 75)
+        return {"q1": q1, "q3": q3, "iqr": q3 - q1}
+
+    def _compute_stats_rows(
+        self, values: np.ndarray, weights: np.ndarray | None, mask: np.ndarray
+    ) -> dict[str, np.ndarray]:
+        q1, q3 = rowwise_percentiles(values, weights, mask, (25.0, 75.0))
         return {"q1": q1, "q3": q3, "iqr": q3 - q1}
 
     def _build_interval(self, stats: dict[str, float], threshold: float) -> tuple[float, float]:

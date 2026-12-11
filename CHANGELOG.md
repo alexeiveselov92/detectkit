@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.94.0] - 2026-12-11
+
+### Changed
+- **Faster detection for MAD, Z-Score and IQR, with identical results.** These
+  windowed detectors now score blocks of trailing windows at once instead of one
+  point at a time. Their flags, bounds and metadata are exactly the same, bit for
+  bit: randomized tests compare them with the old per-point loop. No `detector_id`
+  changes, so nothing is recomputed. Measured on a synthetic 10-minute series with
+  the default 1000-point batches, v0.93.0 → v0.94.0:
+
+  | Config | Scheduled run (1 new point) | One month of history |
+  |---|---|---|
+  | MAD, 30-day window, hourly key | 1.1 s → < 0.01 s | 7.6 s → 0.6 s |
+  | MAD, 30-day window, exponential weights, hourly key | 1.2 s → < 0.01 s | 7.7 s → 2.9 s |
+  | Z-Score, 7-day window, detrend + weights | 0.08 s → < 0.01 s | 0.9 s → 0.5 s |
+  | MAD, 7-day window, `stabilization: clamp` | 0.15 s → 0.11 s | 1.2 s → 0.7 s |
+  | `profile` engine output (baseline mode, clamp) | 2.4 s → 1.4 s | 12.7 s → 7.6 s |
+
+  The scheduled-run gain comes from the context window. `dtk run` loads it
+  before the new points only as history, and the windowed detectors no longer
+  score it unless `stabilization: clamp` is on, because then each flag shapes the
+  history after it. `dtk autotune` is about 10–15 % faster. Its time goes mostly
+  into `autoreg` and clamp candidates, which are still listed as known gaps. Set
+  `DTK_DETECT_LOOP=1` to force the old per-point loop, for example to compare.
+  Reproduce the table with `benchmarks/detect_speed.py`.
+- Seasonality key codes (`combo_codes`) are built about 4× faster, which every
+  baseline-mode run and the seasonality under-fill check use.
+
+### Added
+- Detector authors: an optional `_compute_stats_rows` hook (the batched twin of
+  `_compute_stats`) opts a custom windowed detector into the batched path. Without
+  it a detector keeps the per-point loop. `detect()` input may now carry
+  `score_from`: points before it are history only and may go unscored.
+
 ## [0.93.2] - 2026-12-11
 
 ### Fixed

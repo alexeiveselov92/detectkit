@@ -126,10 +126,16 @@ windowing, weighting, detrending and seasonality for free.
      the `(lower, upper)` confidence interval.
    - `_severity(self, current, stats, distance) -> float` — severity score for
      an anomalous point.
-4. Register it in `DetectorFactory.DETECTOR_TYPES`
+4. Optionally implement `_compute_stats_rows(values, weights, mask)` — the
+   batched twin of `_compute_stats` (one value per row over the masked members,
+   built from the exact helpers in `_rowstats.py`). It must equal
+   `_compute_stats` on each row **exactly**; extend
+   `tests/unit/test_detect_batched_parity.py` with the new type. Without it the
+   detector simply runs the per-point loop.
+5. Register it in `DetectorFactory.DETECTOR_TYPES`
    (`detectkit/detectors/factory.py`), mapping a lowercase type name to the
    class (e.g. `"mynew": MyNewDetector`).
-5. Add unit tests under `tests/unit/`.
+6. Add unit tests under `tests/unit/`.
 
 Every parameter that changes detection output is hashed into the detector ID,
 so reusing `WindowedStatDetector` gets you correct identity/recompute behavior

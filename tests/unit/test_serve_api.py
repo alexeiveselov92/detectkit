@@ -28,7 +28,8 @@ from starlette.testclient import TestClient  # noqa: E402
 import detectkit.control.commands as control_commands  # noqa: E402
 from detectkit.cli.commands.run import select_metrics  # noqa: E402
 from detectkit.config.project_config import ProjectConfig  # noqa: E402
-from detectkit.control import queries  # noqa: E402
+from detectkit.control import queries
+from detectkit.control.relations_map import get_metric_relations  # noqa: E402
 from detectkit.control.project import ProjectHandle  # noqa: E402
 from detectkit.control.registry import ProjectRegistry  # noqa: E402
 from detectkit.database.duckdb_manager import DuckDBDatabaseManager  # noqa: E402
@@ -207,6 +208,14 @@ def test_projects_lists_every_project_and_identity_is_logged(api) -> None:
         (
             "/api/v1/projects/alpha/events?window=all&include_unalerted=true",
             lambda h: queries.list_anomaly_events(h, "all", "*", 50, False, True),
+        ),
+        (
+            "/api/v1/projects/alpha/relations",
+            lambda h: get_metric_relations(h, False),
+        ),
+        (
+            "/api/v1/projects/alpha/relations?derived=true",
+            lambda h: get_metric_relations(h, True),
         ),
     ],
 )

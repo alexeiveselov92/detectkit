@@ -12,7 +12,7 @@ Run all commands from a project directory (the one containing
 | `dtk run --select <sel>` | Run the load → detect → alert pipeline |
 | `dtk autotune --select <sel>` | Auto-configure a metric's detector (see `autotune.md`) |
 | `dtk tune --select <sel>` | Interactively tune a detector on real data, write it back in place |
-| `dtk ui` | Project-wide live overview + an **Events** view (what broke together, grouped by `lineage` family and shared source table) + browser pipeline control panel + create/edit/delete metric YAMLs + per-metric Clean stale |
+| `dtk ui` | Project-wide live overview + an **Events** view (what broke together, grouped by `lineage` family and shared source table), a **Groups** view (grouped alerts across runs) and a **Families** view (declared families, shared tables, learned links, "looks derived" pairs) + browser pipeline control panel + create/edit/delete metric YAMLs + per-metric Clean stale |
 | `dtk test-alert <metric>` | Send a mock alert to the metric's channels |
 | `dtk unlock --select <sel>` | Clear a stuck pipeline lock |
 | `dtk clean --select <sel>` | Prune internal data that no longer matches the config |

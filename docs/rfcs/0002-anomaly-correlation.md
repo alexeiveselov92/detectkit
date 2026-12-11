@@ -533,3 +533,18 @@ already answers "what broke together".
     `/api/v1/projects/{p}/alert-groups[/{id}]`. An anomaly event delivered as a group
     carries `alert_groups` (ids; absent otherwise), and the `dtk ui` Events view marks
     it "✉ one alert group".
+- [x] **Phase 5 — The web views** ✅ 2026-12-11 (v0.86.0). Added after the RFC shipped:
+  the reads existed, but the web showed only the Events list, so the structure and the
+  grouped alerts were visible to agents and not to people. Three additions, on `dtk ui`
+  and the platform `/ui` alike, read-only:
+  - a **Groups** view over `list_alert_groups` (open / closed, lead, family, the
+    member timeline);
+  - a **Families** view over a new project-level read, `get_metric_relations`
+    (`control/relations_map.py`, `…/relations`): declared families, tables shared by
+    two or more metrics, learned links, and, on a button, the 30-day "looks derived"
+    pairs, so the automatic findings sit next to the declared ones and a person can
+    confirm them as lineage;
+  - a **Related** strip in a metric's detail over `get_related_metrics`.
+
+  No MCP tool was added: `get_related_metrics` and `dtk lineage check` already give an
+  agent the same answers.

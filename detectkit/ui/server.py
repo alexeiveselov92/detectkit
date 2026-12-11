@@ -214,6 +214,21 @@ class _Handler(BaseHTTPRequestHandler):
         elif path.startswith("/api/event/"):
             event_id = unquote(path[len("/api/event/") :])
             self._reply_json(queries.get_anomaly_event(project, event_id, window))
+        elif path == "/api/relations":
+            # The project's metric map (the Families view); the 30-day lint only on ask.
+            from detectkit.control.relations_map import get_metric_relations  # noqa: PLC0415
+
+            derived = query.get("derived", ["false"])[0] == "true"
+            self._reply_json(get_metric_relations(project, derived))
+        elif path.startswith("/api/related/"):
+            name = unquote(path[len("/api/related/") :])
+            self._reply_json(queries.get_related_metrics(project, name))
+        elif path == "/api/alert-groups":
+            status = query.get("status", [None])[0] or None
+            self._reply_json(queries.list_alert_groups(project, window, status, None, 200))
+        elif path.startswith("/api/alert-group/"):
+            group_id = unquote(path[len("/api/alert-group/") :])
+            self._reply_json(queries.get_alert_group(project, group_id))
         else:
             self._reply_error(404, "not found")
 

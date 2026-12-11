@@ -123,6 +123,24 @@ learns directional co-anomaly links A → B:
   under `correlation.learned_links`, and same-source then lineage override them.
 - **Clean.** `dtk clean` purges links naming an orphan on either side.
 
+**The web views (RFC 0002, v0.86.0).** `dtk ui` and the platform `/ui` show the
+correlation work as three header views next to Metrics, plus a strip in the detail:
+- **Families** (`ui/families.ts`) over `control/relations_map.get_metric_relations`
+  (`GET /api/relations?derived=` locally, `/api/v1/…/relations` on the platform; no MCP
+  tool): `families` (`build_families`, members coarse → fine, ratios), `unattached`,
+  `same_source` (non-shared tables read by ≥ 2 metrics, from `scope_source_indexes`),
+  `shared_tables`, `learned` (`load_metric_links`, both sides in scope),
+  `learned_links_used`, `independent`, and `looks_derived` — `null` unless `derived`
+  (the 30-day `lint_project_derived` reads every series, so the page runs it on a
+  button). The page hides a table whose readers are all one family. Chips carry the
+  overview's health status.
+- **Groups** (`ui/groups.ts`) over `list_alert_groups` (`GET /api/alert-groups?window=
+  &status=` locally): one row per group, expandable to the member timeline.
+- **Related strip** (`detail.ts`, `DetailCallbacks.loadRelated`) over
+  `get_related_metrics` (`GET /api/related/<m>` locally): structural relations, same
+  table, learned links, looks-derived, as chips that open the other metric. A failure
+  hides the strip.
+
 **Alert-group reads (RFC 0002 phase 4c).** `control/alert_groups.py`:
 `list_alert_groups(window, status, family, limit)` / `get_alert_group(group_id)` over
 `_dtk_incident_state` (the 4b incidents; named "alert group" because `get_incidents`

@@ -109,6 +109,12 @@ class _StubManager:
     def list_detector_ids(self, metric_name):  # noqa: ARG002
         return dict(self.detector_ids)
 
+    def load_metric_links(self):
+        return []  # no `dtk correlate` run yet
+
+    def list_incident_records(self):
+        return []  # no alert grouping
+
     def list_alert_config_ids(self, metric_name):  # noqa: ARG002
         return list(self.alert_config_ids)
 
@@ -267,6 +273,32 @@ def test_events_routes_answer_the_control_queries(tmp_path):
             _get(f"{base}/api/event/nope?token={token}&window=all")
         assert ei.value.code == 404
         assert Episode  # the module the routes read through imports cleanly
+    finally:
+        _teardown(server)
+
+
+def test_relation_and_alert_group_routes_answer_the_control_queries(tmp_path):
+    """The Families / Groups views and the detail's Related strip (RFC 0002 web views)."""
+    server, url = _build(tmp_path, metrics=_real_metrics(tmp_path, ["orders", "refunds"]))
+    _serve(server)
+    try:
+        base, token = url.split("/?")[0], url.split("token=")[1]
+        rel = json.loads(_get(f"{base}/api/relations?token={token}").read())
+        assert rel["metrics"] == 2 and rel["families"] == []
+        assert rel["unattached"] == ["orders", "refunds"]
+        assert rel["looks_derived"] is None and rel["learned_links_used"] is False
+        derived = json.loads(_get(f"{base}/api/relations?token={token}&derived=true").read())
+        assert isinstance(derived["looks_derived"], list)
+        one = json.loads(_get(f"{base}/api/related/orders?token={token}").read())
+        assert one["metric"] == "orders" and one["structural"] == []
+        groups = json.loads(_get(f"{base}/api/alert-groups?token={token}&window=all").read())
+        assert groups["groups_total"] == 0 and groups["groups"] == []
+        with pytest.raises(urllib.error.HTTPError) as ei:
+            _get(f"{base}/api/alert-group/nope?token={token}")
+        assert ei.value.code == 404
+        with pytest.raises(urllib.error.HTTPError) as ei:
+            _get(f"{base}/api/related/nope?token={token}")
+        assert ei.value.code in (400, 404)
     finally:
         _teardown(server)
 

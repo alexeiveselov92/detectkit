@@ -7,7 +7,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.85.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.85.0`.
+- **Released: v0.86.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.86.0`.
   Each tag went on a green `main` (scripted: merge → main CI green → tag → publish → PyPI).
 - **RFC 0002 (anomaly correlation) is fully shipped**: lineage, events, learned links,
   the lint, and alert grouping within a run, across runs, and its reads.
@@ -15,7 +15,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   fields behave as before. No `detector_id` changed, and no existing `alert_config_id`
   changed.
 
-## What shipped this session (v0.77.1 – v0.85.0)
+## What shipped this session (v0.77.1 – v0.86.0)
 
 - **v0.77.1 · #200.** A run that sees no fresh detection since the last alert is no
   longer a recovery. Before, it reset the cooldown and re-alerted, or sent a false
@@ -49,31 +49,30 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   - run and jobs for editors (the alert step from operator), Unlock for operators;
   - Clean stale for admins, preview → confirm;
   - all through the 4c·1 routes. The badge shows the role.
+- **v0.86.0 · RFC 0002 phase 5.** The web's **Groups** and **Families** views (alert
+  groups; families, shared tables, learned links, looks-derived pairs) and a **Related**
+  strip in the detail, local and platform. Read: `…/relations`.
 
 ## How it was verified
 
-- **Full unit suite:** 1991 passed, 3 skipped. ruff and black are clean, and the leak
+- **Full unit suite:** 1995 passed, 3 skipped. ruff and black are clean, and the leak
   check is clean. Each release's CI was green before its tag.
-- **End-to-end DuckDB `dtk run` tests:**
-  - #200: two runs with no new point;
-  - 4b: follow-up and incident recovery;
-  - #152: the init demo gives 3 anomalies and 2 alerts, exit 0;
-  - #160: two blocks on two channels, and only the scoped channel posts.
+- **End-to-end DuckDB `dtk run` tests:** #200 (two runs, no new point), 4b (follow-up,
+  incident recovery), #152 (init demo: 3 anomalies, 2 alerts), #160 (two blocks, only
+  the scoped channel posts).
 - **4b·2:** 9 unit tests (warm-up, deltas, aging, errors, idle windows, the route).
   A live `dtk serve --overview-refresh 2` on the DuckDB demo was checked in headless
   Chromium: one `/overview` read, then only `?since=` polls; no per-metric `/status`.
-- **4c·1:** 11 tests through the ASGI app:
-  - roles, audit `via=api`, the two-step unlock bound to the person, the stale digest;
-  - strict bodies, the CSRF guard, read-only without the flag.
+- **4c·1:** 11 tests through the ASGI app (roles, audit `via=api`, two-step unlock,
+  stale digest, strict bodies, the CSRF guard, read-only without the flag).
 - **4c·2a:** a headless-Chromium harness (real Uvicorn, `--enable-writes`, stubbed
   jobs): the editor ran a job and its alert step was refused; anonymous was read-only;
   the admin cleaned via preview → confirm; every action was audited.
-- **Headless browser checks:** the Builder lineage round trip; the report axis at
-  dpr 1 and 2 at 390 px.
-- **Not verified on real state:**
-  - events, learned links, the lint, grouping, incidents and detector scope have never
-    run on production state;
-  - they have never run in a real Slack / Mattermost (see the private STATE).
+- **0.86.0:** a DuckDB demo (one family of 3, two undeclared table pairs, a spike)
+  sent one grouped alert to a local webhook; headless Chromium showed the open group,
+  the map and the Related strip.
+- **Not verified on real state:** events, learned links, the lint, grouping, incidents
+  and detector scope never ran on production state or in a real Slack / Mattermost.
 
 ## Active workstreams
 
@@ -93,9 +92,10 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
    - Delete in two steps;
    - a job Stop route;
    - an audit view for operators.
-2. If prod access appears (the MCP authorized, or `dtk ui` on prod state): run the
-   real-data check. Look at events and `list_alert_groups` on real families, and check
-   a grouped message in a real channel.
+2. **Prod access is wired** (a local read-only `clickhouse-prod` MCP, see the private
+   STATE) but answers only on the Pritunl `hz` profile. Then: the Families view's
+   looks-derived pairs on the production project → draft `lineage` blocks; events and groups on real
+   data.
 3. Backlog when there is a gap: #144 (Trino, on the Snowflake/BigQuery seam), then #133
    (settle the SQLite schema model first).
 

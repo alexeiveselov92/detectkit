@@ -21,6 +21,7 @@ grouping are shared with Z-Score and IQR — see
 
 import numpy as np
 
+from detectkit.detectors.statistical._rowstats import rowwise_percentiles
 from detectkit.detectors.statistical._windowed import WindowedStatDetector
 from detectkit.utils.stats import weighted_mad, weighted_median
 
@@ -62,6 +63,15 @@ class MADDetector(WindowedStatDetector):
     def _compute_stats(self, values: np.ndarray, weights: np.ndarray) -> dict[str, float]:
         median = weighted_median(values, weights)
         return {"median": median, "mad": weighted_mad(values, weights, center=median)}
+
+    def _compute_stats_rows(
+        self, values: np.ndarray, weights: np.ndarray | None, mask: np.ndarray
+    ) -> dict[str, np.ndarray]:
+        (median,) = rowwise_percentiles(values, weights, mask, (50.0,))
+        with np.errstate(invalid="ignore"):
+            deviations = np.abs(values - median[:, None])
+        (mad,) = rowwise_percentiles(deviations, weights, mask, (50.0,))
+        return {"median": median, "mad": mad}
 
     def _build_interval(self, stats: dict[str, float], threshold: float) -> tuple[float, float]:
         if stats["mad"] == 0:

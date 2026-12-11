@@ -561,11 +561,13 @@ Approximate speeds (including I/O):
 | IQR | ~1,400 | Percentile calculation |
 
 These rates describe incremental runs — the normal path, where each run scores
-only the handful of new points and stays cheap. Detection runs a per-point loop,
-so a large historical backfill costs roughly O(points × window_size) and can be
-slow (recomputing every point against a long window). Pick a detector for
-accuracy; size backfills with the per-point loop in mind, not the steady-state
-rate.
+only the handful of new points and stays cheap. Since v0.94.0 the windowed
+detectors (MAD, Z-Score, IQR) score whole blocks of windows at once, and a run
+no longer scores the context window it loads only as history (unless
+`stabilization: clamp` is on, where every flag shapes the history after it).
+A large historical backfill still costs roughly O(points × window_size), so
+size it with that in mind. Results are identical to the earlier per-point loop,
+bit for bit; `DTK_DETECT_LOOP=1` forces that loop if you ever need to compare.
 
 ## Troubleshooting
 

@@ -104,7 +104,7 @@ paths:
   `correlation.learned_links: true`.
   Phase 3b: `dtk lineage check` (the `dtk lineage` group's gate) adds the read-only
   "looks derived" lint over stored series (undeclared same-scope same-interval pairs:
-  contained ≥ 99 % with a stable share, or seasonal residuals correlating ≥ 0.95; exit 1
+  contained ≥ 99 % with a stable share (the larger not flat), or seasonal residuals correlating ≥ 0.95; exit 1
   on a flag); `correlation.independent: [[a, b]]` confirms a pair unrelated;
   `get_related_metrics.looks_derived` shows the flags for one metric.
   Phase 4a: `correlation.alert_grouping` (opt-in) folds the alerts of one lineage

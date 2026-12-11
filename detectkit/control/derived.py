@@ -14,7 +14,11 @@ A pair is flagged when either holds over the points both metrics have:
 - **contained** — the smaller metric is at most the larger one at
   :data:`MIN_CONTAINED` of the points, and its share of the larger one is stable
   (the median absolute deviation of the share is at most :data:`MAX_SHARE_SPREAD`
-  of the median share): one looks like a slice of the other;
+  of the median share): one looks like a slice of the other. Only when the larger
+  metric itself moves (its median absolute deviation is at least
+  :data:`MIN_LEVEL_VARIATION` of its median): two flat series, such as counts of
+  configured items that stay 1 and 21 for weeks, keep any share "stable" and say
+  nothing about each other (Case C-004);
 - **moves together** — the correlation of the two metrics' seasonal residuals
   (value over the trailing week's median at the same hour of day, minus one) is at
   least :data:`MIN_RESIDUAL_CORR`: they deviate from their rhythms as one.
@@ -38,6 +42,7 @@ import numpy as np
 MIN_POINTS = 100
 MIN_CONTAINED = 0.99
 MAX_SHARE_SPREAD = 0.05
+MIN_LEVEL_VARIATION = 0.05
 MIN_RESIDUAL_CORR = 0.95
 MIN_BASELINE_SAMPLES = 3
 
@@ -148,7 +153,9 @@ def lint_pair(
         ratio = small / big
         share = float(np.median(ratio))
         spread = float(np.median(np.abs(ratio - share)) / max(share, 1e-9))
-        if contained >= MIN_CONTAINED and spread <= MAX_SHARE_SPREAD:
+        level = float(np.median(big))
+        moves = float(np.median(np.abs(big - level))) >= MIN_LEVEL_VARIATION * level
+        if moves and contained >= MIN_CONTAINED and spread <= MAX_SHARE_SPREAD:
             reasons.append("contained")
 
     res = residuals if residuals is not None else {}

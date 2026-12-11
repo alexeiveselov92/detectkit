@@ -159,7 +159,9 @@ the net under "lineage is declared, never inferred":
   relation, on the same interval and not listed in `correlation.independent` (*only*
   narrows it to one metric's pairs).
 - **The flags.** `contained`: the smaller ≤ the larger at ≥ 99 % of points with a
-  share spread (MAD / median) ≤ 5 %. `moves_together`: the seasonal residuals (value
+  share spread (MAD / median) ≤ 5 %, and only when the larger one moves (its MAD ≥ 5 %
+  of its median, `MIN_LEVEL_VARIATION`: flat counts kept any share stable, Case C-004).
+  `moves_together`: the seasonal residuals (value
   over the trailing week's same-hour median − 1; weekday over four weeks for daily
   metrics; a sliding-window median per key) correlate ≥ 0.95. At least 100 common
   points. The phase 0 audit's thresholds; same flags as its prototype on 8 seeds.

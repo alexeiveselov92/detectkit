@@ -79,6 +79,23 @@ def test_an_identical_copy_is_flagged_as_contained() -> None:
     assert pair is not None and pair.share == 1.0 and pair.share_spread == 0.0
 
 
+def test_flat_series_are_not_slices_of_each_other() -> None:
+    """Case C-004: counts of configured items (1, 9, 21 for weeks) and a near-flat
+    per-user average keep any share "stable"; that is no evidence of a slice."""
+    rng = np.random.default_rng(4)
+    flat = {
+        "items_a": np.ones(N),
+        "items_b": np.full(N, 9.0),
+        "items_c": np.where(np.arange(N) < N // 2, 21.0, 22.0),
+        "per_user_avg": 1.03 * (1 + 0.004 * rng.standard_normal(N)),
+    }
+    flagged, compared = lint_derived(_series(flat), lambda a, b: False)
+    assert compared == 6 and flagged == []
+    # A real slice next to them is still caught.
+    flagged, _ = lint_derived(_series({**flat, **_family(4)}), lambda a, b: False)
+    assert [(p.larger, p.smaller) for p in flagged] == [("total", "big")]
+
+
 def test_the_config_refuses_a_bad_independent_entry() -> None:
     from detectkit.config.project_config import ProjectCorrelationConfig
 

@@ -25,8 +25,8 @@ from urllib.parse import parse_qsl, quote, unquote
 from detectkit import __version__
 from detectkit.control import queries as q
 from detectkit.control.errors import ControlError, NotFoundError
-from detectkit.control.overview import ALL_WINDOW_PRESETS
 from detectkit.control.registry import ProjectRegistry
+from detectkit.control.time_range import is_window
 from detectkit.serve.api_v1 import PREFIX as API_PREFIX
 from detectkit.serve.settings import ServeSettings
 from detectkit.utils.datetime_utils import now_utc_naive
@@ -96,9 +96,9 @@ def boot_payload(
 
 
 def _window(query_string: bytes) -> str:
-    """``?window=`` when it names a preset; anything else falls back to the default."""
+    """``?window=`` when it is a valid window; anything else falls back to the default."""
     for key, value in parse_qsl(query_string.decode("latin-1")):
-        if key == "window" and value in ALL_WINDOW_PRESETS:
+        if key == "window" and is_window(value, now_utc_naive()):
             return value
     return DEFAULT_WINDOW
 

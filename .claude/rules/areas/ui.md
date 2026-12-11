@@ -316,7 +316,27 @@ event detail plus its alert groups —, unusual at the same time). **Relations**
 (`relations.ts`) is the rebuilt Families view, as tabs (lineage rule). **Activity**
 (`activity.ts`) shows running jobs, the finished jobs (a local `dtk ui` keeps them in
 memory for the session) and, with `canAudit`, the audit log; it polls `/api/jobs`
-while open. Activity is hidden when the viewer can neither run nor audit. The range
-pills hide on Relations and Activity, which don't read the window. Content is
-`max-width: 1280px`. Still to come (RFC 0004): the time range control (2b), the
-incident page with the deviation chart (2c), the metric page (phase 3).
+while open. Activity is hidden when the viewer can neither run nor audit. Content is
+`max-width: 1280px`. Still to come (RFC 0004): the incident page with the deviation
+chart (2c), the metric page (phase 3).
+
+**The time range (v0.97.0, RFC 0004 phase 2b).** One `TimeRange` (`ui/range.ts`:
+`all` | `last` N seconds | `abs` start + end-or-now) drives the reads, the address
+and the words. `windowText` turns it into the server's window grammar, `toQuery` /
+`fromQuery` into `?from=&to=` (`from=now-7d`, or UTC minutes; an old `?window=` still
+opens), `rangeLabel` into the button's words. `buildRangeControl` (‹ › shift by the
+range's own length, Zoom out doubles it, Live / Go live, the popover with quick ranges,
+the context row, a text field, From / To, the last three ranges in
+`localStorage['dtk-ranges']`) sits in the `.dtk-place-bar` beside the place heading and
+hides on Relations and Activity. `ui.ts` `applyRange` keeps `state.range` and
+`state.windowPreset` (its window text) in step, rewrites the address, resets the
+incidents and reloads; a live range reloads every minute while visible (the overview
+softly, keeping its rows; Incidents only with no row open). On `dtk serve` the overview
+cache serves only the presets (`presetOf`); any other range reads per metric.
+**Server side** — `control/time_range.py` `parse_window(text, now)` is the one grammar
+(`all`, `<n>min|h|d|w`, `<ISO>..<ISO|now>`, naive UTC, ≤ 3660 days); `_require_window`,
+`build_metric_row` / `build_overview_payload`, `report_window`, `list_alert_groups`
+(`last_activity_at ≥ start`, `opened_at ≤ end`), `dtk ui --window` and the serve page
+all use it. `_resolve_metric_window` caps the end at `min(last datapoint, range end)`;
+`_event_episodes` passes `window_end` only when the range reaches the metric's newest
+point, so an episode cut by a past range is never `open`.

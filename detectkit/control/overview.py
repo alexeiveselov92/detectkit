@@ -31,6 +31,7 @@ from detectkit.config.metric_config import (
 )
 from detectkit.config.project_config import ProjectConfig
 from detectkit.control.health import alert_activity, metric_health
+from detectkit.control.time_range import parse_window
 from detectkit.database.internal_tables import InternalTablesManager
 from detectkit.detectors.factory import DetectorFactory
 from detectkit.reporting.builder import _ms, _num_or_none, record_from_row, replay_alert_events
@@ -155,28 +156,38 @@ def _resolve_metric_window(
     window_preset: str,
     now: datetime,
 ) -> tuple[datetime | None, datetime | None]:
-    """Resolve ``[start, end]`` for one metric's stats under *window_preset*.
+    """Resolve ``[start, end]`` for one metric's stats under the window *window_preset*.
 
-    ``end`` is always the metric's last datapoint (``None`` when it has none —
-    the caller then skips all window-dependent stats). For a fixed preset,
-    ``start = now - preset_days`` (mirrors ``reporting.builder.resolve_window``
-    but with an explicit start rather than a lookback-from-end default, so a
-    metric with a short history simply shows less than the full preset). For
-    ``"all"``, the lookback is capped at :data:`MAX_STAT_POINTS` intervals
-    (clamped to the first datapoint) instead of the default report window —
-    "all" here means "everything, bounded", not the report's short recent
-    slice.
+    *window_preset* is any :mod:`detectkit.control.time_range` window: ``all``, a
+    duration back from now (``24h``, ``7d``, ``2w``) or a ``<from>..<to>`` range.
+    ``end`` is the metric's last datapoint, capped at the range's end when the range
+    ends in the past (``None`` when the metric has no data — the caller then skips
+    all window-dependent stats). ``start`` is the range's start (so a metric with a
+    short history simply shows less than the full range). For ``"all"`` the lookback
+    is capped at :data:`MAX_STAT_POINTS` intervals (clamped to the first datapoint)
+    instead of the default report window — "all" here means "everything, bounded",
+    not the report's short recent slice.
     """
-    end = internal.get_last_datapoint_timestamp(metric_name)
-    if end is None:
+    window = parse_window(window_preset, now)
+    last = internal.get_last_datapoint_timestamp(metric_name)
+    if last is None:
         return None, None
-    if window_preset == "all":
+    end = last if window.end is None else min(last, window.end)
+    if window.start is None:
         first = internal.get_first_datapoint_timestamp(metric_name)
         lookback = end - timedelta(seconds=interval_seconds * MAX_STAT_POINTS)
         start = max(first, lookback) if first is not None else lookback
         return start, end
-    days = WINDOW_PRESETS[window_preset]
-    return now - timedelta(days=days), end
+    return window.start, end
+
+
+def _window_days(window: str, now: datetime) -> float | None:
+    """The range's length in days (``None`` for ``all``), for the payload's ``window``."""
+    parsed = parse_window(window, now)
+    if parsed.start is None:
+        return None
+    days = ((parsed.end or now) - parsed.start).total_seconds() / 86400.0
+    return WINDOW_PRESETS.get(window, days)
 
 
 def _overlaps(a_start: int, a_end: int, b_start: int, b_end: int) -> bool:
@@ -521,9 +532,7 @@ def build_metric_row(
     the browser to abort the request as failed while the page shows an
     endless spinner. Raises ``ValueError`` for an unknown *window_preset*.
     """
-    if window_preset not in ALL_WINDOW_PRESETS:
-        allowed = ", ".join(sorted(ALL_WINDOW_PRESETS))
-        raise ValueError(f"Unknown window preset {window_preset!r}. Choose one of: {allowed}.")
+    parse_window(window_preset, now if now is not None else now_utc_naive())
     return _build_metric_row(
         project_root=project_root,
         metrics_dir=project_root / "metrics",
@@ -593,9 +602,7 @@ def build_overview_payload(
     front — a per-metric error would be misleading for a request-level
     mistake). Every other failure is per-metric (see :func:`_build_metric_row`).
     """
-    if window_preset not in ALL_WINDOW_PRESETS:
-        allowed = ", ".join(sorted(ALL_WINDOW_PRESETS))
-        raise ValueError(f"Unknown window preset {window_preset!r}. Choose one of: {allowed}.")
+    parse_window(window_preset, now if now is not None else now_utc_naive())
 
     now_dt = now if now is not None else now_utc_naive()
     metrics_dir = project_root / "metrics"
@@ -621,7 +628,7 @@ def build_overview_payload(
     now_ms = _ms(now_dt)
     return {
         "project": project_config.name,
-        "window": {"preset": window_preset, "days": WINDOW_PRESETS.get(window_preset)},
+        "window": {"preset": window_preset, "days": _window_days(window_preset, now_dt)},
         "generated_at": now_ms,
         "now": now_ms,
         "metrics": rows,

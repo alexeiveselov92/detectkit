@@ -230,8 +230,15 @@ report in the detail view. Every number on it comes from [`/api/v1`](#http-api-a
     marked on the page; the cockpit follows the job and re-seeds every knob from the
     winner, and Apply proposes it like any other change. Nothing is persisted until
     then.
-- **`?window=`** (`24h`, `7d`, `30d`, `90d`, `all`; default `7d`) picks the window.
-  Changing it updates the address, so a link reopens the same view.
+- **`?from=&to=`** holds the page's time range (`from=now-7d`, or two UTC minutes such
+  as `from=2026-12-08T14:00&to=2026-12-08T18:00`; see
+  [Project UI](project-ui.md#the-time-range)); default the last 7 days. Changing it
+  updates the address, so a link reopens the same view. An older `?window=` link
+  (`24h`, `7d`, `30d`, `90d`, `all`, or any window below) still opens.
+- **`window` on the API** takes `all`, any duration back from now (`24h`, `7d`, `6h`,
+  `2w`, `90min`) or a UTC range `<from>..<to>` whose end may be `now`
+  (`2026-12-04T15:00..2026-12-05T09:00`). The overview cache keeps only
+  `24h` / `7d` / `30d` / `90d` / `all` warm; the page reads any other range per metric.
 - **Auth.** The page sits behind the same gate as `/mcp` and `/api/v1`, and so do
   the reads it makes. A browser can't add the bearer by itself, so for people use a
   sign-in proxy and its signed assertion: see [Browser sign-in](#browser-sign-in).

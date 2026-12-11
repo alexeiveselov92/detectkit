@@ -205,7 +205,7 @@ def test_metric_entries_and_cockpit_reads_answer_unknown_metric(tmp_path: Path) 
     assert entries[0]["interval_seconds"] == 3600
     with pytest.raises(NotFoundError, match="unknown metric: nope"):
         queries.metric_stats(project, "nope", "7d")
-    with pytest.raises(InvalidRequestError, match="unknown window preset"):
+    with pytest.raises(InvalidRequestError, match="Unknown window"):
         queries.overview(project, "bogus")
 
 

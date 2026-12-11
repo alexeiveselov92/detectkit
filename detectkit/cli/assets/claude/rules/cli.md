@@ -244,13 +244,15 @@ optional. The same status fields come back from the MCP's
 `get_metric_status` / `get_project_status` (plus a per-status summary).
 
 ```bash
-dtk ui [-s/--select "*"] [--window 24h|7d|30d|90d|all] [--profile NAME] [--no-open]
+dtk ui [-s/--select "*"] [--window 24h|7d|30d|90d|all|<duration>|<from>..<to>] [--profile NAME] [--no-open]
 ```
 
 - `--select` — same selector syntax as `dtk run`; scopes which metrics the
   overview and pipeline panel cover (default `*`, everything).
-- `--window` — the preset selected when the page opens (default `30d`);
-  switch freely in the browser afterward.
+- `--window` — the range the page opens with (default `30d`): a preset, any
+  duration (`6h`, `2w`), or a UTC `<from>..<to|now>` range; change it in the
+  browser afterward (the range rides in `?from=&to=`). MCP / `/api/v1` `window`
+  arguments take the same forms.
 - `--profile` — forwarded to the DB connection **and** to every subprocess
   the pipeline panel spawns.
 - `--no-open` — print the URL instead of opening a browser tab.

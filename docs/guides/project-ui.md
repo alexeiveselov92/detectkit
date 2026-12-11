@@ -62,8 +62,9 @@ dtk ui --profile staging
 
 `--select` accepts the same selector syntax as `dtk run` — a metric name, a
 glob, or `tag:<name>` — and defaults to `*` (everything). `--window` only sets
-which preset is selected when the page opens; switch freely between `24h` /
-`7d` / `30d` / `90d` / `All` once it's up.
+the range the page opens with (`24h`, `7d`, `30d`, `90d`, `all`, any duration such as
+`6h` or `2w`, or `2026-12-04..now`); change it freely once it's up (see
+[The time range](#the-time-range)).
 
 **A state file shared with `dtk run`.** `dtk ui` keeps its connection to the state
 database open for as long as it runs. On a server database that is no problem. On a
@@ -177,6 +178,31 @@ The place is kept in the address (`?view=incidents`, `?view=relations`,
 `?view=activity`), so a reload or a shared link opens the same one. Links made before
 v0.96.0 still work: `?view=events` and `?view=groups` open Incidents,
 `?view=families` opens Relations and `?view=audit` opens Activity.
+
+## The time range
+
+Overview and Incidents read one shared range; the control sits beside the place's
+heading (Relations and Activity don't read it, so it hides there).
+
+- **The button says the range in words and dates**: `Last 7 days · 4 Dec 15:00 → now`,
+  `Yesterday · 10 Dec`, `8 Dec 14:00 → 18:00`. Every time is UTC, like every stamp on
+  the page.
+- **‹ ›** move the range back or forward by its own length; moving forward until it
+  reaches now makes it live again. **Zoom out** doubles it.
+- **Live** shows when the range ends now. The page then refreshes every minute while
+  the tab is visible (Incidents waits while you have an incident open). **Go live**
+  jumps to the same length ending now.
+- **The popover** has quick ranges (1h, 6h, 24h, 3d, 7d, 30d, 90d, Today, Yesterday,
+  All), a context row on Incidents (*Around the incident you opened*: the incident,
+  padded by its own length), one text field (`12h`, `3d`, `2w`, `yesterday`,
+  `8 Dec 14:00 – 18:00`, `8 Dec – 10 Dec`), From / To fields (`now − 7d` or a date;
+  `now` or a date), and your three most recent ranges.
+- **The range is in the address** as `?from=&to=` (`from=now-7d`, or
+  `from=2026-12-08T14:00&to=2026-12-08T18:00`), so a reload or a shared link opens the
+  same range. An old `?window=7d` link still works.
+- **A range in the past is respected at both ends.** The overview's rows, the
+  incidents and the detail report stop at its end, and an incident that ran past it
+  reads as *Over* at the range's end, never *Still going*.
 
 ## Incidents: what broke together
 

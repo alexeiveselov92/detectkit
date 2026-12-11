@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.97.0] - 2026-12-11
+
+### Added
+- **One time range control in `dtk ui`** (RFC 0004 phase 2b), in place of the
+  `24h / 7d / 30d / 90d / All` pills. It sits beside the place's heading on Overview
+  and Incidents and says the range in words and dates
+  (`Last 7 days · 4 Dec 15:00 → now`). ‹ › move the range by its own length,
+  **Zoom out** doubles it, and **Live** marks a range that ends now; the page then
+  refreshes every minute. The popover offers quick ranges (1h … 90d, Today,
+  Yesterday, All), *Around the incident you opened* on Incidents, one text field
+  (`12h`, `yesterday`, `8 Dec 14:00 – 18:00`), From / To fields (`now − 7d` or a
+  date) and the three most recent ranges. The range lives in the address as
+  `?from=&to=`; an old `?window=` link still opens. The detail overlay names the
+  range in the same words. The same page is served by `dtk serve` at `/ui`.
+- **Every `window` argument takes any range**, not only the presets: `all`, a
+  duration back from now (`6h`, `2w`, `90min`, besides `24h` / `7d` / `30d` /
+  `90d`), or a UTC range `<from>..<to>` whose end may be `now`. One grammar
+  (`detectkit/control/time_range.py`) is shared by the MCP tools, `/api/v1`,
+  `dtk ui`'s routes and `dtk ui --window`. Every existing value means what it meant.
+  A range that ends in the past is respected at both ends: the overview rows, the
+  incidents, the alert groups and the detail report stop at its end, and an
+  incident cut by it reads as over, never as still going.
+
 ## [0.96.0] - 2026-12-11
 
 ### Changed

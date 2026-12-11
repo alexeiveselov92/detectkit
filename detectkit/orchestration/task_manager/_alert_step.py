@@ -12,6 +12,21 @@ from detectkit.orchestration.task_manager._types import make_alert_config_id
 from detectkit.utils.datetime_utils import now_utc_naive
 
 
+def _with_web_link(links: dict[str, str], project_config: object, metric: str) -> dict[str, str]:
+    """*links* plus "Open in detectkit" when the project sets ``web_url``.
+
+    Unset ⇒ *links* unchanged, so messages stay byte-identical. A label the block
+    already uses wins. Duck-typed: a stub project config without the method is fine.
+    """
+    from detectkit.alerting.channels.branding import WEB_LINK_LABEL  # noqa: PLC0415
+
+    resolver = getattr(project_config, "metric_web_url", None)
+    url = resolver(metric) if callable(resolver) else None
+    if not url or WEB_LINK_LABEL in links:
+        return links
+    return {**links, WEB_LINK_LABEL: url}
+
+
 class _AlertStepMixin(_TaskManagerBase):
     def _run_alert_step(self, config: MetricConfig) -> dict[str, int]:
         """Walk every active alert config and send/recover as needed."""
@@ -76,7 +91,7 @@ class _AlertStepMixin(_TaskManagerBase):
                 mentions=alerting_config.mentions,
                 ai_synonyms=(config.ai_context.synonyms if config.ai_context else None),
                 dashboard_url=alerting_config.dashboard_url,
-                links=alerting_config.links,
+                links=_with_web_link(alerting_config.links, self.project_config, config.name),
                 project_name=getattr(self.project_config, "name", None),
                 help_url=help_url,
                 loading_delay_seconds=loading_delay_seconds,

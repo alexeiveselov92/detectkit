@@ -31,6 +31,7 @@ timeouts:                      # per-step, seconds
   alert: 300                   # alert step (default 300)
 
 alert_help_url: null           # optional, see below — "How to read this alert" link
+web_url: null                  # optional — dtk serve's web address: alerts link "Open in detectkit"
 false_alert_budget: null       # optional — `dtk tune` target FDR (0,1]; per-metric override wins
 loading_delay: null            # optional — default data-maturity delay; per-metric override wins
 lineage: optional              # optional — `required`: every metric must declare `lineage` (see metrics.md)
@@ -73,6 +74,14 @@ against `profiles.yml` before opening any connection (unknown name → exit
 profile always runs `CREATE DATABASE`/`SCHEMA IF NOT EXISTS` for its own
 `internal_*` location too, even a source-only one) in the [Hybrid Mode
 guide](https://dtk.pipelab.dev/guides/hybrid-mode/).
+
+### `web_url` — link alerts to the web app
+
+Set it to where `dtk serve` shows `/ui` (the part before `/ui`), and every alert gets
+an **Open in detectkit** link to its metric (`<web_url>/ui/<project>?metric=<name>`).
+Unset (the default) ⇒ no link, messages unchanged. Use `web_url: ${DTK_WEB_URL}` and
+set the variable only where the web app is deployed, so no other run sends a dead
+link. A block's own `links` entry with the same label wins.
 
 ### `alert_help_url` — "How to read this alert" link
 

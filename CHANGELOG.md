@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-12-11
+
+### Added
+- **Alerts link to the web app.** A new project setting, `web_url`, is the address
+  where `dtk serve` shows `/ui`.
+  - **When set:** every alert on every channel carries **Open in detectkit**, which
+    opens the metric in the web app (`<web_url>/ui/<project>?metric=<name>`). It joins
+    the alert's other links.
+  - **When unset:** there is no link, and messages are byte-identical to before.
+  - **Only where the web runs:** `web_url: ${DTK_WEB_URL}` reads the environment, and
+    an unset or empty variable means no link. Set the variable only where the web app
+    is deployed, so no other run sends a link that leads nowhere.
+  - **Overriding it:** a block's own `links` entry with the same label wins.
+  - **Preview:** `dtk test-alert` shows the link.
+- **`?metric=<name>` opens that metric.** In `dtk ui` and the platform's `/ui`, the
+  address opens the metric's detail view on load.
+
 ## [0.86.0] - 2026-12-11
 
 ### Added

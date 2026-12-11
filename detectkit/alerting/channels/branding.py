@@ -35,3 +35,7 @@ BRAND_ICON_URL = f"{BRAND_SITE_URL}/bot-icon.png"
 # is the shared link text so every channel reads the same.
 BRAND_ALERT_GUIDE_URL = f"{BRAND_SITE_URL}/guides/reading-alerts/"
 ALERT_GUIDE_LABEL = "How to read this alert"
+
+# The link text for the metric in the project's own web app (``ProjectConfig.web_url``),
+# added to an alert's ``links`` only when the project sets it.
+WEB_LINK_LABEL = "Open in detectkit"

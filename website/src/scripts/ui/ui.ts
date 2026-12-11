@@ -574,6 +574,12 @@ function render(boot: BootPayload, mount: HTMLElement): void {
       onClose: () => {
         detailHandle = null;
         detailMetric = null;
+        // An alert's link opened this metric (`?metric=`): closing it lands on the page.
+        const here = new URL(location.href);
+        if (here.searchParams.has('metric')) {
+          here.searchParams.delete('metric');
+          history.replaceState(null, '', here.toString());
+        }
       },
       loadRelated: async (n: string) => {
         try {
@@ -1226,6 +1232,9 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   renderContent();
   runPanel.refreshOptions();
   ensureViewData(view);
+  // `?metric=<name>`: the link an alert carries (project `web_url`) opens that metric.
+  const linkedMetric = new URLSearchParams(location.search).get('metric');
+  if (linkedMetric && metricsList.some((m) => m.name === linkedMetric)) openDetail(linkedMetric);
   void loadOverview();
   if (canRun) void refreshJobs();
 }

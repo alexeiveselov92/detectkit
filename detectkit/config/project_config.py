@@ -10,6 +10,35 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 
+def resolve_web_url(value: object) -> "str | None":
+    """Resolve a raw ``web_url`` value: ``${VAR}`` read, empty or unset variable ⇒ ``None``.
+
+    Otherwise it must be an http(s) URL; the trailing ``/`` is dropped. Shared by
+    :class:`ProjectConfig` and the ``dtk test-alert`` preview (a raw dict).
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("web_url must be a URL string")
+    from detectkit.utils.env_interpolation import interpolate_env_vars  # noqa: PLC0415
+
+    url = str(interpolate_env_vars(value)).strip()
+    if not url or "${" in url or "env_var(" in url:
+        return None  # empty, or the variable isn't set here: no web deployed here
+    if not url.startswith(("http://", "https://")):
+        raise ValueError("web_url must be an http:// or https:// URL")
+    return url.rstrip("/")
+
+
+def metric_web_url(web_url: "str | None", project: str, metric: str) -> "str | None":
+    """``<web_url>/ui/<project>?metric=<metric>``, or ``None`` without a ``web_url``."""
+    if not web_url:
+        return None
+    from urllib.parse import quote  # noqa: PLC0415
+
+    return f"{web_url}/ui/{quote(project, safe='')}?metric={quote(metric, safe='')}"
+
+
 def resolve_alert_help_url(value: "str | bool | None") -> "str | None":
     """Resolve a raw ``alert_help_url`` config value to a concrete URL or None.
 
@@ -337,6 +366,18 @@ class ProjectConfig(BaseModel):
             "or false to hide it."
         ),
     )
+    # Where this project's web app lives (`dtk serve`'s `/ui`, the part before `/ui`).
+    # Set ⇒ every alert links to the metric there ("Open in detectkit"); unset ⇒ no
+    # link and messages unchanged, so a project whose web isn't deployed never sends
+    # a dead link. `${VAR}` reads the environment, so one config serves every place
+    # it runs (the variable unset or empty ⇒ no link).
+    web_url: str | None = Field(
+        default=None,
+        description=(
+            "Base URL of this project's dtk serve web app (the part before /ui). "
+            "When set, every alert links to its metric there. Supports ${VAR}."
+        ),
+    )
     # Project-wide default false-alert-rate (FDR) budget for manual tuning. The
     # `dtk tune` cockpit flags — non-intrusively — when the share of fired alerts
     # that don't overlap a real incident exceeds this fraction, so you have a
@@ -415,6 +456,16 @@ class ProjectConfig(BaseModel):
         if not 0.0 < v <= 1.0:
             raise ValueError("false_alert_budget must be a fraction in (0, 1] (e.g. 0.3 = 30%)")
         return v
+
+    @field_validator("web_url", mode="before")
+    @classmethod
+    def validate_web_url(cls, v: object) -> str | None:
+        """See :func:`resolve_web_url`."""
+        return resolve_web_url(v)
+
+    def metric_web_url(self, metric: str) -> str | None:
+        """The link to *metric* in this project's web app, or ``None`` without ``web_url``."""
+        return metric_web_url(self.web_url, self.name, metric)
 
     @field_validator("alert_help_url")
     @classmethod

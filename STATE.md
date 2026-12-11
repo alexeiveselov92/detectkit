@@ -7,7 +7,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.86.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.86.0`.
+- **Released: v0.87.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.87.0`.
   Each tag went on a green `main` (scripted: merge → main CI green → tag → publish → PyPI).
 - **RFC 0002 (anomaly correlation) is fully shipped**: lineage, events, learned links,
   the lint, and alert grouping within a run, across runs, and its reads.
@@ -15,7 +15,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   fields behave as before. No `detector_id` changed, and no existing `alert_config_id`
   changed.
 
-## What shipped this session (v0.77.1 – v0.86.0)
+## What shipped this session (v0.77.1 – v0.87.0)
 
 - **v0.77.1 · #200.** A run that sees no fresh detection since the last alert is no
   longer a recovery. Before, it reset the cooldown and re-alerted, or sent a false
@@ -52,6 +52,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 - **v0.86.0 · RFC 0002 phase 5.** The web's **Groups** and **Families** views (alert
   groups; families, shared tables, learned links, looks-derived pairs) and a **Related**
   strip in the detail, local and platform. Read: `…/relations`.
+- **v0.87.0 · alert → web link.** Project `web_url` (`${DTK_WEB_URL}`): set ⇒ every
+  alert links "Open in detectkit" to `/ui/<p>?metric=<m>`; unset ⇒ no link, unchanged.
 
 ## How it was verified
 
@@ -107,18 +109,17 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 ## What the author needs to do
 
 1. **Pin detectkit in production** (see the private STATE). The next image build will
-   otherwise pull 0.85.0 by itself. That is safe (all new behavior is opt-in), but upgrade
+   otherwise pull 0.87.0 by itself. That is safe (all new behavior is opt-in), but upgrade
    when you choose.
 2. **Try grouping in a real Slack / Mattermost:** set `correlation.alert_grouping: {}`
    on a project whose slices declare `lineage`, and run it twice.
 3. **Route detectors where it matters:** a band + floor metric can now send the floor
    to on-call with `alerting[].detectors`. That block's alert state starts fresh.
-4. **On the gateway deployment, start `dtk serve` with `--overview-refresh 30`**, so
-   `/ui` opens large projects at once.
-5. **Authorize the prod-state MCP** (named in the private STATE) in Claude Code (`/mcp`),
-   or run `dtk ui` against the prod state. Real-data checks need one of the two.
-6. **Declare `lineage`** on the partition slices in the production configs. Events,
-   links and grouping need it.
+4. **On the gateway deployment:** start `dtk serve` with `--overview-refresh 30`, and
+   add `web_url: ${DTK_WEB_URL}` + the variable on the prod scheduler for alert links.
+5. **Switch Pritunl to the `hz` profile** so the read-only prod MCP answers.
+6. **Declare `lineage`** on the partition slices in prod (grouping needs it; the
+   Families view's looks-derived list is the draft).
 7. **For the gateway deployment:** a bot account and a fine-grained PAT for the config
    repo, a small PostgreSQL, the MCP route, and a proxy in front of `/ui` that adds the
    bearer and the identity header (with `--enable-writes` the page then acts by role).

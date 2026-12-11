@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-11
+
+### Added
+- **The web shows how metrics relate** (RFC 0002 phase 5), in `dtk ui` and the
+  platform's `/ui`, next to Metrics and Events in the header:
+  - **Groups**: the grouped alerts (`correlation.alert_grouping`), open or closed, with
+    the lead metric, the family, the channel and each member's first alert, last
+    alert and recovery.
+  - **Families**: the project's metric map. It shows:
+    - declared lineage families (total, slices, ratios);
+    - the tables two or more metrics read (found in the SQL);
+    - the links `dtk correlate` learned;
+    - on request, the 30-day "looks derived" pairs to confirm as lineage;
+    - the metrics with no lineage.
+
+    Each metric chip carries its current status.
+  - **Related** strip in a metric's detail view: its family, the metrics on its
+    tables, its learned links and its looks-derived pairs, each opening that metric.
+  - **New read routes:**
+    - `GET /api/v1/projects/{p}/relations?derived=`, the map; it has no MCP twin;
+    - in `dtk ui`: `/api/relations`, `/api/related/<m>`, `/api/alert-groups` and
+      `/api/alert-group/<id>`.
+
 ## [0.85.0] - 2026-12-10
 
 ### Added

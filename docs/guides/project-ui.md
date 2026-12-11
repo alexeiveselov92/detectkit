@@ -210,6 +210,58 @@ view, so its report is unchanged.
 - **Several metrics only** keeps the events that span more than one metric.
 - `?view=events` in the address opens the page on this view.
 
+## Groups: the grouped alerts
+
+With [alert grouping](alerting.md#incidents-across-runs) on
+(`correlation.alert_grouping`), a family whose metrics alert together sends one message
+and follows it across runs. The **Groups** view lists these alert groups for the
+window, newest first. It reads the same data as the MCP tool
+[`list_alert_groups`](mcp.md#tools).
+
+**Each row** shows:
+- when the group opened, and when it closed or that it is still open;
+- the lead metric, the family, how many metrics it holds and how many are still
+  anomalous;
+- the channel it was sent to.
+
+**Click a row** to see each member's first alert, last alert and recovery. Click a
+metric to open its detail. **Open only** hides the closed groups. Without alert
+grouping the view is empty and says how to turn it on. `?view=groups` opens the page
+on this view.
+
+## Families: how the metrics relate
+
+The **Families** view is the project's map: every way detectkit relates two metrics,
+on one page. It starts with the links you declared and goes on to the ones it finds
+by itself.
+
+1. **Families (declared lineage).** Each measure with its total, its slices from coarse
+   to fine, and the ratios built on it, from each metric's
+   [`lineage`](configuration-metrics.md#lineage-object-optional). Only these links fold
+   alerts into one grouped message.
+2. **Read the same table.** Tables that two or more metrics read, found in their SQL.
+   This is automatic. Their anomalies at the same time join one event. A table whose
+   readers are all one declared family is not repeated, and a table most metrics read
+   (a calendar, a users dimension) is listed apart and relates nobody.
+3. **Break together.** The links [`dtk correlate`](../reference/cli.md#dtk-correlate)
+   learned from history: "B broke with A in N% of its episodes, X× chance". This is
+   automatic too. They join events only with
+   [`correlation.learned_links`](configuration.md#correlation-object-optional) on, and
+   never fold alerts.
+4. **Looks derived, not declared.** On request (**Check the last 30 days**, which reads
+   every metric's data), the pairs whose numbers behave like a total and its slice but
+   declare no lineage: the same check as `dtk lineage check`. Confirm a pair by
+   declaring `lineage` on both, or mark it unrelated in `correlation.independent`.
+5. **No lineage.** The metrics that declare none.
+
+Every metric chip carries a dot with the metric's current status and opens its detail.
+`?view=families` opens the page on this view.
+
+**In a metric's detail view**, a **Related** strip under the header lists the same
+links for that one metric: its family (its total, wider or narrower slices, sibling
+slices, ratios), the metrics on its tables, the learned links, and the pairs that
+look derived. Click a metric to open it. A metric with no relations shows no strip.
+
 ## Tags and folder grouping
 
 The metrics table groups rows by their `metrics/` subfolder (root metrics

@@ -97,6 +97,28 @@ export function injectStyle(): void {
 .dtk-ev-link,.dtk-ev-jump{border:0;background:none;padding:0;font:inherit;color:var(--clay);cursor:pointer;}
 .dtk-ev-link:hover,.dtk-ev-jump:hover{text-decoration:underline;}
 .dtk-ev-jump{font-size:11px;}
+.dtk-fam-body{display:flex;flex-direction:column;gap:18px;}
+.dtk-fam-sec{display:flex;flex-direction:column;gap:8px;}
+.dtk-fam-sec > .dtk-ev-members{flex:0 0 auto;}
+.dtk-fam-h{font-weight:700;font-size:13px;color:var(--text);}
+.dtk-fam-hint{max-width:860px;line-height:1.45;}
+.dtk-fam-hint code,.dtk-ui-empty code{font-family:var(--mono);font-size:11px;}
+.dtk-fam-card{border:1px solid var(--border);border-radius:8px;padding:10px 12px;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;background:var(--surface);}
+.dtk-fam-measure{font-size:12px;font-weight:700;color:var(--clay);min-width:160px;padding-top:3px;}
+.dtk-fam-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0;}
+.dtk-fam-row + .dtk-fam-row{border-top:1px solid var(--border);}
+.dtk-fam-key{font-size:12px;color:var(--text);min-width:200px;}
+.dtk-fam-dot{width:7px;height:7px;border-radius:50%;background:var(--border);flex:0 0 auto;}
+.dtk-fam-dot.st-alerting,.dtk-fam-dot.st-error{background:var(--st-anomaly);}
+.dtk-fam-dot.st-noisy,.dtk-fam-dot.st-stale{background:var(--st-nodata);}
+.dtk-fam-dot.st-ok{background:var(--st-recovery);}
+.dtk-fam-dot.st-quiet,.dtk-fam-dot.st-no_data,.dtk-fam-dot.st-disabled{background:var(--faint);}
+.dtk-ui-related{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--border);font-size:12px;}
+.dtk-ui-related[hidden]{display:none;}
+.dtk-ui-related-h{font-weight:700;font-size:12px;margin-right:4px;}
+.dtk-ev-chip.rel-lineage{border-color:var(--clay);}
+.dtk-ev-chip.rel-derived{border-style:dashed;}
+@media (max-width:640px){.dtk-fam-measure,.dtk-fam-key{min-width:0;}}
 @media (max-width:640px){.dtk-ev-when{min-width:0;}.dtk-ev-detail{display:block;overflow-x:auto;}}
 .dtk-ui-readonly{font-family:var(--mono);font-size:11px;white-space:nowrap;color:var(--faint);border:1px solid var(--border);
   border-radius:999px;padding:2px 8px;}

@@ -12,7 +12,7 @@
 import { esc } from './format';
 import { metricUrl } from './api';
 import { openOverlay } from './overlay';
-import type { CleanPreviewResponse } from './payload';
+import type { CleanPreviewResponse, RelatedResponse } from './payload';
 
 export interface DetailHandle {
   /** Point the iframe at a new window preset without closing the overlay. */
@@ -34,6 +34,49 @@ export interface DetailCallbacks {
   onCleanPreview?(name: string): Promise<CleanPreviewResponse | null>;
   /** Spawn the clean job and resolve once it finishes; `true` = success. */
   onCleanExecute?(name: string): Promise<boolean>;
+  /** The metric's relations for the "Related" strip; `null` hides it (a failure, or none). */
+  loadRelated?(name: string): Promise<RelatedResponse | null>;
+  /** Open another metric's detail (a chip in the Related strip). */
+  onOpenMetric?(name: string): void;
+}
+
+const RELATION_LABEL: Record<string, string> = {
+  total: 'its total',
+  parent: 'wider slice',
+  slice: 'narrower slice',
+  sibling: 'sibling slice',
+  ratio: 'ratio on it',
+  part: 'part of this ratio',
+};
+
+/** The Related strip's chips: declared family first, then the automatic links. */
+function relatedHtml(r: RelatedResponse): string {
+  const chips: string[] = [];
+  const seen = new Set<string>();
+  const add = (metric: string, note: string, cls: string): void => {
+    if (seen.has(metric)) return;
+    seen.add(metric);
+    chips.push(
+      `<button type="button" class="dtk-ev-chip ${cls}" data-metric="${esc(metric)}">` +
+        `<span>${esc(metric)}</span><span class="dtk-ev-role">${esc(note)}</span></button>`,
+    );
+  };
+  for (const s of r.structural) add(s.metric, RELATION_LABEL[s.relation] ?? s.relation, 'rel-lineage');
+  for (const s of r.same_source) add(s.metric, `same table ${s.tables.join(', ')}`, 'rel-source');
+  for (const l of r.learned) {
+    const share = l.share != null ? ` ${Math.round(l.share * 100)}%` : '';
+    add(l.metric, l.direction === 'out' ? `breaks after this${share}` : `this breaks after it${share}`, 'rel-learned');
+  }
+  for (const d of r.looks_derived) {
+    const note = d.role === 'part' ? 'looks like its slice' : d.role === 'whole' ? 'looks like its total' : 'moves with it';
+    add(d.metric, `${note}, undeclared`, 'rel-derived');
+  }
+  if (!chips.length) return '';
+  const family =
+    r.lineage && typeof r.lineage === 'object' && 'measure' in r.lineage
+      ? `family <b class="mono">${esc(String((r.lineage as { measure?: unknown }).measure))}</b> · `
+      : '';
+  return `<span class="dtk-ui-related-h">Related</span><span class="dtk-ev-muted">${family}</span>${chips.join('')}`;
 }
 
 /** Open the full-screen metric detail overlay, appended under `root`. */
@@ -77,6 +120,24 @@ export function openDetailOverlay(
   actions.appendChild(closeBtn);
   head.appendChild(actions);
   modal.appendChild(head);
+
+  // ---- related metrics (RFC 0002): family, shared tables, learned links -----
+  if (cb.loadRelated) {
+    const related = document.createElement('div');
+    related.className = 'dtk-ui-related';
+    related.hidden = true;
+    modal.appendChild(related);
+    void cb.loadRelated(metric).then((r) => {
+      const html = r ? relatedHtml(r) : '';
+      if (!html || !modal.isConnected) return;
+      related.innerHTML = html;
+      related.hidden = false;
+    });
+    related.onclick = (e): void => {
+      const m = (e.target as HTMLElement).closest<HTMLElement>('[data-metric]');
+      if (m) cb.onOpenMetric?.(m.dataset.metric as string);
+    };
+  }
 
   const body = document.createElement('div');
   body.className = 'dtk-ui-overlay-body';

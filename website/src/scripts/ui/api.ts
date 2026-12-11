@@ -15,7 +15,10 @@ import type {
   CleanPreviewResponse,
   CleanRequest,
   JobDetail,
+  AlertGroupsResponse,
   JobIdResponse,
+  RelatedResponse,
+  RelationsResponse,
   JobKind,
   JobSnapshot,
   JobStatus,
@@ -378,6 +381,31 @@ export async function fetchEvents(windowPreset: string, q: EventsQuery): Promise
     return (await res.json()) as EventsListResponse;
   }
   return apiGet<EventsListResponse>('/api/events', { ...params, limit: '200' });
+}
+
+/** How every metric of the project relates (the Families view); `derived` runs the 30-day lint. */
+export async function fetchRelations(derived: boolean): Promise<RelationsResponse> {
+  const params = { derived: String(derived) };
+  if (platformApiBase !== null) return platformGet<RelationsResponse>('/relations', params);
+  return apiGet<RelationsResponse>('/api/relations', params);
+}
+
+/** One metric's relations (`get_related_metrics`), for the detail overlay. */
+export async function fetchRelated(metric: string): Promise<RelatedResponse> {
+  if (platformApiBase !== null) {
+    return platformGet<RelatedResponse>(`/metrics/${encodeURIComponent(metric)}/related`);
+  }
+  return apiGet<RelatedResponse>(`/api/related/${encodeURIComponent(metric)}`);
+}
+
+/** Alert groups active in the window (`list_alert_groups`), newest opened first. */
+export async function fetchAlertGroups(windowPreset: string, openOnly: boolean): Promise<AlertGroupsResponse> {
+  const params: Record<string, string> = { window: windowPreset };
+  if (openOnly) params.status = 'open';
+  if (platformApiBase !== null) {
+    return platformGet<AlertGroupsResponse>('/alert-groups', { ...params, limit: '200' });
+  }
+  return apiGet<AlertGroupsResponse>('/api/alert-groups', params);
 }
 
 /** One event in full (members, edges, neighbours). Use the listing's window. */

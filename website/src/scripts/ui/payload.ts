@@ -500,3 +500,98 @@ export interface EventDetail {
   also_anomalous: EventNeighbour[];
   alert_groups?: string[];
 }
+
+// ---- the metric map and alert groups (RFC 0002 web views) -------------------
+
+/** One lineage family: a measure's total, its slices (coarse → fine) and the ratios on it. */
+export interface RelationsFamily {
+  measure: string;
+  total: string | null;
+  members: { metric: string; slice: Record<string, string> }[];
+  ratios: { metric: string; role: string }[];
+}
+
+export interface RelationsLearned {
+  metric: string;
+  linked_metric: string;
+  share: number | null;
+  lift: number | null;
+  episodes: number;
+  co_episodes: number;
+  lag_seconds: number | null;
+  learned_at: string | null;
+}
+
+export interface RelationsDerived {
+  larger: string;
+  smaller: string;
+  role: 'contained' | 'moves_together' | string;
+  reasons: string[];
+  points: number;
+  contained: number | null;
+  share: number | null;
+  share_spread: number | null;
+  residual_corr: number | null;
+}
+
+/** `GET …/relations`: how every metric of the project relates (the Families view). */
+export interface RelationsResponse {
+  metrics: number;
+  families: RelationsFamily[];
+  unattached: string[];
+  same_source: { table: string; metrics: string[] }[];
+  shared_tables: string[];
+  learned: RelationsLearned[];
+  /** whether learned links also merge events (`correlation.learned_links`) */
+  learned_links_used: boolean;
+  /** `null` until asked for (`derived=true`): the 30-day "looks derived" lint */
+  looks_derived: RelationsDerived[] | null;
+  independent: string[][];
+}
+
+/** `GET …/related/<metric>` (`get_related_metrics`). */
+export interface RelatedResponse {
+  metric: string;
+  lineage: Record<string, unknown> | null;
+  structural: { metric: string; relation: string; measure?: string; slice?: Record<string, string>; role?: string }[];
+  sources: string[] | null;
+  sources_error: string | null;
+  shared_tables: string[];
+  same_source: { metric: string; tables: string[] }[];
+  learned: { metric: string; direction: 'in' | 'out'; share: number | null; lift: number | null; co_episodes: number; episodes: number }[];
+  looks_derived: { metric: string; role: 'part' | 'whole' | 'moves_together' | string }[];
+  scope_metrics: number;
+}
+
+export interface AlertGroupMember {
+  metric: string;
+  first_alert: string | null;
+  last_alert: string | null;
+  recovered_at: string | null;
+  recovered: boolean;
+}
+
+export interface AlertGroup {
+  group_id: string;
+  family: string;
+  channel: string;
+  lead_metric: string;
+  status: 'open' | 'closed' | string;
+  opened_at: string | null;
+  last_activity_at: string | null;
+  closed_at: string | null;
+  duration_seconds: number | null;
+  member_count: number;
+  still_anomalous: number;
+  members: AlertGroupMember[];
+  members_out_of_scope: number;
+}
+
+export interface AlertGroupsResponse {
+  window: string;
+  status: string | null;
+  groups_total: number;
+  returned: number;
+  open: number;
+  groups: AlertGroup[];
+}

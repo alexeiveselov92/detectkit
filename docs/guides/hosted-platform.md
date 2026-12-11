@@ -153,6 +153,7 @@ The project is always part of the path:
 | `GET /api/v1/projects/{project}/events/{event_id}?window=` | `get_anomaly_event` |
 | `GET /api/v1/projects/{project}/alert-groups?window=&status=&family=&limit=` | `list_alert_groups` |
 | `GET /api/v1/projects/{project}/alert-groups/{group_id}` | `get_alert_group` |
+| `GET /api/v1/projects/{project}/relations?derived=` | the project's metric map for the web's Families view (no MCP tool): `families`, `unattached`, `same_source`, `shared_tables`, `learned`, `looks_derived` (`null` unless `derived=true`, which runs the 30-day lint), `independent` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/source` | the metric's YAML text, as written, with its `digest` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/report?window=` | the HTML report `dtk run --report` writes, plus a "Part of anomaly events with other metrics" section for the window (see [Project UI](project-ui.md#events-what-broke-together)) |
 | `GET /api/v1/projects/{project}/overview?window=&since=` | every metric's `get_metric_status` row from the server's cache, or only those changed after `since` (only with `--overview-refresh`; see [Web app](#a-big-project-opens-at-once---overview-refresh)) |
@@ -184,9 +185,15 @@ label-free headline as `dtk ui` (alerting now, alerts a week, noisy, quiet, stal
 the metrics table grouped by folder and filterable by tag, and each metric's
 report in the detail view. Every number on it comes from [`/api/v1`](#http-api-apiv1).
 
-- **Events.** The header's **Metrics | Events** switch shows the anomaly events across
-  metrics, read from `/api/v1/…/events`. See
-  [Events in `dtk ui`](project-ui.md#events-what-broke-together).
+- **Events, Groups, Families.** The header's switch also shows:
+  - the anomaly events across metrics, from `/api/v1/…/events`;
+  - the alert groups, from `/api/v1/…/alert-groups`;
+  - the project's metric map, from `/api/v1/…/relations`.
+
+  A metric's detail view adds the **Related** strip from `…/metrics/{m}/related`. See
+  [Events](project-ui.md#events-what-broke-together),
+  [Groups](project-ui.md#groups-the-grouped-alerts) and
+  [Families](project-ui.md#families-how-the-metrics-relate) in `dtk ui`.
 - **Read-only by default.** Without `--enable-writes` there is no pipeline panel,
   editor, tune or clean on this page.
 - **Actions by role** (with `--enable-writes`). The page learns the viewer's role

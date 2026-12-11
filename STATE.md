@@ -7,7 +7,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.91.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.91.0`.
+- **Released: v0.92.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.92.0`.
   Each tag went on a green `main` (scripted: merge → main CI green → tag → publish → PyPI).
 - **RFC 0002 (anomaly correlation) is fully shipped**: lineage, events, learned links,
   the lint, and alert grouping within a run, across runs, and its reads.
@@ -15,7 +15,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   fields behave as before. No `detector_id` changed, and no existing `alert_config_id`
   changed.
 
-## What shipped this session (v0.77.1 – v0.91.0)
+## What shipped this session (v0.77.1 – v0.92.0)
 
 - **v0.77.1 · #200.** A run that sees no fresh detection since the last alert is no
   longer a recovery. Before, it reset the cooldown and re-alerted, or sent a false
@@ -54,8 +54,9 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   incidents go through the config store, Run autotune is a polled job.
 - **v0.90.0 · browser sign-in** (4e): a sign-in proxy's signed assertion (JWKS +
   audience) replaces the bearer for browsers; a bad one is a 401.
-- **v0.91.0 · Trino** (#144): a source-only hybrid backend (`type: trino`), the third
-  after Snowflake and BigQuery; real-container integration test (local-only).
+- **v0.91.0 · Trino** (#144): the third source-only hybrid backend (`type: trino`).
+- **v0.92.0 · SQLite state** (#133): `type: sqlite`, WAL, one `main` database; `dtk ui`
+  + a spawned `dtk run` share one local file (DuckDB can't).
 
 ## How it was verified
 
@@ -94,8 +95,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## The next step
 
-1. **Backlog:** #133 (SQLite WAL state store; settle the schema model first). RFC 0001
-   is complete through 4e; Trino shipped (#144).
+1. **Backlog is empty of planned items:** RFC 0001 is complete through 4e, Trino (#144)
+   and SQLite (#133) shipped. Next: RFC 0003 phase 4, or the open issues by priority.
 2. **Production:** lineage + alert grouping are live (private STATE); watch the first
    grouped message.
 

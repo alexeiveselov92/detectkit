@@ -39,7 +39,7 @@ interface of **generic** operations keyed by `table_name` — it deliberately do
 - `final_modifier` — dedup-read modifier (`" FINAL"` on ClickHouse, `""` elsewhere)
 - `internal_location` / `data_location` properties + `get_full_table_name(...)`
 
-Four backends implement this interface:
+Five backends implement this interface:
 
 - `clickhouse_manager.py` (`ClickHouseDatabaseManager`) — native protocol via
   `clickhouse-driver`. Auto-creates the internal/data databases on connect.
@@ -99,10 +99,35 @@ Four backends implement this interface:
   apply to a served database (the probe still runs no DDL). Tested by
   connect-seam unit tests plus an env-gated real-account smoke
   (`tests/integration/test_motherduck.py`, needs `MOTHERDUCK_TOKEN`).
+- `sqlite_manager.py` (`SQLiteDatabaseManager`, stdlib `sqlite3` >= 3.24, no
+  extra) — the **local-first WAL state backend** (issue #133): one writer plus
+  many readers across processes, so `dtk ui` + a spawned `dtk run` on one file
+  work (DuckDB can't). Profile: `path` (or `:memory:`, tests-only),
+  `busy_timeout` (seconds, default 30), `read_only` (`file:...?mode=ro`; the
+  strict probe `ensure_locations=False` forces it, a missing file fails the
+  connect with `sqlite3.OperationalError`, matched by
+  `is_duckdb_missing_state_file` like DuckDB). **Location model: one file, the
+  `main` database** — no schemas: `get_full_table_name()` is `"main"."<t>"`,
+  both locations are `"main"`, and a sqlite profile that sets
+  `internal_schema`/`data_schema`/`internal_database`/`data_database` is refused
+  at validation. DB-API adapter: `%(name)s -> :name`, tuple/list params expand
+  to `(:n__0, ...)` (the alert step's `IN` list), datetimes -> fixed-width
+  naive-UTC text `YYYY-MM-DD HH:MM:SS.ffffff` on the way in, and any result string
+  of exactly that shape -> `datetime` on the way out (covers `max(timestamp)`
+  aggregates that carry no declared type). Lazy transactions: a SELECT runs
+  outside any transaction; the first write does `BEGIN IMMEDIATE`; every manager
+  operation commits/rolls back before returning, so nothing is left open between
+  calls (a parked transaction would block the other process). Upsert is the
+  PostgreSQL `ON CONFLICT` shape with the version guard; `table_exists` reads
+  `sqlite_master`; `delete_rows` uses the real `rowcount`. Timestamps/booleans
+  are `TEXT`/`INTEGER`. `dtk serve` refuses a local SQLite state file like a
+  DuckDB one (`--allow-local-state` trial only; `--enable-writes` never).
+  Tests: `tests/unit/test_sqlite_manager.py` (incl. a subprocess writer against
+  an open reader) and the `dtk init --db-type sqlite` end-to-end in `test_init.py`.
 
 `ProfileConfig.create_manager()` (`detectkit/config/profile.py`) builds the right
 backend from `type`; PostgreSQL additionally requires a `database` connect-target,
-DuckDB a `path` (`port` is optional only for DuckDB — a per-type validator
+DuckDB/SQLite a `path` (`port` is optional only for DuckDB/SQLite — a per-type validator
 enforces it for the server backends).
 
 ### The source-only seam (hybrid mode)
@@ -114,7 +139,7 @@ DB (run a metric's load SQL, return rows). `BaseDatabaseManager` subclasses it,
 so every full backend doubles as a source. This lets a **source-only** backend
 that can *never* hold `_dtk_*` state (no DDL / upsert / lock methods) still be a
 metric's `source_profile`. `ProfileConfig` splits the types into
-`STATE_TYPES = {clickhouse, postgres, mysql, mariadb, duckdb}` and
+`STATE_TYPES = {clickhouse, postgres, mysql, mariadb, duckdb, sqlite}` and
 `SOURCE_ONLY_TYPES = {snowflake, bigquery, trino}` (allowed `type` = the union): `create_manager()`
 **refuses** a source-only type (`"Profile type 'snowflake' is source-only: …"`),
 while the new `create_source_manager()` (on both `ProfileConfig` and

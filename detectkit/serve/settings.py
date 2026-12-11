@@ -103,7 +103,7 @@ class ServeSettings:
                 )
             if self.allow_local_state:
                 raise ServeError(
-                    "--enable-writes can't use a local DuckDB state file: the jobs it "
+                    "--enable-writes can't use a local DuckDB or SQLite state file: the jobs it "
                     "starts must write the same file this server holds open"
                 )
         if self.config_writes is not None:

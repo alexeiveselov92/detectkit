@@ -75,7 +75,7 @@ Directory to create project in.
 
 **`--db-type`** (default: `clickhouse`)
 Database backend to scaffold the dev/prod profiles and example query for.
-One of `clickhouse`, `postgres`, `mysql`, `mariadb`, `duckdb`. With `duckdb` the
+One of `clickhouse`, `postgres`, `mysql`, `mariadb`, `duckdb`, `sqlite`. With `duckdb` or `sqlite` the
 project runs as is: the example metric generates its series in SQL with one spike, so
 `dtk run --select example_cpu_usage --report` shows a flagged anomaly with no setup. On
 the server backends the example metric reads a placeholder `system_metrics` table;

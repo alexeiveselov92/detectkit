@@ -470,7 +470,7 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
   in. It is logged with each call. Deploy where only the gateway can reach the
   service.
 - The state database must be served (ClickHouse, PostgreSQL, MySQL/MariaDB,
-  MotherDuck). A local DuckDB file is refused unless `--allow-local-state` is
+  MotherDuck). A local DuckDB or SQLite file is refused unless `--allow-local-state` is
   passed (local trial only).
 - `GET /health` takes no auth and touches no database.
 - With `--enable-writes`, each write tool is also a `POST` under `/api/v1`

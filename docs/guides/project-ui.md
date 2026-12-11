@@ -65,6 +65,14 @@ glob, or `tag:<name>` — and defaults to `*` (everything). `--window` only sets
 which preset is selected when the page opens; switch freely between `24h` /
 `7d` / `30d` / `90d` / `All` once it's up.
 
+**A state file shared with `dtk run`.** `dtk ui` keeps its connection to the state
+database open for as long as it runs. On a server database that is no problem. On a
+local **DuckDB** file it is: only one process can hold the file read-write, so the
+`dtk run` the pipeline panel spawns (or one from cron) conflicts with the open UI, and
+you have to run-then-look. A local **[SQLite](databases-sqlite.md)** state file in WAL
+mode has no such limit (one writer plus many readers across processes), so `dtk ui`
+and `dtk run` on the same file just work.
+
 ## Reading the overview
 
 Every metric gets one row, computed **fresh** for the selected window — the

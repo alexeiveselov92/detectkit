@@ -6,7 +6,7 @@ This guide covers installing detectkit and its dependencies.
 
 - **Python**: 3.10 or higher
 - **pip**: Latest version recommended
-- **Database**: ClickHouse (20.3+), PostgreSQL (12+), MySQL (8.0+), MariaDB (10.4+), or DuckDB (1.1+) — all fully supported as state backends (DuckDB needs no server at all). Snowflake, BigQuery and Trino are additionally supported as source-only [hybrid-mode](../guides/hybrid-mode.md) sources.
+- **Database**: ClickHouse (20.3+), PostgreSQL (12+), MySQL (8.0+), MariaDB (10.4+), DuckDB (1.1+), or SQLite (3.24+, no install) — all fully supported as state backends (DuckDB needs no server at all). Snowflake, BigQuery and Trino are additionally supported as source-only [hybrid-mode](../guides/hybrid-mode.md) sources.
 
 ## Basic Installation
 
@@ -88,6 +88,13 @@ pip install pymysql
 mariadb` in `profiles.yml` (an alias for `type: mysql` — the actual vendor is
 auto-detected at connect). See the [MySQL guide →
 MariaDB](../guides/databases-mysql.md#mariadb).
+
+### SQLite
+
+SQLite is the standard library's `sqlite3`: nothing to install (SQLite 3.24+,
+which every supported Python ships). Use `type: sqlite` with a `path`. It runs
+in WAL mode, so a long-lived `dtk ui` and a spawned `dtk run` can share one
+local file. See the [SQLite guide](../guides/databases-sqlite.md).
 
 ### DuckDB
 

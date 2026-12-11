@@ -50,7 +50,7 @@ paths:
   `…/proposals`, `…/audit` reads,
   bearer from env-only `DTK_SERVE_MCP_TOKEN`, identity from `--identity-header`
   (logged per call), each call bounded by `--tool-timeout`, `/health` unauthed and
-  DB-free, local DuckDB state refused. Read-only by default; `--enable-writes`
+  DB-free, local DuckDB/SQLite state refused. Read-only by default; `--enable-writes`
   (phase 3a) adds `run_pipeline` / `get_job` / `list_jobs` / `preview_unlock`→`unlock`
   / `preview_clean`→`clean` — real `dtk` subprocess jobs persisted to `_dtk_jobs`,
   every call in `_dtk_audit_log`, cumulative roles from `DTK_SERVE_EDITORS` /
@@ -127,6 +127,12 @@ paths:
   `SourceDatabaseError` distinguishes source-down from state-down in error
   alerts; `dtk run` fail-fast validates resolved names (typo → exit 1, no
   paging); autotune/tune/ui/clean/unlock are state-only and untouched.
+- **SQLite** is a first-class **local-first state backend** (`type: sqlite`,
+  stdlib, no extra, WAL; issue #133): one writer + many readers across
+  processes, so `dtk ui` and a spawned `dtk run` share one file (the DuckDB gap).
+  One file / one `main` database, no schemas (schema fields refused); `dtk init
+  --db-type sqlite` scaffolds a recursive-CTE demo metric; `dtk serve` refuses a
+  local file as state. Detail in `areas/database.md`.
 - **DuckDB** is a first-class backend (`type: duckdb`, profile takes `path` —
   or `:memory:`, tests-only — + optional `read_only`; duckdb **>= 1.1**, the
   alert step's `IN`-list query needs it): an in-process single-file DB behind

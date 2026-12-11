@@ -6,7 +6,9 @@ from detectkit.cli.commands.init import run_init
 from detectkit.config.metric_config import MetricConfig
 
 
-@pytest.mark.parametrize("db_type", ["clickhouse", "postgres", "mysql", "mariadb", "duckdb"])
+@pytest.mark.parametrize(
+    "db_type", ["clickhouse", "postgres", "mysql", "mariadb", "duckdb", "sqlite"]
+)
 def test_init_scaffolds_expected_tree(tmp_path, db_type):
     run_init("demo", str(tmp_path), db_type=db_type)
     root = tmp_path / "demo"
@@ -102,11 +104,62 @@ def test_init_duckdb_runs_as_is_and_the_report_shows_the_spike(tmp_path, monkeyp
 
     monkeypatch.chdir(root)
     monkeypatch.delenv("MATTERMOST_WEBHOOK_URL", raising=False)
-    res = CliRunner().invoke(
-        cli, ["run", "--select", "example_cpu_usage", "--report", "--json"]
-    )
+    res = CliRunner().invoke(cli, ["run", "--select", "example_cpu_usage", "--report", "--json"])
     assert res.exit_code == 0, res.output
     html = (root / "reports" / "example_cpu_usage.html").read_text()
     assert "example_cpu_usage" in html
     summary = json.loads(res.stdout.strip().splitlines()[-1])
     assert summary["metrics"][0]["status"] == "success"
+
+
+def test_init_sqlite_runs_as_is_end_to_end_and_resumes(tmp_path, monkeypatch):
+    """Issue #133: `dtk init --db-type sqlite` -> `dtk run` (load, detect, alert) with no
+    setup and no extra; the series is a recursive CTE in SQLite itself."""
+    import json
+    import sqlite3
+
+    from click.testing import CliRunner
+
+    from detectkit.cli.main import cli
+    from detectkit.config.profile import ProfilesConfig
+
+    run_init("demo", str(tmp_path), db_type="sqlite")
+    root = tmp_path / "demo"
+    profiles = ProfilesConfig.from_yaml(root / "profiles.yml")
+    assert profiles.get_profile("dev").type == "sqlite"
+    assert "# Example ClickHouse profile" in (root / "profiles.yml").read_text()
+
+    monkeypatch.chdir(root)
+    monkeypatch.delenv("MATTERMOST_WEBHOOK_URL", raising=False)
+    args = ["run", "--select", "example_cpu_usage", "--json"]
+    res = CliRunner().invoke(cli, args)
+    assert res.exit_code == 0, res.output
+    summary = json.loads(res.stdout.strip().splitlines()[-1])
+    assert summary["metrics"][0]["status"] == "success"
+
+    def counts():
+        con = sqlite3.connect(root / "detectkit.sqlite")
+        try:
+            return {
+                t: con.execute(f"SELECT count(*) FROM main.{t}").fetchone()[0]
+                for t in ("_dtk_datapoints", "_dtk_detections", "_dtk_alert_states")
+            }
+        finally:
+            con.close()
+
+    first = counts()
+    assert first["_dtk_datapoints"] > 300
+    assert first["_dtk_detections"] > 100
+    con = sqlite3.connect(root / "detectkit.sqlite")
+    assert (
+        con.execute("SELECT count(*) FROM _dtk_detections WHERE is_anomaly = 1").fetchone()[0] > 0
+    )
+    con.close()
+
+    # Second run resumes: nothing is duplicated, the run still succeeds.
+    res2 = CliRunner().invoke(cli, args)
+    assert res2.exit_code == 0, res2.output
+    second = counts()
+    assert second["_dtk_datapoints"] >= first["_dtk_datapoints"]
+    assert second["_dtk_detections"] >= first["_dtk_detections"]
+    assert second["_dtk_datapoints"] - first["_dtk_datapoints"] <= 2  # at most a new interval

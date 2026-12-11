@@ -70,7 +70,7 @@ dtk run --select cpu_usage
 
 ### Guides
 - **[Configuration](guides/configuration.md)** - Complete configuration reference
-- **[Databases](guides/databases.md)** - Per-backend breakdown (ClickHouse, PostgreSQL, MySQL/MariaDB, DuckDB; Snowflake, BigQuery and Trino as source-only hybrid-mode backends)
+- **[Databases](guides/databases.md)** - Per-backend breakdown (ClickHouse, PostgreSQL, MySQL/MariaDB, DuckDB, SQLite; Snowflake, BigQuery and Trino as source-only hybrid-mode backends)
 - **[Hybrid mode](guides/hybrid-mode.md)** - Load metric SQL from one database while `_dtk_*` state lives in another
 - **[Detectors](guides/detectors.md)** - Choosing and configuring detectors
 - **[Auto-tuning](guides/autotuning.md)** - Let `dtk autotune` pick the detector, params and seasonality for you
@@ -211,6 +211,9 @@ Works with your existing data warehouse — all backends are first-class:
   The same backend also speaks **MotherDuck** — point `path` at
   `md:<database>` to attach a served cloud database (a full, state-capable
   backend; the single-writer rule applies to local files only)
+- **SQLite** - no extra (standard library): local-first state in one WAL file;
+  one writer plus many readers across processes, so `dtk ui` and `dtk run` can
+  share it ([SQLite guide](guides/databases-sqlite.md))
 - **Snowflake** - source-only (hybrid mode), `detectkit[snowflake]` — runs a
   metric's load SQL, never holds `_dtk_*` state
   ([Snowflake guide](guides/databases-snowflake.md))

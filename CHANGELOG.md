@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.92.0] - 2026-12-11
+
+### Added
+- **SQLite as a full state backend, in WAL mode** (`type: sqlite`, issue #133). The
+  local-first state store that DuckDB can't be: one writer plus many readers across
+  processes, so a long-lived `dtk ui` and the `dtk run` it spawns share one file
+  without the run-then-look dance. `sqlite3` is in the standard library, so there is no
+  extra and no new dependency (SQLite 3.24+). The profile takes `path` (or `:memory:`
+  for tests), an optional `busy_timeout` (seconds, default 30) and `read_only`. SQLite
+  has no schemas, so every table lives in the file's `main` database; a sqlite profile
+  that sets `internal_schema` / `data_schema` / `internal_database` / `data_database`
+  is refused with a clear message. No transaction is left open between operations, so
+  an open `dtk ui` never blocks a writer. Timestamps are stored as fixed-width naive-UTC
+  text and come back as `datetime`. Also usable as a hybrid `source_profile`;
+  `dtk init --db-type sqlite` scaffolds a project whose demo series is a recursive CTE;
+  `dtk serve` refuses a local SQLite state file like a local DuckDB one. Existing
+  profiles, `detector_id`s and messages are unchanged. See the new
+  [SQLite guide](docs/guides/databases-sqlite.md).
+
 ## [0.91.0] - 2026-12-11
 
 ### Added

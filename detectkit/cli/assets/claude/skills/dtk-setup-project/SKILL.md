@@ -50,15 +50,17 @@ side by side, ask which one to set up.
 
 ## Step 1 — Pick the database backend
 
-**ClickHouse, PostgreSQL, MySQL, MariaDB and DuckDB are all supported.** Ask
+**ClickHouse, PostgreSQL, MySQL, MariaDB, DuckDB and SQLite are all supported.** Ask
 which one the project uses (default to ClickHouse if unsure). `dtk init
---db-type {clickhouse,postgres,mysql,mariadb,duckdb}` scaffolds `profiles.yml` for
+--db-type {clickhouse,postgres,mysql,mariadb,duckdb,sqlite}` scaffolds `profiles.yml` for
 the chosen backend (with `duckdb` the example metric is self-contained, so
 `dtk run --select example_cpu_usage --report` works with no setup; on a server
 backend it is a placeholder reading `system_metrics`). The location fields differ:
 - **ClickHouse** / **MySQL** / **MariaDB** — two *databases*: `internal_database` / `data_database`.
 - **PostgreSQL** — connect to a `database` (must already exist), then two
   *schemas*: `internal_schema` / `data_schema`.
+- **SQLite** — a single **file** (`path`), no schemas (schema/database fields are
+  refused), WAL mode so `dtk ui` and `dtk run` can share it; nothing to install.
 - **DuckDB** — a single **file** (`path`, or `":memory:"` for tests only),
   then two *schemas*: `internal_schema` / `data_schema`. No host/port/user/
   password — it's an embedded, single-writer database (see `project.md`).

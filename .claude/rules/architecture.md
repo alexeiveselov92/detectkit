@@ -96,7 +96,7 @@ detecting and alerting while three doc surfaces promised otherwise (issue #162).
   and command — stays on the state profile: the `TaskManager` keeps a lazy
   one-connection-per-source-profile pool (shared across metrics, built via
   `profiles_config.create_source_manager(name)` — so a source may be a full
-  backend or a source-only type like Snowflake / BigQuery — closed at
+  backend or a source-only type like Snowflake / BigQuery / Trino — closed at
   run end via `close_sources()`; a failed source connection is cached, not
   retried per metric), `_load_step` threads the pooled manager into
   `MetricLoader` as its `db_manager`, and the loader wraps only the source
@@ -150,6 +150,7 @@ detectkit/
 │   ├── _sql_manager.py          # SQLDatabaseManager (shared base for Postgres/MySQL)
 │   ├── postgres_manager.py      # PostgresDatabaseManager (psycopg2)
 │   ├── mysql_manager.py         # MySQLDatabaseManager (pymysql)
+│   ├── sqlite_manager.py        # SQLiteDatabaseManager (stdlib sqlite3, WAL, one `main` db; local-first state shared by dtk ui + dtk run)
 │   ├── duckdb_manager.py        # DuckDBDatabaseManager (in-process file DB + DB-API adapter; md: paths = MotherDuck cloud)
 │   ├── snowflake_manager.py     # SnowflakeSourceManager (source-only; key-pair/password auth, UTC session, col folding)
 │   ├── bigquery_manager.py      # BigQuerySourceManager (source-only; key-file/ADC/anonymous auth, SELECT 1 probe, no col folding)

@@ -42,7 +42,7 @@ under `[project.optional-dependencies]`):
 
 ```bash
 # dev tooling + ClickHouse driver (other extras: postgres, mysql, mariadb,
-# duckdb, snowflake, bigquery — the last two source-only — and all-db)
+# duckdb, snowflake, bigquery, trino — the last three source-only — and all-db)
 pip install -e ".[dev,clickhouse]"
 
 # install the git hooks

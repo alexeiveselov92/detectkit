@@ -108,7 +108,9 @@ server has exactly one project, `project` may be omitted.
 
 **The state database must be served:** ClickHouse, PostgreSQL, MySQL/MariaDB
 or MotherDuck (`md:`). A local DuckDB file is refused. It is single-writer, so
-a long-lived server would fight your scheduler's `dtk run` for it.
+a long-lived server would fight your scheduler's `dtk run` for it. A local SQLite
+file is refused too: it is one machine's state, not something a hosted server and
+a scheduler should share.
 
 **Your scheduler keeps running the pipeline.** `dtk serve` reads what
 `dtk run` writes. It doesn't schedule anything.

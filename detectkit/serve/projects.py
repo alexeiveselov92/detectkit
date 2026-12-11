@@ -41,6 +41,14 @@ def _refuse_local_duckdb(root: Path, profile: str | None) -> None:
         state = ProfilesConfig.from_yaml(profiles_path).get_profile(profile)
     except Exception:  # noqa: BLE001 - load_project reports it properly
         return
+    if state.type == "sqlite":
+        raise ServeError(
+            f"project {root}: the state profile is a local SQLite file ({state.path!r}). "
+            "A local file is one machine's state, not something a hosted server and a "
+            "scheduler should share. Use a served state database (ClickHouse, "
+            "PostgreSQL, MySQL/MariaDB, or MotherDuck `md:`), or pass "
+            "--allow-local-state for a local trial."
+        )
     if state.type == "duckdb" and not (state.path or "").startswith("md:"):
         raise ServeError(
             f"project {root}: the state profile is a local DuckDB file ({state.path!r}). "

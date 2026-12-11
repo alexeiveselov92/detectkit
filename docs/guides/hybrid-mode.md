@@ -11,7 +11,7 @@ alone can rack up real cost.
 **Hybrid mode** splits the two: your metric's SQL still runs against the
 warehouse (the **source**), but every `_dtk_*` table — all of detectkit's own
 state — lives in a separate, cheap database (the **state** profile): a local
-[DuckDB](databases-duckdb.md) file, a small Postgres/MySQL instance, whatever
+[DuckDB](databases-duckdb.md) or [SQLite](databases-sqlite.md) file, a small Postgres/MySQL instance, whatever
 you already run. You get warehouse data with local-database bookkeeping costs.
 
 Hybrid mode is entirely opt-in. Leave it unset and nothing changes — one
@@ -26,7 +26,7 @@ profile: the one `dtk run` (or `dtk run --profile <name>`) is already
 connected to for everything else.
 
 **Any** profile can be a source — a full state-capable backend (ClickHouse,
-PostgreSQL, MySQL/MariaDB, DuckDB) doubles as one. Some backends are
+PostgreSQL, MySQL/MariaDB, DuckDB, SQLite) doubles as one. Some backends are
 **source-only**: they can *only* be a `source_profile`, never hold state.
 [Snowflake](databases-snowflake.md) (`type: snowflake`) and
 [BigQuery](databases-bigquery.md) (`type: bigquery`) and

@@ -30,7 +30,7 @@ stays in another — see the [Hybrid Mode guide](hybrid-mode.md).
 
 ### Database Profiles
 
-ClickHouse, PostgreSQL, MySQL, MariaDB, and DuckDB are all fully supported as
+ClickHouse, PostgreSQL, MySQL, MariaDB, DuckDB, and SQLite are all fully supported as
 **state** backends (they hold `_dtk_*` state and can also run metric SQL). The
 connection fields differ per backend (ClickHouse/MySQL/MariaDB use
 **databases**; PostgreSQL and DuckDB use **schemas** — PostgreSQL connects to
@@ -42,6 +42,22 @@ auto-detected at connect. See the [MySQL guide](databases-mysql.md#mariadb)
 for the MariaDB-specific notes, and the [DuckDB
 guide](databases-duckdb.md#single-writer-one-process-at-a-time) for its
 single-writer caveat.
+
+**SQLite** (`type: sqlite`) is a local file in WAL mode — no extra to install, one
+writer plus many readers across processes (so `dtk ui` and a spawned `dtk run`
+share it). There are no schemas: every table lives in the file's `main`
+database, and `internal_schema` / `data_schema` / `internal_database` /
+`data_database` are refused. Fields: `path` (required, or `:memory:` for tests),
+`busy_timeout` (seconds, default 30), `read_only` (default false). See the
+[SQLite guide](databases-sqlite.md).
+
+```yaml
+profiles:
+  dev:
+    type: sqlite
+    path: ./detectkit.sqlite
+    busy_timeout: 30
+```
 
 **Snowflake** (`type: snowflake`) is a **source-only** backend: it can only be
 referenced as a hybrid-mode [`source_profile`](hybrid-mode.md), never as the

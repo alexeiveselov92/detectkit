@@ -120,6 +120,8 @@ def get_metric_relations(project: ProjectHandle, derived: bool = False) -> dict[
         "learned": _learned(project),
         # learned links merge events only under this flag; otherwise they are advisory
         "learned_links_used": bool(project.project_config.correlation.learned_links),
+        # declared families fold their alerts into one message only under this block
+        "alert_grouping": project.project_config.correlation.alert_grouping is not None,
         "looks_derived": _looks_derived(project) if derived else None,
         "independent": independent,
     }

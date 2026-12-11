@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.96.0] - 2026-12-11
+
+### Changed
+- **`dtk ui` has four places instead of five tabs** (RFC 0004 phase 2a). The header
+  reads **Overview · Incidents · Relations · Activity**. Each place opens with a
+  heading and one sentence that says what it is for. Old links still work:
+  `?view=events` and `?view=groups` open Incidents, `?view=families` opens Relations,
+  `?view=audit` opens Activity. The same layout is served by `dtk serve` at `/ui`.
+  - **Incidents** merges Events and Groups. It is one table grouped by day with
+    the status, what broke (each member with its deviation from its expected value),
+    when it started, how long it lasted and what was sent ("one message to *channel*
+    for 2 metrics"). Blips that sent no alert hide behind a checkbox that shows their
+    count. A row opens into three numbered sections: how far each metric moved, what
+    happened in order (each step with why), and what was unusual at the same time
+    without being part of it.
+  - **Relations** replaces Families, with one tab per kind of connection: Families,
+    Same table, Broke together, Not connected. Under the tabs, Yes/No chips say what
+    the selected kind does in this project (one incident, one alert message). The
+    families are a list with the selected one shown as a tree. **Look for undeclared
+    slices** sits on the tab bar, and a finding shows inside the family it would join.
+  - **Activity** shows the running jobs, the finished ones, and on `dtk serve` the
+    audit log.
+- `list_anomaly_events` (MCP, `/api/events`, `/api/v1/…/events`) now gives each member
+  its `direction` and `deviation`, and the listing counts the blips it left out
+  (`unalerted_hidden`). The relations read adds `alert_grouping`. Both are additive.
+
+### Fixed
+- An anomaly event that is still going now carries the alert group its alert was sent
+  as. The alert goes out after the event's last point, so the match used to miss it.
+
 ## [0.95.0] - 2026-12-11
 
 ### Added

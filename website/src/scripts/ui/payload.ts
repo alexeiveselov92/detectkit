@@ -431,6 +431,10 @@ export interface EventMemberBrief {
   role: string;
   kind: 'anomaly' | 'no_data';
   alerted: boolean;
+  /** "up" | "down" | "mixed" | null (newer servers) */
+  direction?: string | null;
+  /** median (value − band center) / |center| over the streak (newer servers) */
+  deviation?: number | null;
 }
 
 export interface EventSummary {
@@ -452,6 +456,8 @@ export interface EventsListResponse {
   window: string;
   metrics_scanned: number;
   events_total: number;
+  /** blips left out because no member alerted (newer servers; 0 with include_unalerted) */
+  unalerted_hidden?: number;
   returned: number;
   events: EventSummary[];
 }
@@ -460,9 +466,6 @@ export interface EventMember extends EventMemberBrief {
   start: string;
   end: string;
   points: number;
-  direction: string | null;
-  /** median (value − band center) / |center| over the streak */
-  deviation: number | null;
   open: boolean;
   /** a slice's share of the headline total's deviation */
   share_of_headline_deviation?: number | null;
@@ -548,6 +551,8 @@ export interface RelationsResponse {
   learned: RelationsLearned[];
   /** whether learned links also merge events (`correlation.learned_links`) */
   learned_links_used: boolean;
+  /** whether `correlation.alert_grouping` folds a family's alerts into one message (newer servers) */
+  alert_grouping?: boolean;
   /** `null` until asked for (`derived=true`): the 30-day "looks derived" lint */
   looks_derived: RelationsDerived[] | null;
   independent: string[][];

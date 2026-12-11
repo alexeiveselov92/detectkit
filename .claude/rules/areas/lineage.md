@@ -85,11 +85,14 @@ validates every metric and prints the families. Exit 0 / 1 / 2.
 - **Ids** hash the start plus the members, so they are stable for a given window.
 - **Listing** keeps only events with an alerted member unless `include_unalerted`.
 - Pure and DB-free past the loader, like the alert replay. No state, no writes.
-- **The web view.** `website/src/scripts/ui/events.ts` renders the **Events** view of
-  the `dtk ui` bundle (a Metrics | Events header switch, `?view=events`). It reads
-  `GET /api/events` and `/api/event/<id>` in `dtk ui`, and `/api/v1/…/events` on the
-  platform. It is one ISO contract with no ms adapter, and is read-only in both
-  modes.
+- **The web view.** `website/src/scripts/ui/incidents.ts` renders the **Incidents**
+  place of the `dtk ui` bundle (`?view=incidents`; the old `events` / `groups` names
+  map to it). It reads `GET /api/events` + `/api/event/<id>` and joins
+  `/api/alert-groups` for the *Sent* column (`/api/v1/…` on the platform). One ISO
+  contract, no ms adapter, read-only in both modes. The list carries each member's
+  `direction` + `deviation` and `unalerted_hidden` (the blips left out), so the page
+  needs no detail fetch to draw a row. An **open** event matches an alert group up to
+  now (`_mark_groups`): the run that alerts comes after its last point.
 - **The report line.** `queries.metric_report_events` picks the events a metric took
   part in with another metric (a member, or an `also_anomalous` neighbour) where some
   member alerted, in ms for the report payload. `metric_report_html` adds them as the
@@ -125,19 +128,23 @@ learns directional co-anomaly links A → B:
   under `correlation.learned_links`, and same-source then lineage override them.
 - **Clean.** `dtk clean` purges links naming an orphan on either side.
 
-**The web views (RFC 0002, v0.86.0).** `dtk ui` and the platform `/ui` show the
-correlation work as three header views next to Metrics, plus a strip in the detail:
-- **Families** (`ui/families.ts`) over `control/relations_map.get_metric_relations`
+**The web views (RFC 0002 v0.86.0, reshaped by RFC 0004 phase 2a v0.96.0).** `dtk ui`
+and the platform `/ui` show the correlation work as two places, **Incidents** (events
+and alert groups merged, above) and **Relations**, plus a strip in the detail:
+- **Relations** (`ui/relations.ts`; tabs Families · Same table · Broke together · Not
+  connected, `?tab=`) over `control/relations_map.get_metric_relations`
   (`GET /api/relations?derived=` locally, `/api/v1/…/relations` on the platform; no MCP
   tool): `families` (`build_families`, members coarse → fine, ratios), `unattached`,
   `same_source` (non-shared tables read by ≥ 2 metrics, from `scope_source_indexes`),
   `shared_tables`, `learned` (`load_metric_links`, both sides in scope),
-  `learned_links_used`, `independent`, and `looks_derived` — `null` unless `derived`
-  (the 30-day `lint_project_derived` reads every series, so the page runs it on a
-  button). The page hides a table whose readers are all one family. Chips carry the
-  overview's health status.
-- **Groups** (`ui/groups.ts`) over `list_alert_groups` (`GET /api/alert-groups?window=
-  &status=` locally): one row per group, expandable to the member timeline.
+  `learned_links_used`, `alert_grouping` (the block is set), `independent`, and
+  `looks_derived` — `null` unless `derived` (the 30-day `lint_project_derived` reads
+  every series, so the page runs it on a button; a finding renders as a dashed row in
+  the family whose member it looks like a slice of, one row per metric, else under Not
+  connected). The Yes/No effect chips under the tabs read `alert_grouping` and
+  `learned_links_used`. The page hides a table whose readers are all one family.
+  "Not connected" = no lineage, no counted shared table, no learned link. Metrics carry
+  the overview's health status.
 - **Related strip** (`detail.ts`, `DetailCallbacks.loadRelated`) over
   `get_related_metrics` (`GET /api/related/<m>` locally): structural relations, same
   table, learned links, looks-derived, as chips that open the other metric. A failure

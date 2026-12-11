@@ -116,7 +116,7 @@ paths:
   silently into one incident recovery, `max_open` expires silently, a per-family
   `_dtk_tasks` lock, `dtk clean` drops purged members. Phase 4c: `list_alert_groups` /
   `get_alert_group` read them (MCP + `/api/v1/…/alert-groups`), and an event delivered as
-  one group carries `alert_groups` (marked in the `dtk ui` Events view).
+  one group carries `alert_groups` (the *Sent* column of the `dtk ui` Incidents place).
   Phase 1 rest: the `dtk ui` Builder has a Lineage section, and `dtk osi import` writes
   `lineage` (the measure's total; `--slice k=v` for a slice; the extension's wins).
 - **Hybrid mode:** `source_profile` (metric → project → unset) runs a
@@ -293,7 +293,8 @@ paths:
   `dtk-tune` skill (the hands-on entry point for the user's assistant — the
   cockpit umbrella, with autotune built in) — keep it in sync on release.
 - **Project UI** lives in `detectkit/ui/` (the `dtk ui` command): a
-  project-wide localhost cockpit — an overview of every metric's alert
+  project-wide localhost cockpit in four places (Overview · Incidents · Relations ·
+  Activity, RFC 0004) — an overview of every metric's alert
   frequency/freshness (replayed via the same seam as `dtk run --report`;
   label-free headline: a per-metric `health` status — alerting / noisy / stale /
   ok / quiet — plus alerts a week and time in alert, from `control/health.py` via

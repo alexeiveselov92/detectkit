@@ -40,6 +40,7 @@ def test_families_shared_tables_and_unattached(tmp_path: Path) -> None:
     assert out["learned"] == [] and out["looks_derived"] is None
     assert get_metric_relations(_handle(root), derived=True)["looks_derived"] == []
     assert out["independent"] == [] and out["learned_links_used"] is False
+    assert out["alert_grouping"] is False
 
 
 def test_a_shared_dimension_relates_nobody(tmp_path: Path) -> None:

@@ -108,3 +108,33 @@ def test_the_doors_carry_both_tools() -> None:
     assert matched is not None
     one = api_v1._match(routes, ["projects", "p", "alert-groups", "abc"])
     assert one is not None and one[1]["group"] == "abc"
+
+
+def test_an_open_event_matches_the_group_its_alert_opened_after_its_last_point() -> None:
+    # The run that alerts comes after the data: the group opens past the event's last
+    # point. While the event is open it lasts until now for the match; once over, not.
+    from types import SimpleNamespace
+
+    from detectkit.control.queries import _mark_groups
+
+    group = {
+        "incident_id": "g1",
+        "members": ["orders"],
+        "opened_at": datetime(2026, 1, 1, 2, 30),
+        "closed_at": None,
+    }
+
+    def event(open_: bool) -> SimpleNamespace:
+        return SimpleNamespace(
+            members=[{"metric": "orders"}],
+            start=datetime(2026, 1, 1, 1, 40),
+            end=datetime(2026, 1, 1, 2, 10),
+            open=open_,
+        )
+
+    out: dict = {}
+    _mark_groups(out, event(True), [group])
+    assert out["alert_groups"] == ["g1"]
+    over: dict = {}
+    _mark_groups(over, event(False), [group])
+    assert "alert_groups" not in over

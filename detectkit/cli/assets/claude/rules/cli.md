@@ -12,7 +12,7 @@ Run all commands from a project directory (the one containing
 | `dtk run --select <sel>` | Run the load → detect → alert pipeline |
 | `dtk autotune --select <sel>` | Auto-configure a metric's detector (see `autotune.md`) |
 | `dtk tune --select <sel>` | Interactively tune a detector on real data, write it back in place |
-| `dtk ui` | Project-wide live overview + an **Events** view (what broke together, grouped by `lineage` family and shared source table), a **Groups** view (grouped alerts across runs) and a **Families** view (declared families, shared tables, learned links, "looks derived" pairs) + browser pipeline control panel + create/edit/delete metric YAMLs + per-metric Clean stale |
+| `dtk ui` | Four places: **Overview** (every metric's live status), **Incidents** (what broke together, grouped by `lineage` family and shared source table, with what was sent), **Relations** (families, shared tables, learned links, "looks derived" pairs) and **Activity** (jobs, and the audit log on `dtk serve`) + browser pipeline control panel + create/edit/delete metric YAMLs + per-metric Clean stale |
 | `dtk test-alert <metric>` | Send a mock alert to the metric's channels |
 | `dtk unlock --select <sel>` | Clear a stuck pipeline lock |
 | `dtk clean --select <sel>` | Prune internal data that no longer matches the config |
@@ -483,7 +483,7 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
   and the person comes from it. A bad assertion is a 401.
 - `/ui/{project}` serves the `dtk ui` overview. With `--enable-writes` it shows the
   viewer's role and offers what that role may do: run and stop your own job (editor),
-  unlock, the alert step and the Audit tab (operator), clean (admin). With
+  unlock, the alert step and the audit log in Activity (operator), clean (admin). With
   `--config-writes` an editor also gets the metric editor, whose Save opens a pull
   request in `pr` mode; delete is admin-only. **Tune** opens the `dtk tune` cockpit
   at `/tune/{project}/{metric}`: Apply proposes the knobs (editor), Save incidents

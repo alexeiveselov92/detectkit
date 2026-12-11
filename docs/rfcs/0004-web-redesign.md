@@ -328,11 +328,19 @@ Each phase is a separate PR and release. The bundles are regenerated, and the
 
 - [x] Phase 1 — **one token source + the theme toggle** (closes #226) ✅ 2026-12-11, v0.95.0. Covers the
   report, tune and UI bundles; charts read the tokens; `design.md` is updated.
-- [ ] Phase 2 — **the four places**:
-  - Overview, Incidents (Events + Groups merged), Relations (rebuilt Families),
-    Activity (Audit + job history);
-  - a purpose sentence on each, URL-held filters and redirects from the old views;
-  - the time range control, shared by every place.
+- [ ] Phase 2 — **the four places**, in three PRs:
+  - [x] 2a — Overview, Incidents (Events + Groups merged; a row opens in place into
+    the three numbered sections), Relations (rebuilt Families, as tabs with the
+    effect chips; a finding sits in its family), Activity (Audit + job history); a
+    purpose sentence on each, URL-held state and the old view names mapped. ✅
+    2026-12-11, v0.96.0. The place is held in `?view=` rather than a path route:
+    `dtk ui` and `dtk serve` serve one page per project, and path routes arrive with
+    the metric page in phase 3, which needs server routes anyway.
+  - [ ] 2b — the time range control, shared by every place (`?from=&to=`, the
+    popover, the chart and the control as one state).
+  - [ ] 2c — the incident page `/incidents/<id>` with the "how far each metric
+    fell" chart, the Overview "Watched by" column and its describer, and *Add to
+    this family* as a config proposal.
 - [ ] Phase 3 — **the metric page** `/m/<name>`:
   - the report and tune renderers mounted in the page (no iframe), Settings =
     the Builder, and History;

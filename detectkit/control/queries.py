@@ -641,22 +641,23 @@ def _event_episodes(
             ),
         )
         alert_times = [ev.timestamp for _cid, ev in replayed if ev.kind in ("anomaly", "no_data")]
-        block = next((a for a in (config.alerting or []) if a.enabled), None)
-        # The block's detector scope (issue #160) decides its quorum, here as live.
-        scope = alert_detector_ids(config, block) if block is not None else None
+        # Every enabled block's quorum, each over its own detector scope (issue #160):
+        # a point counts when any block's rule holds, so an alert from a looser
+        # second block still lands in an episode.
+        blocks = [a for a in (config.alerting or []) if a.enabled]
+        quorums = [
+            (alert_detector_ids(config, b), b.min_detectors, b.direction) for b in blocks
+        ] or [(None, 1, "any")]
         episodes.extend(
             metric_episodes(
                 metric=config.name,
                 interval_seconds=interval,
-                records=(
-                    records if scope is None else [r for r in records if r.detector_id in scope]
-                ),
+                records=records,
                 timestamps=dp["timestamp"],
                 values=np.array([num_or_none(v) for v in dp["value"]], dtype=object),
-                min_detectors=block.min_detectors if block else 1,
-                direction=block.direction if block else "any",
                 alert_times=alert_times,
                 window_end=end,
+                quorums=quorums,
             )
         )
     return episodes, configs, scanned
@@ -800,8 +801,8 @@ def learn_project_links(project: ProjectHandle, window: str = "30d") -> dict[str
     same_scope = scope_peers(project, configs)
     min_points: dict[str, int] = {}
     for config in configs:
-        block = next((a for a in (config.alerting or []) if a.enabled), None)
-        min_points[config.name] = block.consecutive_anomalies if block else 1
+        streaks = [a.consecutive_anomalies for a in (config.alerting or []) if a.enabled]
+        min_points[config.name] = min(streaks) if streaks else 1
     links = learn_links(
         episodes,
         spans,

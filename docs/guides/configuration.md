@@ -232,6 +232,31 @@ error_alerting:
 - A flaky channel cannot crash the run — dispatch is wrapped in its
   own `try/except`.
 
+#### `web_url` (string, optional)
+
+The address of this project's web app: where [`dtk serve`](hosted-platform.md) shows
+`/ui`, the part before `/ui`. When it is set, every anomaly, recovery and no-data
+alert on every channel gets one more link, **Open in detectkit**, that opens the
+metric in the web app (`<web_url>/ui/<project>?metric=<name>`): its chart, its
+alerts and its related metrics.
+
+When it is unset, alerts carry no such link and render exactly as before. Leave it
+unset wherever the web app isn't deployed, so nobody gets a link that leads
+nowhere.
+
+`${VAR}` reads the environment. That lets one config work in both places: set
+`DTK_WEB_URL` only where the web app runs (the production scheduler), and a run
+anywhere else, with the variable unset or empty, sends no link.
+
+```yaml
+# detectkit_project.yml
+web_url: ${DTK_WEB_URL}            # e.g. https://detectkit.example.com
+```
+
+The link joins the alert's other [`links`](configuration-metrics.md) in the compact
+`Links` line. If an alerting block already has a link named `Open in detectkit`, that
+one wins. `dtk test-alert` shows the link too.
+
 #### `alert_help_url` (string | bool, optional)
 
 Every default-rendered alert (anomaly, recovery, no-data, error) on every

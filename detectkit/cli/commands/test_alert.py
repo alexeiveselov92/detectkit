@@ -18,12 +18,23 @@ from detectkit.config.metric_config import MetricConfig
 from detectkit.utils.datetime_utils import now_utc
 
 
+def _preview_links(alerting_config: object, web_link: str | None) -> dict[str, str]:
+    """The block's links, plus the web link a real run would add (``web_url``)."""
+    from detectkit.alerting.channels.branding import WEB_LINK_LABEL  # noqa: PLC0415
+
+    links = dict(getattr(alerting_config, "links", {}) or {})
+    if web_link and WEB_LINK_LABEL not in links:
+        links[WEB_LINK_LABEL] = web_link
+    return links
+
+
 def create_mock_alert_data(
     metric_config: MetricConfig,
     alerting_config,
     timezone_display: str = "UTC",
     help_url: str | None = None,
     project_name: str | None = None,
+    web_link: str | None = None,
 ) -> AlertData:
     """
     Create realistic mock AlertData for testing.
@@ -104,7 +115,7 @@ def create_mock_alert_data(
         mentions=mentions,
         project_name=project_name,
         dashboard_url=getattr(alerting_config, "dashboard_url", None),
-        links=dict(getattr(alerting_config, "links", {}) or {}),
+        links=_preview_links(alerting_config, web_link),
         help_url=help_url,
         min_detectors=min_detectors,
         direction_policy=direction_policy,
@@ -151,6 +162,15 @@ def run_test_alert(metric_name: str, profile: str | None = None):
     from detectkit.config.project_config import resolve_alert_help_url
 
     help_url = resolve_alert_help_url(project_data.get("alert_help_url"))
+
+    # The "Open in detectkit" link a real run adds when the project sets web_url.
+    from detectkit.config.project_config import metric_web_url, resolve_web_url  # noqa: PLC0415
+
+    try:
+        web_base = resolve_web_url(project_data.get("web_url"))
+    except ValueError:
+        web_base = None  # a bad value fails the real run's config load, not this preview
+    web_link = metric_web_url(web_base, str(project_name), metric_name) if project_name else None
 
     # Find metric config
     metrics_dir = project_root / metrics_dir_name
@@ -212,6 +232,7 @@ def run_test_alert(metric_name: str, profile: str | None = None):
             alerting_config,
             timezone_display,
             help_url=help_url,
+            web_link=web_link,
             project_name=project_name,
         )
 

@@ -362,3 +362,13 @@ own runbook, `false` → hide). `resolve_alert_help_url()` resolves it; the
 orchestrator (and the error-dispatch path) stamps the result onto
 `AlertData.help_url`. Unlike `dashboard_url`/`links`, it is a project-level
 constant rather than per-`AlertConfig`.
+
+**The web link** (v0.87.0). `ProjectConfig.web_url` (`resolve_web_url`: `${VAR}` read,
+an empty or unset variable ⇒ `None`, http(s) only, trailing `/` dropped) is where
+`dtk serve`'s `/ui` lives. `_alert_step._with_web_link` adds `WEB_LINK_LABEL` ("Open in
+detectkit", `branding.py`) → `metric_web_url(web_url, project, metric)`
+(`<web_url>/ui/<project>?metric=<m>`, both quoted) to the block's `links`, so every
+channel renders it through the existing links path. Unset ⇒ the same dict object,
+byte-identical messages; a block label of the same name wins. Not hashed into any id.
+`dtk test-alert` resolves it from the raw project dict (`_preview_links`). The page
+opens `?metric=` as the detail overlay on boot and drops the param on close.

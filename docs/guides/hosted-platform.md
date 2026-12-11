@@ -185,6 +185,10 @@ label-free headline as `dtk ui` (alerting now, alerts a week, noisy, quiet, stal
 the metrics table grouped by folder and filterable by tag, and each metric's
 report in the detail view. Every number on it comes from [`/api/v1`](#http-api-apiv1).
 
+- **Links from alerts.** Set the project's [`web_url`](configuration.md#web_url-string-optional)
+  to this server's public address, and every alert carries **Open in detectkit**, which
+  opens its metric here. Use `web_url: ${DTK_WEB_URL}` and set the variable only on the
+  scheduler that runs production, so a run anywhere else sends no link.
 - **Events, Groups, Families.** The header's switch also shows:
   - the anomaly events across metrics, from `/api/v1/…/events`;
   - the alert groups, from `/api/v1/…/alert-groups`;

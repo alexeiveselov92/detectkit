@@ -114,9 +114,13 @@ jobs:
         run: |
           git diff --stat -- \
             detectkit/reporting/assets/report.js \
+            detectkit/reporting/assets/tokens.css \
+            detectkit/reporting/assets/theme-boot.js \
             detectkit/tuning/assets/tune.js \
             detectkit/ui/assets/ui.js
           git diff --exit-code -- \
             detectkit/reporting/assets/report.js \
+            detectkit/reporting/assets/tokens.css \
+            detectkit/reporting/assets/theme-boot.js \
             detectkit/tuning/assets/tune.js \
             detectkit/ui/assets/ui.js

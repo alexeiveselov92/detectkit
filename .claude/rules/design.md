@@ -73,11 +73,47 @@ chrome and the landing follow. Code blocks stay on a dark theme in both modes
 (`expressiveCode.themes: ['github-dark']` in `astro.config.mjs`) to match the
 terminal aesthetic.
 
+## The app pages (`dtk ui`, `dtk tune`, `dtk run --report`)
+
+The self-contained app pages have their **own** token file, derived from
+`brand.css`: `website/src/styles/tokens.css` (RFC 0004 phase 1, v0.95.0). It is
+the one colour source for all three pages and their `dtk serve` twins; no bundle
+or HTML shell carries a palette.
+
+- **Themes.** `:root` is the light theme (paper), `:root[data-theme='dark']` the
+  dark one (a warm near-black, not the terminal blue-black). The brand names
+  (`--paper`, `--surface`, `--ink`, `--muted`, `--faint`, `--border`, `--clay`,
+  `--clay-700`) are themed, the same way `landing.css` remaps them, so CSS written
+  against them follows the theme. Semantic names: `--bg`, `--text`,
+  `--text-strong`, `--surface-2`, `--border-strong`, `--on-clay`, `--shadow`,
+  `--scrim`.
+- **Accent.** `--clay` fills (buttons, the current tab, markers); `--clay-700` is
+  accent *text* and hover (darker clay in light, lighter in dark, ≥4.5:1 both).
+- **Status.** `--st-*` keep one value in both themes (they match the channels).
+  For status as **text** use `--st-*-text` (darkened in light, lightened in dark).
+- **Terminals.** `--term-*` stay dark in both themes: logs, the YAML/SQL editors,
+  the config echo. In dark they sit below the page (`#141210`) so they read as wells.
+- **Charts.** Canvas code reads tokens at paint time through `core/canvas.ts`
+  `token()`: `--chart-bg`, `--chart-dim` (out-of-view fog), `--chart-shade`
+  (warm-up), `--chart-hover`, `--chart-handle`. Each has a fallback to the old dark
+  value, so the website's charts (which define none of them) are unchanged.
+- **Delivery.** `website/scripts/gen-theme-asset.mjs` (first step of
+  `npm run build:bundles`) copies `tokens.css` and builds `core/theme-boot.ts` into
+  `detectkit/reporting/assets/{tokens.css,theme-boot.js}`; `reporting/theme.py`
+  `theme_head()` inlines both into every shell's `<head>`. CI fails on a stale copy.
+- **The toggle** (`core/theme.ts` `themeToggle()`) cycles Auto → Light → Dark and
+  keeps the choice in `localStorage['dtk-theme']` (Auto = no key). The boot script
+  sets `<html data-theme>` before first paint and follows the OS and the `storage`
+  event, so the dashboard's report iframe and other tabs switch together; a change
+  fires `dtk-themechange` and the canvases repaint (`onThemeChange`). The toggle
+  mounts only on an app shell and never inside a frame.
+
 ## Using the tokens
 
 - In the website, reference the CSS variables directly
   (`color: var(--clay)`), never hardcode hex — that keeps theming and the
-  landing consistent.
+  landing consistent. The same holds for the app bundles: every colour is a
+  `tokens.css` variable.
 - For anything outside CSS (slides, diagrams, external dashboards), copy the hex
   values from the tables above; they are the single source of truth alongside
   the brand guide.

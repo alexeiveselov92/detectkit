@@ -435,7 +435,7 @@ export function createChart(canvas: HTMLCanvasElement, opts: ChartOptions = {}):
     if (!data || canvas.width === 0 || canvas.height === 0) return;
     const { series, scored, params, alerts } = data;
     if (series.timestamps.length === 0) {
-      g.fillStyle = token('--term-bg');
+      g.fillStyle = token('--chart-bg');
       g.fillRect(0, 0, canvas.width, canvas.height);
       return;
     }
@@ -446,7 +446,7 @@ export function createChart(canvas: HTMLCanvasElement, opts: ChartOptions = {}):
     const muted = token('--muted');
 
     // 1. background + gridlines + axis labels
-    g.fillStyle = token('--term-bg');
+    g.fillStyle = token('--chart-bg');
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.font = `${11 * dpr}px ui-monospace, 'JetBrains Mono', monospace`;
     g.textBaseline = 'middle';
@@ -743,7 +743,7 @@ export function createChart(canvas: HTMLCanvasElement, opts: ChartOptions = {}):
     // dim the out-of-view region
     const vx0 = navPx(viewMin);
     const vx1 = navPx(viewMax);
-    g.fillStyle = 'rgba(27,25,22,0.55)';
+    g.fillStyle = token('--chart-dim');
     g.fillRect(left, top, vx0 - left, navPlotH());
     g.fillRect(vx1, top, right - vx1, navPlotH());
 
@@ -769,7 +769,7 @@ export function createChart(canvas: HTMLCanvasElement, opts: ChartOptions = {}):
     }
 
     // view window frame + grab handles
-    g.fillStyle = 'rgba(245,241,232,0.06)';
+    g.fillStyle = token('--chart-hover');
     g.fillRect(vx0, top, vx1 - vx0, navPlotH());
     g.strokeStyle = clay;
     g.lineWidth = 1.5 * dpr;
@@ -822,7 +822,7 @@ export function createChart(canvas: HTMLCanvasElement, opts: ChartOptions = {}):
         ((series.intervalSeconds * 1000) / tspan()) * plotW() * 0.5;
       const x0 = px(ts[wStart]) - halfStep;
       const x1 = px(ts[wEnd]) + halfStep;
-      g.fillStyle = 'rgba(255,255,255,0.05)';
+      g.fillStyle = token('--chart-hover');
       g.fillRect(x0, top, x1 - x0, h);
       g.strokeStyle = rgba(faint, 0.5);
       g.lineWidth = 1 * dpr;
@@ -864,7 +864,7 @@ export function createChart(canvas: HTMLCanvasElement, opts: ChartOptions = {}):
     // crosshair dot on the metric line
     if (isFinite(p.value)) {
       const Y = py(p.value);
-      g.fillStyle = token('--term-bg');
+      g.fillStyle = token('--chart-bg');
       g.beginPath();
       g.arc(xi, Y, 4 * dpr, 0, Math.PI * 2);
       g.fill();
@@ -895,7 +895,7 @@ export function createChart(canvas: HTMLCanvasElement, opts: ChartOptions = {}):
     const m = 3 * dpr;
     const bx = x1 - s - m;
     const by = MARGINS.t * dpr + m;
-    g.fillStyle = hot ? rgba(anomaly, 0.95) : 'rgba(27,25,22,0.82)';
+    g.fillStyle = hot ? rgba(anomaly, 0.95) : token('--chart-handle');
     g.strokeStyle = rgba(anomaly, 0.9);
     g.lineWidth = 1 * dpr;
     roundRect(bx, by, s, s, 3 * dpr);
@@ -1025,7 +1025,7 @@ export function createChart(canvas: HTMLCanvasElement, opts: ChartOptions = {}):
     const xhi = clampNum(px(hi), left, right);
     if (narrow) {
       // dim everything outside the painted capture window
-      g.fillStyle = rgba(token('--ink'), 0.5);
+      g.fillStyle = token('--chart-dim');
       g.fillRect(left, top, Math.max(0, xlo - left), plotH());
       g.fillRect(xhi, top, Math.max(0, right - xhi), plotH());
       g.strokeStyle = rgba(nodata, 0.7);

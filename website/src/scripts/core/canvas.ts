@@ -22,9 +22,11 @@ export interface Margins {
 // Brand tokens
 // ----------------------------------------------------------------------------
 
-// Brand token fallbacks (hex). The report is rendered inside a Python-generated
-// standalone HTML where :root may not define these vars, so the fallbacks must
-// stand on their own. In the site demo the live :root values win.
+// Brand token fallbacks. The app pages define every token (tokens.css, themed
+// light/dark); the website's landing demo and playground define only the brand
+// set (brand.css + landing.css), so the --chart-* tokens below fall back there:
+// first to the alias the site does define, then to the hex (the dark chart panel
+// the site always had). The fallbacks must stand on their own.
 export const TOKEN_FALLBACKS: Record<string, string> = {
   '--term-bg': '#211e1a',
   '--clay': '#d15b36',
@@ -36,12 +38,34 @@ export const TOKEN_FALLBACKS: Record<string, string> = {
   '--muted': '#6e675b',
   '--border': '#332f29',
   '--term-border': '#332f29',
+  '--text': '#c9c2b4',
+  '--chart-bg': '#211e1a',
+  '--chart-dim': 'rgba(27,25,22,0.55)',
+  '--chart-shade': 'rgba(17,15,13,0.42)',
+  '--chart-hover': 'rgba(245,241,232,0.06)',
+  '--chart-handle': 'rgba(27,25,22,0.82)',
 };
 
-/** Read a brand CSS custom property off :root, falling back to a known hex. */
+// A token the page may not define, read through the one it does.
+const TOKEN_ALIASES: Record<string, string> = {
+  '--chart-bg': '--term-bg',
+};
+
+function readVar(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+/**
+ * Read a CSS custom property off :root (read at draw time, so a theme switch
+ * takes effect on the next paint), falling back through TOKEN_ALIASES and then
+ * TOKEN_FALLBACKS. Colour tokens are hex; the --chart-* overlays may be rgba().
+ */
 export function token(name: string): string {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return v || TOKEN_FALLBACKS[name] || '#888';
+  const v = readVar(name);
+  if (v) return v;
+  const alias = TOKEN_ALIASES[name];
+  const a = alias ? readVar(alias) : '';
+  return a || TOKEN_FALLBACKS[name] || '#888';
 }
 
 // Parse "#rgb" / "#rrggbb" into [r,g,b] for translucent fills.
@@ -498,7 +522,7 @@ export function drawWarmupOverlay(
   if (xDiv <= r.left + 0.5) return; // nothing meaningful to dim
   // Dim fill over the warm-up span.
   g.save();
-  g.fillStyle = 'rgba(17,15,13,0.42)';
+  g.fillStyle = token('--chart-shade');
   g.fillRect(r.left, r.top, xDiv - r.left, r.bottom - r.top);
   // Dashed divider.
   g.strokeStyle = rgba(token('--faint'), 0.7);
@@ -535,7 +559,7 @@ export function drawFullWarmupOverlay(
   const r = plotRect(canvas, m, dpr);
   if (r.right <= r.left || r.bottom <= r.top) return;
   g.save();
-  g.fillStyle = 'rgba(17,15,13,0.42)';
+  g.fillStyle = token('--chart-shade');
   g.fillRect(r.left, r.top, r.right - r.left, r.bottom - r.top);
   g.fillStyle = rgba(token('--faint'), 0.95);
   g.font = `${10 * dpr}px ui-monospace, monospace`;

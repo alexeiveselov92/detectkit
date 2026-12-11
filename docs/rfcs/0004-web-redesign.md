@@ -1,6 +1,6 @@
 # RFC 0004 · Web redesign: four places, one metric page, light and dark
 
-**Status:** Draft · **Epic:** #226 (themes) · **Cases:** —
+**Status:** In progress (phase 2) · **Epic:** #226 (themes) · **Cases:** —
 
 ## Problem
 
@@ -326,7 +326,7 @@ chrome.
 Each phase is a separate PR and release. The bundles are regenerated, and the
 `website` CI job keeps them honest.
 
-- [ ] Phase 1 — **one token source + the theme toggle** (closes #226). Covers the
+- [x] Phase 1 — **one token source + the theme toggle** (closes #226) ✅ 2026-12-11, v0.95.0. Covers the
   report, tune and UI bundles; charts read the tokens; `design.md` is updated.
 - [ ] Phase 2 — **the four places**:
   - Overview, Incidents (Events + Groups merged), Relations (rebuilt Families),

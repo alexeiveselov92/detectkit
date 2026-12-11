@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.95.0] - 2026-12-11
+
+### Added
+- **Light and dark themes for `dtk ui`, `dtk tune` and HTML reports** (#226,
+  RFC 0004 phase 1). Each page has an **Auto / Light / Dark** button in its
+  header. **Auto** (the default) follows the system setting. The choice is stored
+  in the browser (`localStorage` key `dtk-theme`) and shared by all three pages and
+  their `dtk serve` versions. The report inside the dashboard's detail overlay
+  follows the dashboard. The theme is set before the first paint, so a dark page
+  never flashes light. Charts follow the theme and repaint when it changes.
+
+### Changed
+- **The three pages now share one palette.** Before, the dashboard was dark while
+  Tune and reports were light, and each page kept its own copy of the colours. Now
+  there is one token file (`website/src/styles/tokens.css`), shipped as
+  `detectkit/reporting/assets/tokens.css`. With no stored choice a page follows the
+  system theme, so a light-OS user now sees `dtk ui` in light, and a dark-OS user
+  sees Tune and reports in dark. Status colours are unchanged in both themes. Status
+  shown as text uses a darker shade in light and a lighter shade in dark, so it
+  reads at 4.5:1 or better. Logs and the YAML/SQL editors stay dark in both themes.
+
 ## [0.94.0] - 2026-12-11
 
 ### Changed

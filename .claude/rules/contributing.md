@@ -207,7 +207,9 @@ pick accents with `status_color(alert_data)` so status reads from color.
    its `report/tune/` modules, `ui/*.ts`, or the shared `demo/` detector/chart they
    reuse), rebuild the committed bundles so
    `detectkit/{reporting,tuning,ui}/assets/*.js` match the source. Run them all with
-   `npm run build:bundles` (or individually: `build:report-bundle` /
+   `npm run build:bundles` (or individually: `build:theme-asset` (the app theme:
+   `website/src/styles/tokens.css` + `core/theme-boot.ts` →
+   `detectkit/reporting/assets/{tokens.css,theme-boot.js}`) / `build:report-bundle` /
    `build:tune-bundle` / `build:ui-bundle`) — same generated-asset pattern as
    `make-bot-icon.mjs`. The report/tune renderers share the detector port with the
    landing playground (which is itself a synthetic-data instance of the `dtk tune`

@@ -1,5 +1,11 @@
 """
-Implementation of ``dtk init-claude``.
+Implementation of ``dtk init-claude`` — **deprecated** (RFC 0005).
+
+Agents now read the detectkit guides live from ``dtk mcp`` (``list_guides`` /
+``get_guide`` / ``search_guides``), in any MCP client and always for the installed
+version. This command still writes the Claude Code files below, rendered from the
+same source (``detectkit/agent/``), and prints a deprecation notice; it will be
+removed in a later release.
 
 Scaffolds Claude Code context into the folder that holds detectkit project(s),
 so an AI assistant can natively help the user operate detectkit — work with
@@ -14,8 +20,8 @@ It writes three things into the target directory:
 - ``.claude/skills/`` — user-facing skills (``dtk-setup-project``,
   ``dtk-new-metric``, ``dtk-tune``, ``dtk-autotune``, ``dtk-feedback``).
 
-The source of truth for all of the above lives in ``detectkit/cli/assets/claude``
-and ships with the package, so re-running this command after upgrading detectkit
+The guides and workflows live in ``detectkit/agent/`` (only the ``CLAUDE.md``
+section stays in ``detectkit/cli/assets/claude``) and ship with the package, so re-running this command after upgrading detectkit
 refreshes the context to match the installed version. The operation is
 idempotent: re-running with no upstream change reports everything unchanged.
 """
@@ -23,13 +29,14 @@ idempotent: re-running with no upstream change reports everything unchanged.
 from __future__ import annotations
 
 import re
+import textwrap
 from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import click
 
-from detectkit import __version__
+from detectkit import __version__, agent
 from detectkit.cli._output import echo_done, echo_tree
 
 if TYPE_CHECKING:
@@ -114,21 +121,46 @@ def _inject_claude_md(target_dir: Path, section_text: str) -> str:
     return status
 
 
-def _copy_tree(src: Traversable, dst: Path, results: list[tuple[str, str]], _rel: str = "") -> None:
-    """Recursively materialize a packaged Traversable tree under ``dst``.
+DEPRECATION = (
+    "dtk init-claude is deprecated and will be removed. Agents now read the detectkit "
+    "guides live from `dtk mcp`, in any MCP client and always for the installed version: "
+    "`claude mcp add detectkit -- dtk mcp` (or `dtk mcp --print-config` for other clients)."
+)
 
-    ``results`` accumulates ``(relative_path, status)`` for reporting (relative
-    to the copy root), where status is 'created' | 'updated' | 'unchanged'.
-    """
-    dst.mkdir(parents=True, exist_ok=True)
-    for child in sorted(src.iterdir(), key=lambda c: c.name):
-        target = dst / child.name
-        rel = f"{_rel}{child.name}"
-        if child.is_dir():
-            _copy_tree(child, target, results, f"{rel}/")
+
+def claude_reference(kind: str, name: str) -> str:
+    """How a ``{{guide:x}}`` / ``{{workflow:x}}`` token reads in the Claude Code files."""
+    if kind == "workflow":
+        return f"the **`dtk-{name}`** skill"
+    return f"`.claude/rules/detectkit/{name}.md`"
+
+
+def _skill_text(guide: agent.Guide) -> str:
+    name = guide.topic.removeprefix(agent.WORKFLOW_PREFIX)
+    description = textwrap.fill(
+        guide.summary, width=78, initial_indent="  ", subsequent_indent="  "
+    )
+    body = agent.render(guide.body, claude_reference)
+    return f"---\nname: dtk-{name}\ndescription: >-\n{description}\n---\n\n{body}"
+
+
+def _write_guides(
+    target_path: Path,
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Render every guide to ``.claude/rules/detectkit/`` and workflow to ``.claude/skills/``."""
+    rules_dir = target_path / ".claude" / "rules" / "detectkit"
+    skills_dir = target_path / ".claude" / "skills"
+    rules: list[tuple[str, str]] = []
+    skills: list[tuple[str, str]] = []
+    for guide in agent.load_guides().values():
+        if guide.kind == "guide":
+            name = f"{guide.topic}.md"
+            text = agent.render(guide.body, claude_reference)
+            rules.append((name, _write_if_changed(rules_dir / name, text)))
         else:
-            status = _write_if_changed(target, child.read_text(encoding="utf-8"))
-            results.append((rel, status))
+            rel = f"dtk-{guide.topic.removeprefix(agent.WORKFLOW_PREFIX)}/SKILL.md"
+            skills.append((rel, _write_if_changed(skills_dir / rel, _skill_text(guide))))
+    return rules, skills
 
 
 def _summarize(results: list[tuple[str, str]]) -> str:
@@ -146,6 +178,7 @@ def run_init_claude(target_dir: str):
     assets = _assets_root()
     section_text = assets.joinpath("CLAUDE.section.md").read_text(encoding="utf-8")
 
+    click.echo(click.style(DEPRECATION, fg="yellow"), err=True)
     click.echo(f"Target: {target_path}")
     click.echo()
 
@@ -153,24 +186,11 @@ def run_init_claude(target_dir: str):
     claude_status = _inject_claude_md(target_path, section_text)
     echo_tree("CLAUDE.md", [f"detectkit section {claude_status}"])
 
-    # 2) .claude/rules/detectkit/
-    rule_results: list[tuple[str, str]] = []
-    _copy_tree(
-        assets.joinpath("rules"),
-        target_path / ".claude" / "rules" / "detectkit",
-        rule_results,
-    )
+    # 2) .claude/rules/detectkit/ and 3) .claude/skills/, rendered from detectkit/agent
+    rule_results, skill_results = _write_guides(target_path)
     echo_tree(
         ".claude/rules/detectkit/",
         [f"{name} ({status})" for name, status in rule_results],
-    )
-
-    # 3) .claude/skills/
-    skill_results: list[tuple[str, str]] = []
-    _copy_tree(
-        assets.joinpath("skills"),
-        target_path / ".claude" / "skills",
-        skill_results,
     )
     echo_tree(
         ".claude/skills/",

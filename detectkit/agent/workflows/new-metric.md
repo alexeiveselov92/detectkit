@@ -1,6 +1,6 @@
 ---
-name: dtk-new-metric
-description: >-
+name: new-metric
+summary: >-
   Scaffold a new detectkit metric as a validated YAML file under metrics/. Use
   when the user wants to add or create a detectkit metric, monitor a new query
   or table, or set up anomaly detection / alerting on a time series. Produces a
@@ -11,15 +11,15 @@ description: >-
 
 Scaffold one metric YAML that **validates and is ready to run**. Work through
 the steps in order. Do not invent SQL or channel names — gather them. When you
-need detail on any field, read the matching file under
-`.claude/rules/detectkit/` (`metrics.md`, `detectors.md`, `alerting.md`,
-`project.md`); this skill is the procedure, those are the reference.
+need detail on any field, read the matching reference ({{guide:metrics}},
+{{guide:detectors}}, {{guide:alerting}}, {{guide:project}}); this workflow is the
+procedure, those are the reference.
 
 `dtk ui` also has a browser editor for metric YAMLs (a **New metric** button
 and, per row, an **Edit** action), validated the same way before it writes:
 a structured **Builder** form (highlighted SQL pane, channel picker, an OSI
 import sub-tab, a post-create load-then-tune strip) next to a raw **YAML**
-tab. Prefer this skill when the user is working with you in the terminal —
+tab. Prefer this workflow when the user is working with you in the terminal —
 it gathers the query, detector and alerting choices and explains each one in
 context; point them at the UI when they'd rather click through the same flow
 themselves, or for a quick manual edit while already watching the cockpit
@@ -35,7 +35,7 @@ goes.
 
 If the project exists but `profiles.yml` hasn't been configured yet (still the
 `dtk init` placeholder, or a run fails with `internal_database must be set`),
-the database connection comes first — use the **`dtk-setup-project`** skill, then
+the database connection comes first — use {{workflow:setup-project}}, then
 come back here.
 
 ## Step 1 — Name and file path
@@ -67,7 +67,7 @@ instead of inline `query:`.
 Also ask: **does this source finish writing after the interval closes** (a dbt
 model or other batch job that lands a few minutes late)? If so, set
 `loading_delay` (e.g. `"10min"`) so `dtk run` doesn't load and permanently
-persist a partially-written bucket right at the boundary — see `metrics.md`
+persist a partially-written bucket right at the boundary — see {{guide:metrics}}
 for the full behavior and its detection-latency trade-off.
 
 ## Step 3 — Interval
@@ -78,7 +78,7 @@ time.
 
 ## Step 4 — Detector(s)
 
-Pick with the user (see `detectors.md` for the decision table):
+Pick with the user (see {{guide:detectors}} for the decision table):
 
 - **Known hard bound / SLA** → `manual_bounds` (`upper_bound` and/or
   `lower_bound`). Instant, no history needed.
@@ -98,9 +98,9 @@ Pick with the user (see `detectors.md` for the decision table):
 If you don't yet know the right detector or parameters, scaffold a robust starter
 (`mad`, `threshold: 3.0`) — treat it as a **sandbox** the user will refine on the
 real series after this metric loads. Two complementary ways to refine it (Step 7):
-the **`dtk-tune`** skill opens an interactive browser cockpit where they turn the
+{{workflow:tune}} opens an interactive browser cockpit where they turn the
 knobs by hand and watch the band recompute live (with autotune built in), or the
-**`dtk-autotune`** skill searches for the best detector/params automatically. You
+{{workflow:autotune}} searches for the best detector/params automatically. You
 don't need the perfect detector now — a sound starter is enough to open the cockpit.
 
 Set `window_size` to fit the data cadence (non-seasonal 100–500 points; seasonal
@@ -115,7 +115,7 @@ If the user wants notifications:
 
 - Set `channels:` to names that **exist in `profiles.yml`** under
   `alert_channels`. Check them; if none exist, scaffold the alerting block but
-  warn that a channel must be added (point to `project.md`).
+  warn that a channel must be added (point to {{guide:project}}).
 - Set `direction` by meaning (`"up"` for high-is-bad like errors/CPU, `"down"`
   for low-is-bad like uptime, `"any"` for single-detector, `"same"` for
   multi-detector consensus).
@@ -199,12 +199,12 @@ Report the created file path and the commands to run it for real. Then offer to
 **refine the starter on the real series** — the metric so far is a sandbox, and
 this is where most of the value is. Pick the path with the user:
 
-- **Hands-on / "let me see and turn the knobs"** → the **`dtk-tune`** skill: it
+- **Hands-on / "let me see and turn the knobs"** → {{workflow:tune}}: it
   loads some history and opens an interactive browser cockpit where they adjust
   the detector live and **Apply** the result back. Its **Autotune** mode runs the
   automatic search *in place* too, so this one path covers both styles — prefer it
   whenever the user wants to be in the loop.
-- **Fully automatic / "just pick one for me"** → the **`dtk-autotune`** skill: a
+- **Fully automatic / "just pick one for me"** → {{workflow:autotune}}: a
   cross-validated command-line search that writes an annotated tuned config
   (optionally against incidents you label first).
 

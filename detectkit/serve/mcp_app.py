@@ -34,8 +34,9 @@ from detectkit.control.actor import Actor
 from detectkit.control.errors import ControlError
 from detectkit.control.registry import ProjectRegistry
 from detectkit.mcp import tools as _tools
-from detectkit.mcp.descriptions import TOOL_DESCRIPTIONS
+from detectkit.mcp.descriptions import KNOWLEDGE_DESCRIPTIONS, TOOL_DESCRIPTIONS
 from detectkit.mcp.errors import McpProjectError
+from detectkit.mcp.knowledge import register_knowledge
 from detectkit.serve.errors import ServeDependencyMissing
 from detectkit.serve.settings import ServeSettings
 
@@ -101,7 +102,9 @@ def build_hosted_mcp(
             "Read access to detectkit monitoring projects: metric configs, loaded "
             "datapoints, detector results, replayed alert history, autotune runs "
             "and labeled incidents. Start with `list_projects`; pass its `name` "
-            "as `project` to every other tool."
+            "as `project` to every other tool. The detectkit guides (list_guides, "
+            "get_guide, search_guides) and validate_metric need no project: read the "
+            "matching guide before answering about configuration or commands."
             + (
                 " Write tools (run_pipeline, run_autotune, unlock, clean) start jobs and "
                 "need a role; unlock and clean take two steps (preview_* first). Poll "
@@ -125,6 +128,7 @@ def build_hosted_mcp(
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
     )
     read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+    register_knowledge(server, KNOWLEDGE_DESCRIPTIONS, annotations=read_only)
     header = settings.identity_header_key
 
     def identity(ctx: Context | None) -> str | None:

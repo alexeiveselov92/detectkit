@@ -1,3 +1,7 @@
+---
+summary: "What detectkit is: the load → detect → alert pipeline, the project layout, the _dtk_* tables, a glossary, and which guide answers what."
+---
+
 # detectkit — Overview
 
 detectkit is a Python library and CLI (`dtk`) for monitoring time-series
@@ -79,7 +83,7 @@ separate from the `data_database` your queries read from.
 
 `mad`, `zscore`, `iqr` share one windowed implementation, so they accept an
 identical parameter set (window, seasonality grouping, preprocessing, recency
-weighting, detrending). See `detectors.md`.
+weighting, detrending). See {{guide:detectors}}.
 
 ## Alerting model (alert-centric)
 
@@ -90,7 +94,7 @@ detectors agreeing under a `direction` policy) that must hold for
 a trailing window (`anomaly_window` + `min_anomaly_share`, OR-ed with the
 consecutive rule). Notifications lead with the alert
 and the rule it fired on, with the anomaly shown as evidence. See
-`alerting.md`.
+{{guide:alerting}}.
 
 ## Seeing results — HTML reports
 
@@ -100,12 +104,12 @@ confidence band, flagged anomalies, and the alerts/recoveries/no-data it fired,
 over a selectable period — so you can see how a metric behaved without standing
 up BI or a SQL dashboard. Offline, nothing leaves the browser. Bare `--report`
 writes `reports/<metric>.html`; pass a directory or a `.html` path to override.
-See `cli.md`.
+See {{guide:cli}}.
 
 The report is read-only. To **change** the detector — turn its knobs on the real
 series, watch the band recompute live, then write the config back into the metric
 — use `dtk tune --select <m>`, the interactive sibling of `dtk autotune`
-(`cli.md`).
+({{guide:cli}}).
 
 For a **live**, project-wide view instead of a one-off file, run `dtk ui`: the
 same reports in a browser overlay plus an overview table (alert frequency,
@@ -114,7 +118,7 @@ delayed metric doesn't read as stale — quality when incidents are labeled), a
 panel that drives `dtk run` / `dtk autotune` / `dtk unlock`, and an in-browser
 editor to create, edit and delete metric YAML files — a structured **Builder**
 form (with OSI import and a post-create load-then-tune flow) next to a raw
-**YAML** tab. See `cli.md`.
+**YAML** tab. See {{guide:cli}}.
 
 ## Glossary
 
@@ -127,9 +131,9 @@ form (with OSI import and a post-create load-then-tune flow) next to a raw
   expected range for the current point (current point excluded).
 - **seasonality components** — grouping keys (e.g. `hour`) so statistics are
   computed within comparable time-of-day/day-of-week buckets.
-- **quorum / consecutive / direction** — the alerting rule (see `alerting.md`).
+- **quorum / consecutive / direction** — the alerting rule (see {{guide:alerting}}).
 - **cooldown / recovery / no-data** — alert-rate controls and special alert
-  kinds (see `alerting.md`).
+  kinds (see {{guide:alerting}}).
 
 ## Authoritative sources
 

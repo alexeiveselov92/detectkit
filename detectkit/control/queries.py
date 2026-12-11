@@ -962,6 +962,7 @@ def get_server_info(project: ProjectHandle) -> dict[str, Any]:
     return {
         "detectkit_version": __version__,
         "project_name": project.project_config.name,
+        "project_open": True,
         "project_root": str(project.project_root),
         "profile_name": project.profile_name
         or (profiles.default_profile if profiles is not None else None),

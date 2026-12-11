@@ -1,3 +1,7 @@
+---
+summary: "Choosing and configuring detectors (mad, zscore, iqr, manual_bounds, autoreg): windows, thresholds, seasonality, baseline mode, transforms, detector identity."
+---
+
 # detectkit — Detectors
 
 A metric's `detectors:` is a list; each entry runs independently and writes its
@@ -29,11 +33,11 @@ Quick decision: known bounds → `manual_bounds`; seasonal → `mad` with
 
 To choose and tune the detector automatically from the data (and labeled
 incidents), use `dtk autotune` — it runs this same decision tree per seasonality
-group plus a hyperparameter search. See `autotune.md`.
+group plus a hyperparameter search. See {{guide:autotune}}.
 
 You can combine detectors — e.g. a `manual_bounds` hard cap plus a `mad`
 pattern detector. The alerting `min_detectors` quorum then decides how many
-must agree (see `alerting.md`).
+must agree (see {{guide:alerting}}).
 
 ## `manual_bounds`
 
@@ -147,7 +151,7 @@ metrics size the window to contain several full cycles (10-min data: 4320–8640
 Statistics are computed within seasonality buckets so peak vs off-peak get
 different expected ranges. Component names must match the metric's seasonality
 feature names (built-in `seasonality_columns` or query-provided — see
-`metrics.md`).
+{{guide:metrics}}).
 
 ```yaml
 seasonality_components:

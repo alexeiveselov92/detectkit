@@ -8,7 +8,7 @@ The `dtk` CLI provides dbt-like commands for managing metric monitoring:
 
 ```bash
 dtk init <project>              # Initialize new project
-dtk init-claude                 # Set up Claude Code context for this folder
+dtk init-claude                 # Deprecated: write the agent guides as Claude Code files
 dtk run --select <selector>     # Run metric pipeline
 dtk autotune --select <sel>     # Auto-configure a metric's detector from data
 dtk tune --select <sel>         # Interactively tune a detector, write it back
@@ -122,6 +122,12 @@ my_monitoring/
 ---
 
 ### `dtk init-claude`
+
+> **Deprecated.** Connect your agent to [`dtk mcp`](#dtk-mcp) instead: it serves the
+> same guides live for the installed version, in any MCP client, with nothing written
+> into your repository (`claude mcp add detectkit -- dtk mcp`, or
+> `dtk mcp --print-config` for other clients). `dtk init-claude` still works and prints
+> this notice; it will be removed in a later release.
 
 Set up [Claude Code](https://claude.com/claude-code) context for working with
 detectkit. Run it in the folder that holds your detectkit project(s) — it gives
@@ -1682,6 +1688,12 @@ metric refuses one outside this set for the life of the session.
 **`--profile`** (optional)
 Profile to use (default: the project's `default_profile`).
 
+**`--print-config`** (flag)
+Print the `mcpServers` JSON that starts this server and exit: the absolute path of
+the `dtk` you're running (or `python -m detectkit.cli.main`), plus `--project-dir`
+when a project resolves from here and any `--select` / `--profile` you passed. Paste
+it into a client configured by file.
+
 #### Project directory resolution
 
 In order, each mechanism searching upward from its starting point for
@@ -1691,8 +1703,9 @@ In order, each mechanism searching upward from its starting point for
 2. `$DETECTKIT_PROJECT_DIR` environment variable
 3. The current working directory
 
-No match in any of the three → the server refuses to start with an error
-naming all three mechanisms it tried.
+No match in any of the three → the server still starts and serves the guides
+only; every data tool answers an error naming the three mechanisms it tried. The
+same happens when the state database can't be reached.
 
 #### Examples
 
@@ -1702,11 +1715,21 @@ dtk mcp
 
 # Scope to one tag, from a project the client doesn't cd into
 dtk mcp --project-dir /opt/monitoring --select "tag:critical"
+
+# Connect an agent
+claude mcp add detectkit -- dtk mcp --project-dir /opt/monitoring
+codex mcp add detectkit -- dtk mcp --project-dir /opt/monitoring
+dtk mcp --print-config
 ```
 
 #### Tools
 
-Thirteen read-only tools: `list_metrics`, `get_metric`, `get_metric_status`,
+The guides, which need no project: `list_guides`, `get_guide`, `search_guides`,
+and `validate_metric` (check a metric YAML before writing it). The same guides are
+resources (`detectkit://guides/<topic>`) and the workflows are prompts
+(`setup_project`, `new_metric`, `tune_metric`, `autotune_metric`, `feedback`).
+
+Fifteen read-only tools over the project's state: `list_metrics`, `get_metric`, `get_metric_status`,
 `get_project_status`, `query_datapoints`, `query_detections`,
 `replay_alerts`, `get_autotune_history`, `get_incidents`,
 `get_related_metrics`, `list_anomaly_events`, `get_anomaly_event`,

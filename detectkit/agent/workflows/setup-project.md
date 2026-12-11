@@ -1,6 +1,6 @@
 ---
-name: dtk-setup-project
-description: >-
+name: setup-project
+summary: >-
   Configure a detectkit project's database connection (and optionally a first
   alert channel) in profiles.yml so `dtk run` works end to end. Use for
   first-time setup, right after `dtk init`, when the user asks to connect
@@ -14,10 +14,10 @@ description: >-
 Turn the placeholder `profiles.yml` that `dtk init` writes into a **runnable**
 connection, branching on the database backend, then verify it. Do not invent
 hosts, ports, databases or webhook URLs — gather them from the user. For field
-detail, read `.claude/rules/detectkit/project.md`; this skill is the procedure,
-that file is the reference.
+detail, read {{guide:project}}; this workflow is the procedure, that guide is the
+reference.
 
-## What this skill does (read first)
+## What this workflow does (read first)
 
 `dtk init` ships a `profiles.yml` whose `dev` profile is a **placeholder**: it
 validates and would run against a *local* ClickHouse, but its values
@@ -63,7 +63,7 @@ backend it is a placeholder reading `system_metrics`). The location fields diffe
   refused), WAL mode so `dtk ui` and `dtk run` can share it; nothing to install.
 - **DuckDB** — a single **file** (`path`, or `":memory:"` for tests only),
   then two *schemas*: `internal_schema` / `data_schema`. No host/port/user/
-  password — it's an embedded, single-writer database (see `project.md`).
+  password — it's an embedded, single-writer database (see {{guide:project}}).
 
 `type: mariadb` is an identical profile alias to `type: mysql` (same location
 fields; the vendor is auto-detected at connect). The metric query SQL dialect
@@ -133,7 +133,7 @@ profiles:
 
 If the user wants alerts now, add one channel under `alert_channels:` (it is
 referenced by name from each metric's `alerting.channels`). Pick the type and
-gather its required fields (see `project.md` for the full set per type):
+gather its required fields (see {{guide:project}} for the full set per type):
 
 The bot defaults to the **detectkit brand** name + avatar everywhere; the
 identity fields below are optional overrides.
@@ -201,5 +201,5 @@ Interpret failures:
 - [ ] Any configured channel has all required fields for its type.
 - [ ] A `--steps load` run connects and creates the `_dtk_*` tables.
 
-Then point the user at the **`dtk-new-metric`** skill to scaffold their first
+Then point the user at {{workflow:new-metric}} to scaffold their first
 real metric, and at `dtk run --select <metric>` to run the full pipeline.

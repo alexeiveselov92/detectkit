@@ -28,7 +28,7 @@
 - **Hybrid mode** — read metric SQL from a billed-per-query warehouse while all pipeline state lives in a cheap local database
 - **Idempotent** — resume from interruptions, no duplicate processing
 - **CLI** — `dtk init`, `dtk run --select`, `dtk unlock`, `dtk clean`, tag-based selectors
-- **AI-native onboarding** — `dtk init-claude` sets up Claude Code context (CLAUDE.md + rules + five skills) so an assistant can scaffold metrics, configure databases, and file feedback upstream
+- **Works with any AI agent** — `dtk mcp` serves the detectkit guides for the installed version plus your project's live state to Claude Code, Codex, Cursor, VS Code / Copilot, Gemini CLI or any MCP client, so an agent can set up the project, write and tune metrics, and explain what fired
 
 ## Installation
 
@@ -57,9 +57,8 @@ pip install detectkit[all-db]       # All databases
 dtk init my_monitoring
 cd my_monitoring
 
-# Optional: set up Claude Code context so an AI assistant can help you
-# write metrics, tune detectors and configure alerts (re-run after upgrades)
-dtk init-claude
+# Optional: connect your AI agent (any MCP client; needs detectkit[mcp])
+claude mcp add detectkit -- dtk mcp     # or: dtk mcp --print-config
 
 # Configure database in profiles.yml, then:
 dtk run --select cpu_usage

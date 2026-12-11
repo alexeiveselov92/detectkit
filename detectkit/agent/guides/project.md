@@ -1,3 +1,7 @@
+---
+summary: "detectkit_project.yml and profiles.yml: database connections for every backend, hybrid sources, alert channels, env-var secrets, project-wide settings."
+---
+
 # detectkit — Project & Profiles config
 
 Two project-level files: `detectkit_project.yml` (project settings) and
@@ -11,7 +15,7 @@ errors (not empty strings).
 ```yaml
 name: my_monitoring            # required — project identifier; also labels every
                                # alert ("[my_monitoring] Alert: …") so multiple
-                               # projects on one channel stay distinct (alerting.md)
+                               # projects on one channel stay distinct (alerting guide)
 version: "1.0"                 # optional (default "1.0")
 default_profile: prod          # profile name from profiles.yml
 
@@ -34,7 +38,7 @@ alert_help_url: null           # optional, see below — "How to read this alert
 web_url: null                  # optional — dtk serve's web address: alerts link "Open in detectkit"
 false_alert_budget: null       # optional — `dtk tune` target FDR (0,1]; per-metric override wins
 loading_delay: null            # optional — default data-maturity delay; per-metric override wins
-lineage: optional              # optional — `required`: every metric must declare `lineage` (see metrics.md)
+lineage: optional              # optional — `required`: every metric must declare `lineage` (see the metrics guide)
 source_profile: null           # optional — hybrid mode: default source-DB profile; per-metric override wins
 
 error_alerting:                # optional, see below
@@ -49,7 +53,7 @@ overrides it; unset → a built-in `0.5`. Tuning-only — it never touches the p
 `loading_delay` is a project-wide default **data-maturity delay** (duration string
 or seconds), useful when every metric reads from one upstream pipeline that
 finishes a few minutes after each interval closes. A per-metric `loading_delay`
-overrides it (`0` opts that metric out); see `metrics.md` for the full
+overrides it (`0` opts that metric out); see {{guide:metrics}} for the full
 load/no-data behavior and the detection-latency trade-off. Only set this
 project-wide when your metrics genuinely share the same upstream schedule.
 
@@ -57,7 +61,7 @@ project-wide when your metrics genuinely share the same upstream schedule.
 profile whose database runs metric SQL, while *every* `_dtk_*` table
 (datapoints, detections, task locks, alert state) stays in the active
 **state** profile — the one `dtk run` is already connected to for everything
-else. A per-metric `source_profile` overrides it (`metrics.md`); resolves
+else. A per-metric `source_profile` overrides it ({{guide:metrics}}); resolves
 **metric → project → unset**, same precedence as `loading_delay`. Unset on
 both = today's behavior (one profile does everything). The source profile can
 be a full backend **or** a **source-only** type (`snowflake`, `bigquery`, `trino`) —
@@ -99,7 +103,7 @@ alert_help_url: https://wiki.ops/how-to-read-alerts   # custom page
 ```
 
 Per-channel rendering and the `{help_url}` / `{help_line}` template variables are
-covered in `alerting.md` → "How to read this alert" link.
+covered in {{guide:alerting}} → "How to read this alert" link.
 
 ### `error_alerting` — project-scoped failure alerts
 
@@ -129,7 +133,7 @@ error_alerting:
   (always `"ERROR"`). `{project_name}` / `{project_name_prefix}` (=
   `"[<name>] "` when `name` set) are available here **and in every other alert
   template** — and by default lead the title/headline on all channels, keeping
-  multi-project channels distinguishable (see `alerting.md` → Project label).
+  multi-project channels distinguishable (see {{guide:alerting}} → Project label).
 
 ## `profiles.yml`
 
@@ -278,7 +282,7 @@ profiles:
 > **Source-only**: a `snowflake` profile is valid **only** as a metric's or the
 > project's `source_profile` (hybrid mode) — `dtk run` refuses it as a state
 > profile (`--profile`/`default_profile`), so pair it with a full backend
-> (DuckDB/Postgres/ClickHouse) that holds the `_dtk_*` tables. See `metrics.md`
+> (DuckDB/Postgres/ClickHouse) that holds the `_dtk_*` tables. See {{guide:metrics}}
 > and the [Hybrid Mode guide](https://dtk.pipelab.dev/guides/hybrid-mode/).
 > Key-pair auth is first-class and recommended; a plain `password` works too.
 > The session `TIMEZONE` is pinned to UTC (override via `settings`). Billing
@@ -305,7 +309,7 @@ profiles:
 > **Source-only**: a `bigquery` profile is valid **only** as a metric's or the
 > project's `source_profile` (hybrid mode) — `dtk run` refuses it as a state
 > profile (`--profile`/`default_profile`), so pair it with a full backend
-> (DuckDB/Postgres/ClickHouse) that holds the `_dtk_*` tables. See `metrics.md`
+> (DuckDB/Postgres/ClickHouse) that holds the `_dtk_*` tables. See {{guide:metrics}}
 > and the [Hybrid Mode guide](https://dtk.pipelab.dev/guides/hybrid-mode/).
 > Auth: `credentials_json_path` (a service-account key file) when set, else
 > **Application Default Credentials** (gcloud ADC / an attached service account
@@ -513,7 +517,7 @@ alert_channels:
   placeholder scaffolded for `--db-type` (default ClickHouse) — its `dev`
   profile points the location fields at example values on `localhost`. Edit the
   host, credentials and location names to match your environment before running
-  (the **`dtk-setup-project`** skill walks this). ClickHouse/MySQL use
+  ({{workflow:setup-project}} walks this). ClickHouse/MySQL use
   `internal_database` / `data_database` (no `database:` field on ClickHouse);
   PostgreSQL connects to a `database` and uses `internal_schema` / `data_schema`.
 - `dtk run` (without `--profile`) uses the `default_profile` declared in
@@ -525,4 +529,4 @@ alert_channels:
   metric (`profile:` field in the metric YAML).
 - Channel formatting (color, mentions syntax) is handled per channel type — you
   write plain usernames and one template; each channel renders natively. See
-  `alerting.md`.
+  {{guide:alerting}}.

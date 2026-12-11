@@ -95,9 +95,10 @@ machine-local, so it holds only machine-specific setup.
 - **Per-feature summary** (channels, platform, MCP, lineage, backends, tuning, UI,
   OSI) lives in [.claude/rules/areas/features.md](.claude/rules/areas/features.md);
   the detail per subsystem is in the matching `.claude/rules/areas/` file.
-- User-facing docs are in `docs/`. The context that `dtk init-claude` ships to
-  users lives in `detectkit/cli/assets/claude/` — **keep both in sync on every
-  release** (see the contributing rule's release checklist).
+- User-facing docs are in `docs/`. The agent guides that `dtk mcp` serves live in
+  `detectkit/agent/` (RFC 0005; the deprecated `dtk init-claude` renders the same
+  files) — **keep both in sync on every release** (see the contributing rule's
+  release checklist).
 - Keep the library **detector-agnostic** (new statistical detectors reuse
   `WindowedStatDetector`; the prediction-based `autoreg` is the one documented
   exception — its own `BaseDetector` subclass) and use the **generic** database

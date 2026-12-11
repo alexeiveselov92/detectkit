@@ -1,6 +1,6 @@
 ---
-name: dtk-tune
-description: >-
+name: tune
+summary: >-
   Interactively tune a detectkit metric's detector in the browser cockpit: stand
   up a sandbox config, open `dtk tune`, and guide the user to turn the detector's
   knobs on their real series and watch the confidence band recompute live —
@@ -26,19 +26,18 @@ version archived first).
 It is the **hands-on umbrella** for tuning. The cockpit has four modes and one of
 them runs the **real `dtk autotune` engine server-side** and re-seeds every knob
 with the winner — so the user can auto-search *and* hand-tune *and* label
-incidents without leaving the page. **Prefer this skill whenever the user wants
-to be in the loop** (see, judge, adjust). Use the **`dtk-autotune`** skill
+incidents without leaving the page. **Prefer this workflow whenever the user wants
+to be in the loop** (see, judge, adjust). Use {{workflow:autotune}}
 instead only for a fully hands-off, command-line search (e.g. CI, "just pick one
 for me, I won't look").
 
 Your job is to **set up the sandbox, open it, and guide the user through it** —
 they drive the chart; you prepare it, explain each control in plain language, and
 handle the follow-up (`dtk run` / `dtk clean`, or point at `dtk ui`'s per-metric
-**Clean stale** button as the interactive equivalent). This skill is the
-procedure; for field detail read the matching file under
-`.claude/rules/detectkit/` (`cli.md`
-has the full `dtk tune` reference, plus `detectors.md`, `autotune.md`,
-`alerting.md`).
+**Clean stale** button as the interactive equivalent). This workflow is the
+procedure; for field detail read the matching reference ({{guide:cli}} has the
+full `dtk tune` reference, plus {{guide:detectors}}, {{guide:autotune}},
+{{guide:alerting}}).
 
 ## Step 0 — A metric with loaded data (the sandbox)
 
@@ -46,11 +45,11 @@ The cockpit charts a metric's **already-loaded** `_dtk_datapoints`, so you need 
 metric that exists and has some history loaded.
 
 - **A project root** contains `detectkit_project.yml`. If `profiles.yml` is still
-  the `dtk init` placeholder, set up the DB first with **`dtk-setup-project`**.
+  the `dtk init` placeholder, set up the DB first with {{workflow:setup-project}}.
 - **No metric yet?** This is the "stand up a sandbox to turn the knobs" path: hand
-  off to **`dtk-new-metric`** to design the query + a robust **starter** detector
+  off to {{workflow:new-metric}} to design the query + a robust **starter** detector
   (e.g. `mad`, `threshold: 3.0`) — that starter is exactly the sandbox the user
-  will refine here. Keep query design in that skill; never fabricate SQL here.
+  will refine here. Keep query design in that workflow; never fabricate SQL here.
 - **Load some history** (the more, the better the picture):
 
   ```bash
@@ -217,10 +216,10 @@ terminal.)
 ## When to hand off instead
 
 - **Fully automatic, no browser** (CI, "just pick one for me") → the
-  **`dtk-autotune`** skill (it runs the same engine from the command line and
+  {{workflow:autotune}} (it runs the same engine from the command line and
   writes an annotated `__tuned_<id>.yml` without touching the original).
-- **No metric yet** → **`dtk-new-metric`** to scaffold the sandbox, then come back.
-- **DB not connected** → **`dtk-setup-project`**.
+- **No metric yet** → {{workflow:new-metric}} to scaffold the sandbox, then come back.
+- **DB not connected** → {{workflow:setup-project}}.
 
 ## Final checklist — verify before declaring done
 

@@ -7,6 +7,7 @@ paths:
   - "detectkit/__init__.py"
   - "detectkit/cli/main.py"
   - "detectkit/cli/assets/claude/**"
+  - "detectkit/agent/**"
   - "website/src/pages/index.astro"
 ---
 
@@ -14,7 +15,7 @@ paths:
 
 > Part of the contributor context, split out of the always-loaded core [architecture.md](../architecture.md). Claude Code loads this file when a session touches a matching path (`paths:` above). Facts about this area land **here**, never in the core. Keep it under 40 000 characters (`wc -m`).
 
-> A one-screen-per-feature digest, the short form of the area files. Read it when writing release notes, docs or the `dtk init-claude` assets.
+> A one-screen-per-feature digest, the short form of the area files. Read it when writing release notes, docs or the agent guides in `detectkit/agent/`.
 
 - **Channels wave 1:** `discord` (status-colored embed; the verbose tail is an
   inline field grid — Discord has no fold), `teams` (Power Automate Workflows +
@@ -73,7 +74,12 @@ paths:
 - **MCP server:** `dtk mcp` (extra `[mcp]`, SDK pinned `>=1.27,<2`) — a
   strictly read-only MCP stdio server over `_dtk_*` (15 tools: list/get
   metric+status, bounded query_datapoints/detections, replay_alerts via the
-  pure replay seam, autotune history, incidents, server info). Read-only is
+  pure replay seam, autotune history, incidents, server info), plus the agent
+  guides (RFC 0005, v0.98.0: `list_guides` / `get_guide` / `search_guides` /
+  `validate_metric`, guides as resources, workflows as prompts; the source is
+  `detectkit/agent/`, also on `dtk serve`'s `/mcp`). It starts without a project
+  (guides only); `--print-config` prints the client entry; `dtk init-claude` is
+  deprecated and renders the same files. Read-only is
   enforced: `create_manager(ensure_locations=False)`, no `ensure_tables`, no
   write paths; startup `--select` scopes tool access; isolated like
   `semantic/` (pipeline never imports it). **GitHub Action:** root

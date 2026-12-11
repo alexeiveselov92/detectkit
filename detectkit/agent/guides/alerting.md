@@ -1,10 +1,14 @@
+---
+summary: "Alert rules (min_detectors, direction, consecutive, the fraction window), cooldown, recovery, no-data, suppression, grouping, templates, mentions, links."
+---
+
 # detectkit — Alerting
 
 detectkit is **alert-centric**: the *alert* is the primary entity and a detector
 anomaly is secondary evidence a rule interprets (the same anomaly means
 different things under different rules). Configure alerting per metric under
 `alerting:`. Channels themselves are defined in `profiles.yml` (see
-`project.md`).
+{{guide:project}}).
 
 ```yaml
 alerting:
@@ -213,7 +217,7 @@ interval) has no datapoint, or the row's value is `NULL`/`NaN`. `min_detectors`
 and `consecutive_anomalies` do **not** apply (it's a single binary signal).
 Honors `alert_cooldown` and `suppress_until`. Webhook channels render it amber.
 Use for cron loaders where source absence is a real failure; **don't** enable on
-naturally sparse metrics. With a `loading_delay` configured (`metrics.md`), the
+naturally sparse metrics. With a `loading_delay` configured ({{guide:metrics}}), the
 "last complete interval" shifts back by that same delay, so the deliberately
 withheld newest interval never trips a false no-data alert while it's still in
 flight upstream.
@@ -279,7 +283,7 @@ Every **default-rendered** alert (anomaly / recovery / no-data / error) on
 stakeholders to a plain-language interpretation guide. It defaults to the
 official detectkit guide (`https://dtk.pipelab.dev/guides/reading-alerts/`) — no
 config needed. Control it project-wide with `alert_help_url` in
-`detectkit_project.yml` (tri-state, see `project.md`):
+`detectkit_project.yml` (tri-state, see {{guide:project}}):
 
 - **unset / null** → the official detectkit guide (default URL above)
 - **a URL string** → your own runbook/wiki page instead

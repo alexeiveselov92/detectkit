@@ -33,8 +33,8 @@ from typing import TYPE_CHECKING, Any
 
 from detectkit.mcp import tools as _tools
 from detectkit.mcp.context import McpContext, build_context
-from detectkit.mcp.descriptions import TOOL_DESCRIPTIONS
-from detectkit.mcp.errors import McpDependencyMissing
+from detectkit.mcp.descriptions import KNOWLEDGE_DESCRIPTIONS, TOOL_DESCRIPTIONS
+from detectkit.mcp.errors import McpDependencyMissing, McpError, McpProjectError
 
 if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
@@ -51,24 +51,24 @@ def _fastmcp_class() -> type[FastMCP]:
     return FastMCP
 
 
-def build_server(ctx: McpContext) -> FastMCP:
-    """Build a :class:`FastMCP` server with the 15 read-only tools bound to *ctx*.
+def build_server(ctx: McpContext | None, unavailable: str | None = None) -> FastMCP:
+    """Build a :class:`FastMCP` server: the knowledge tools plus the 15 read tools.
 
-    Raises :class:`~detectkit.mcp.errors.McpDependencyMissing` if the ``mcp``
-    SDK isn't installed.
+    *ctx* ``None`` is the project-less server (RFC 0005): the guides, the workflow
+    prompts and ``validate_metric`` work, and every data tool answers *unavailable*
+    (why there is no project) as its error. Raises
+    :class:`~detectkit.mcp.errors.McpDependencyMissing` if the ``mcp`` SDK isn't
+    installed.
     """
+    from detectkit import agent  # noqa: PLC0415
+    from detectkit.mcp.knowledge import register_knowledge  # noqa: PLC0415
+
     fastmcp_cls = _fastmcp_class()
-    mcp_server = fastmcp_cls(
-        name="detectkit",
-        instructions=(
-            "Read-only access to a detectkit monitoring project: metric "
-            "configs, loaded datapoints, detector results, replayed alert "
-            "history, autotune runs and labeled incidents. Nothing here "
-            "writes to the database or the filesystem — to change a metric's "
-            "config, tune a detector, or run the pipeline, use `dtk tune` / "
-            "`dtk run` / `dtk ui` directly."
-        ),
-    )
+    mcp_server = fastmcp_cls(name="detectkit", instructions=agent.instructions())
+    register_knowledge(mcp_server, KNOWLEDGE_DESCRIPTIONS)
+    if ctx is None:
+        _register_unavailable(mcp_server, unavailable or "No detectkit project is open.")
+        return mcp_server
 
     @mcp_server.tool(description=TOOL_DESCRIPTIONS["list_metrics"])
     def list_metrics(selector: str = "*") -> dict[str, Any]:
@@ -166,6 +166,43 @@ def build_server(ctx: McpContext) -> FastMCP:
     return mcp_server
 
 
+def _register_unavailable(mcp_server: FastMCP, reason: str) -> None:
+    """The data tools of a project-less server: same names, each answering *reason*.
+
+    Registered under the real names (with their real descriptions) so an agent sees
+    the whole surface and learns, on the first call, how to open a project.
+    """
+    message = (
+        f"{reason} The guides still work: list_guides, get_guide, search_guides, "
+        "validate_metric. To create a project run `dtk init <name>`; then start this "
+        "server with `--project-dir <path>` (or set $DETECTKIT_PROJECT_DIR)."
+    )
+
+    def make(name: str) -> None:
+        def unavailable() -> dict[str, Any]:
+            raise McpProjectError(message)
+
+        if name == "get_server_info":
+
+            def info() -> dict[str, Any]:
+                from detectkit import __version__  # noqa: PLC0415
+
+                return {
+                    "detectkit_version": __version__,
+                    "project_name": None,
+                    "project_open": False,
+                    "reason": message,
+                    "read_only": True,
+                }
+
+            mcp_server.tool(name=name, description=TOOL_DESCRIPTIONS[name])(info)
+            return
+        mcp_server.tool(name=name, description=TOOL_DESCRIPTIONS[name])(unavailable)
+
+    for name in TOOL_DESCRIPTIONS:
+        make(name)
+
+
 def run_server(*, project_dir: str | None, selector: str, profile: str | None) -> None:
     """Resolve the project, build the server, and serve it over stdio until EOF/Ctrl-C.
 
@@ -180,7 +217,18 @@ def run_server(*, project_dir: str | None, selector: str, profile: str | None) -
     opening a database connection only to discard it.
     """
     _fastmcp_class()  # raises McpDependencyMissing early when the [mcp] extra is absent
-    ctx = build_context(project_dir=project_dir, selector=selector, profile=profile)
+    try:
+        ctx = build_context(project_dir=project_dir, selector=selector, profile=profile)
+    except McpError as exc:
+        # RFC 0005: no project (or no reachable state) still serves the guides, so an
+        # agent can help set the project up or fix profiles.yml.
+        print(
+            f"detectkit MCP server: no project open ({exc}); serving the guides only "
+            "read_only=true",
+            file=sys.stderr,
+        )
+        build_server(None, str(exc)).run()
+        return
     server = build_server(ctx)
     default_profile = ctx.profiles_config.default_profile if ctx.profiles_config else None
     print(

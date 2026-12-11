@@ -1,5 +1,11 @@
 ## detectkit — metric anomaly monitoring
 
+> **Prefer the detectkit MCP server.** `claude mcp add detectkit -- dtk mcp` serves
+> these guides live for the installed version (`list_guides`, `get_guide`,
+> `search_guides`, `validate_metric`), so they never go stale. The files below are a
+> copy written by the deprecated `dtk init-claude`; re-run it after upgrading, or
+> switch to the MCP server and delete them.
+
 This workspace contains one or more **detectkit** projects. detectkit is a
 dbt-like Python tool for monitoring time-series metrics: each metric is a SQL
 query plus one or more anomaly **detectors** defined in YAML, run through a

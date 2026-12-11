@@ -46,7 +46,7 @@ EDITOR, OPERATOR, ADMIN, READER = (
     "ad@example.com",
     "rd@example.com",
 )
-READ_VERBS = re.compile(r"^(list|get|query|replay)_")
+READ_VERBS = re.compile(r"^(list|get|query|replay|search|validate)_")
 
 
 # ── roles ───────────────────────────────────────────────────────────────────

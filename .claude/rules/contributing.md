@@ -11,7 +11,7 @@ rationale, see the architecture rule: [./architecture.md](./architecture.md).
 detectkit/
 ├── detectkit/            # Main package
 │   ├── cli/              # `dtk` command-line interface
-│   │   └── assets/claude # AI-assistant context shipped by `dtk init-claude`
+│   │   └── assets/claude # the CLAUDE.md block of the deprecated `dtk init-claude`
 │   ├── config/           # Pydantic config models & loaders
 │   ├── core/             # Interval parsing, dataclasses, table models
 │   ├── database/         # Database managers (ClickHouse, Postgres, MySQL/MariaDB, DuckDB
@@ -224,20 +224,21 @@ pick accents with `status_color(alert_data)` so status reads from color.
    locally from the real Python detectors with
    `python website/scripts/gen-demo-golden.py` whenever a detector changes, and the
    parity check will confirm the TS port still matches.)
-5. **Update the `dtk init-claude` assets** in `detectkit/cli/assets/claude/`
-   (`rules/*.md`, `skills/*/SKILL.md`, `CLAUDE.section.md`) so a freshly-run
-   `dtk init-claude` matches the shipped version. These assets are user-facing
-   docs, ship in the wheel (`pyproject.toml`
-   `[tool.setuptools.package-data]` + `MANIFEST.in`), and are exactly what a
-   freshly-run `dtk init-claude` writes — users are told to re-run after
-   upgrading, so out-of-sync assets reach their assistant directly. (The managed
-   `CLAUDE.md` block is intentionally version-less, so a no-op upgrade doesn't
-   churn it; it changes only when the shipped content changes.) The command lives in
-   `detectkit/cli/commands/init_claude.py` (tests:
-   `tests/unit/test_init_claude.py`). Adding or removing a shipped rule or skill
-   (e.g. `rules/autotune.md`, `skills/dtk-autotune/`) also means: (a) extending
-   `test_init_claude.py` — `RULE_FILES` is matched as an **exact set** and each
-   skill is asserted present; **and (b)** updating the landing's `dtk init-claude`
+5. **Update the agent guides** in `detectkit/agent/` (`guides/*.md` references,
+   `workflows/*.md` procedures, `instructions.md` — the short text `dtk mcp` sends at
+   initialize). `dtk mcp` serves them live (`list_guides` / `get_guide` /
+   `search_guides`, resources, workflow prompts), so out-of-date text reaches every
+   user's agent with the release. Write them for any agent: refer to another guide
+   with `{{guide:<topic>}}` / `{{workflow:<name>}}` (rendered per door), never a file
+   path, a vendor name or "skill" (`tests/unit/test_agent_guides.py` checks the topic
+   set, every reference, a 40 000-char cap and the vendor words). They ship in the wheel
+   (`pyproject.toml` `[tool.setuptools.package-data]` + `MANIFEST.in`). The deprecated
+   `dtk init-claude` (`detectkit/cli/commands/init_claude.py`) renders the same files
+   into Claude Code's layout, plus `detectkit/cli/assets/claude/CLAUDE.section.md`.
+   Adding or removing a guide or workflow also means: (a) extending
+   `test_agent_guides.py` (`GUIDES` / `WORKFLOWS`, exact sets), `test_init_claude.py`
+   (`RULE_FILES`) and, for a workflow, `mcp/knowledge.py` `WORKFLOW_PROMPTS`; **and (b)**
+   updating the landing's `dtk init-claude`
    terminal block (`claudeLines`) and the "_… skills_" prose in
    `website/src/pages/index.astro`, which reproduce the real command output —
    the rule/skill list and the "(N created)" total must match

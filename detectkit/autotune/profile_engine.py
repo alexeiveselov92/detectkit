@@ -40,6 +40,7 @@ from detectkit.autotune.key_select import MIN_SAMPLES_PER_COMBO, select_keys, va
 from detectkit.autotune.labels import GroundTruth
 from detectkit.autotune.result import AutoTuneResult
 from detectkit.autotune.settings import TuneSettings
+from detectkit.autotune.window_select import regime_advisory
 from detectkit.detectors.factory import DetectorFactory
 
 MIN_KEY_HISTORY_DAYS = 14
@@ -191,6 +192,10 @@ def run_profile_engine(
         ),
         mode=gt.mode.value,
     )
+
+    advisory = regime_advisory(data["value"], timestamps)
+    if advisory is not None:
+        log("regime", advisory[0], **advisory[1])
 
     dtype, params, comps = _recipe(data, settings, log, per_day)
     window_points = max(4, round(4 * 3600 / interval_seconds))

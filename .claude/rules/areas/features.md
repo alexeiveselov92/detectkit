@@ -191,9 +191,11 @@ paths:
   port defaults to 8080, naive and tz-aware timestamps both handled, no column
   folding (aliases keep case).
 
-- **Autotune engines:** `search` (the grid + CV, the default) and `profile` (RFC 0003:
-  label-free keys → `mad` baseline-mode / `autoreg` → a threshold calibrated to an
-  excess-alert budget); dispatched in `run_autotune_engine` by `TuneSettings.engine`.
+- **Autotune engines:** `search` (the grid + CV) and `profile` (RFC 0003: label-free
+  keys → `mad` baseline-mode / `autoreg` → a threshold calibrated to an excess-alert
+  budget); dispatched in `run_autotune_engine` by `TuneSettings.engine`. The default
+  `auto` (v0.93.0) runs `profile` without labels, `search` with labels or a
+  `detector_types` restriction.
 - **Auto-tuning** lives in `detectkit/autotune/` (the `dtk autotune` command,
   separate from load/detect/alert), records each run in the `_dtk_autotune_runs`
   internal table, and ships a `dtk-autotune` skill + `autotune.md` rule — keep

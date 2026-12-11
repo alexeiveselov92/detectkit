@@ -185,7 +185,7 @@ def test_unsupervised_run_without_labels(tmp_path):
         data=data,
         ground_truth=gt,
         interval_seconds=3600,
-        settings=TuneSettings(),
+        settings=TuneSettings(engine="search"),
     )
     assert result.chosen_detector_type in {"mad", "zscore", "iqr", "autoreg"}
     assert result.consecutive_anomalies is None  # alert window only tuned when supervised

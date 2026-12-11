@@ -7,7 +7,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.92.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.92.0`.
+- **Released: v0.93.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.93.0`.
   Each tag went on a green `main` (scripted: merge → main CI green → tag → publish → PyPI).
 - **RFC 0002 (anomaly correlation) is fully shipped**: lineage, events, learned links,
   the lint, and alert grouping within a run, across runs, and its reads.
@@ -15,7 +15,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   fields behave as before. No `detector_id` changed, and no existing `alert_config_id`
   changed.
 
-## What shipped this session (v0.77.1 – v0.92.0)
+## What shipped this session (v0.77.1 – v0.93.0)
 
 - **v0.77.1 · #200.** A run that sees no fresh detection since the last alert is no
   longer a recovery. Before, it reset the cooldown and re-alerted, or sent a false
@@ -46,8 +46,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   strip in the detail, local and platform. Read: `…/relations`.
 - **v0.87.0 · alert → web link.** Project `web_url` (`${DTK_WEB_URL}`): set ⇒ every
   alert links "Open in detectkit" to `/ui/<p>?metric=<m>`; unset ⇒ no link, unchanged.
-- **v0.87.1 · flat series aren't slices.** First real-data run of the Families view:
-  8 false looks-derived pairs (flat counts), now 0 (Case C-004).
+- **v0.87.1 · flat series aren't slices** (Case C-004): 8 false looks-derived pairs → 0.
 - **v0.88.0 · the platform page edits configs** (RFC 0001 4c·2b): the editor saves as a
   proposal (PR or in place), admin Delete, `stop_job`, an Audit tab.
 - **v0.89.0 · the tune cockpit on the platform** (4d): `/tune/{p}/{m}`; Apply and Save
@@ -57,6 +56,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 - **v0.91.0 · Trino** (#144): the third source-only hybrid backend (`type: trino`).
 - **v0.92.0 · SQLite state** (#133): `type: sqlite`, WAL, one `main` database; `dtk ui`
   + a spawned `dtk run` share one local file (DuckDB can't).
+- **v0.93.0 · autotune `engine: auto`** (RFC 0003 phase 4): profile without labels,
+  search with them; evidence on C-002's fresh history in DECISIONS.
 
 ## How it was verified
 
@@ -89,14 +90,12 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 |---|---|---|
 | Real-data check: events, links, lint, grouping/incidents, detector scope on prod state | Waits on the author | private STATE |
 | RFC 0001 done through 4e; next: a real deployment behind a proxy | Waits on the author | `docs/rfcs/0001-hosted-control-plane.md` |
-| RFC 0003 phase 4 · make `--engine profile` the default | Waits for real use | `docs/rfcs/0003-autotune-v2-profiles.md` |
-| #144 Trino source-only backend; #133 SQLite WAL state store | Backlog | issues |
 | Moving production state behind the gateway: **no state copy**. Reprocess on PostgreSQL with `--steps load,detect`, and switch the schedule when nothing is alerting. | Waits on the author | private STATE |
 
 ## The next step
 
-1. **Backlog is empty of planned items:** RFC 0001 is complete through 4e, Trino (#144)
-   and SQLite (#133) shipped. Next: RFC 0003 phase 4, or the open issues by priority.
+1. **No planned item left:** RFC 0001 (through 4e) and RFC 0003 (phase 4) are done,
+   Trino (#144) and SQLite (#133) shipped. Next: the open issues by priority.
 2. **Production:** lineage + alert grouping are live (private STATE); watch the first
    grouped message.
 

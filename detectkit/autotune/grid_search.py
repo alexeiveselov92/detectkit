@@ -14,15 +14,13 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
 from detectkit.autotune._base import _AutoTuneBase
 from detectkit.autotune._types import CandidateEval
 from detectkit.autotune.axis_spec import axis_spec_for, resolve_floor, resolve_threshold_default
 from detectkit.autotune.window_select import (
-    detect_level_shift,
     half_life_grid,
     min_samples_for,
+    regime_advisory,
     seasonal_fill_window,
     select_window,
     trend_present,
@@ -72,22 +70,9 @@ def grid_search(
         # window, skips detrend — and the baseline quietly averages two regimes.
         # Surface it (with a concrete --from date) so the user can narrow the
         # window and re-tune; advisory only.
-        found, sigmas, idx = detect_level_shift(tuner)
-        if found:
-            timestamps = tuner.data["timestamp"]
-            n = int(len(timestamps))
-            from_date = str(np.datetime64(timestamps[idx], "D"))
-            pct = round(idx / n * 100) if n else 0
-            tuner.log(
-                "regime",
-                f"series reads stationary, but a large level shift (~{sigmas:.1f}σ "
-                f"within-regime) sits ~{pct}% in, around {from_date} — the midpoint "
-                "trend test misses an off-center shift, so the baseline may average "
-                f"two regimes. If the earlier regime is stale, re-tune with "
-                f"`--from {from_date}` (or set `autotune.max_history`).",
-                shift_sigmas=round(sigmas, 2),
-                shift_at=from_date,
-            )
+        advisory = regime_advisory(tuner.data["value"], tuner.data["timestamp"])
+        if advisory is not None:
+            tuner.log("regime", advisory[0], **advisory[1])
     eps = tuner.settings.min_improvement
     best_overall: CandidateEval | None = None
 

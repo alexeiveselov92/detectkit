@@ -23,6 +23,7 @@ from detectkit.autotune import (
     compute_run_id,
     emit_tuned_config,
     parse_labels_file,
+    resolve_engine,
     run_autotune_engine,
 )
 from detectkit.autotune.labels import (
@@ -388,7 +389,8 @@ def _tune_one(
             engine=engine,
             direction=alert_direction(config),
         )
-        click.echo(f"  Engine: {settings.engine}")
+        chosen, why = resolve_engine(settings, ground_truth)
+        click.echo(f"  Engine: {chosen}" + (f" (auto: {why})" if why else ""))
         result = run_autotune_engine(
             metric_name=name,
             data=data,

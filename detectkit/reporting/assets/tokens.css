@@ -1,0 +1,127 @@
+/*
+ * detectkit app tokens: the one colour source for the self-contained app pages
+ * (`dtk ui`, `dtk tune`, `dtk run --report`, and the same pages under `dtk serve`).
+ *
+ * Derived from brand.css (the brand guide). `:root` holds the light theme, and
+ * `[data-theme='dark']` the dark one. The page's boot script sets `data-theme` on
+ * <html> before first paint (see scripts/core/theme-core.ts).
+ *
+ * Copied verbatim into detectkit/reporting/assets/tokens.css by
+ * scripts/gen-theme-asset.mjs (part of `npm run build:bundles`); CI fails on a
+ * stale copy. Edit this file, never the copy.
+ *
+ * Names: the brand names (--paper, --surface, --ink, --muted, --faint, --border,
+ * --clay, --clay-700) are themed, the same way the landing page remaps them, so
+ * a stylesheet written against them follows the theme. --bg / --text /
+ * --text-strong / --surface-2 / --border-strong are the semantic names the
+ * cockpit uses. --term-* stays dark in both themes: logs, the YAML and SQL
+ * editors and code read as a terminal, like the docs' code blocks.
+ * Status colours keep one value in both themes (they match the alert channels).
+ */
+
+:root {
+  color-scheme: light;
+
+  /* page and surfaces */
+  --paper: #f5f1e8;
+  --surface: #fbf9f3;
+  --surface-2: #efeadf;
+  --border: #e6e0d4;
+  --border-strong: #cfc8b8;
+  --bg: var(--paper);
+
+  /* text (every pair passes 4.5:1 on --paper, except --faint, which is for hints) */
+  --ink: #1b1916;
+  --text-strong: var(--ink);
+  --text: #3b362f;
+  --muted: #6e675b;
+  --faint: #7d7669;
+
+  /* accent: --clay fills (buttons, the current tab, markers), --clay-700 is
+     accent text and hover */
+  --clay: #d15b36;
+  --clay-700: #b4471f;
+  --on-clay: #ffffff;
+
+  /* always-dark terminal surfaces */
+  --term-bg: #211e1a;
+  --term-border: #332f29;
+  --term-text: #c9c2b4;
+
+  /* status (theme-independent; kept in sync with alerting/channels/webhook.py) */
+  --st-recovery: #36a64f;
+  --st-nodata: #f0ad4e;
+  --st-anomaly: #d63232;
+  --st-error: #5a7a8c;
+  --accent-green: #2e9e73;
+  /* status as TEXT: the same hue, darkened (light) or lightened (dark) to 4.5:1 */
+  --st-recovery-text: #23753a;
+  --st-nodata-text: #8f5500;
+  --st-anomaly-text: #b42323;
+  --st-error-text: #4a6676;
+
+  /* canvas charts (read at draw time by core/canvas.ts token()) */
+  --chart-bg: #fbf9f3;
+  --chart-dim: rgba(251, 249, 243, 0.72);
+  --chart-shade: rgba(110, 103, 91, 0.12);
+  --chart-hover: rgba(27, 25, 22, 0.05);
+  --chart-handle: rgba(251, 249, 243, 0.92);
+
+  /* elevation */
+  --shadow: rgba(27, 25, 22, 0.16);
+  --scrim: rgba(27, 25, 22, 0.42);
+
+  /* type */
+  --sans: 'Schibsted Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --paper: #1b1915;
+  --surface: #23201b;
+  --surface-2: #2c2822;
+  --border: #36312a;
+  --border-strong: #4a443b;
+
+  --ink: #f1ece1;
+  --text: #d6cfc1;
+  --muted: #b0a897;
+  --faint: #8f887a;
+
+  --clay: #d9663d;
+  --clay-700: #ec8a62;
+  --on-clay: #ffffff;
+
+  /* terminals sit below the page in dark, so they still read as wells */
+  --term-bg: #141210;
+  --term-border: #2e2a24;
+
+  --st-recovery-text: #4cc067;
+  --st-nodata-text: #f0ad4e;
+  --st-anomaly-text: #e25b5b;
+  --st-error-text: #8eaabb;
+
+  --chart-bg: #211e1a;
+  --chart-dim: rgba(27, 25, 22, 0.55);
+  --chart-shade: rgba(17, 15, 13, 0.42);
+  --chart-hover: rgba(245, 241, 232, 0.06);
+  --chart-handle: rgba(27, 25, 22, 0.82);
+
+  --shadow: rgba(0, 0, 0, 0.6);
+  --scrim: rgba(10, 9, 7, 0.72);
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}

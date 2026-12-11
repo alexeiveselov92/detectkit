@@ -94,7 +94,9 @@ move around the history, and the **y = 0** toggle to draw a reference line at ze
 and scale the chart to include it — handy for a real-valued metric best read
 relative to zero. The report is **offline and self-contained**: the chart
 and data are inlined into the single file, so nothing is fetched and nothing
-leaves the page — you can email it or commit it as a snapshot.
+leaves the page — you can email it or commit it as a snapshot. It opens in your
+system's light or dark theme; the **Auto / Light / Dark** button in its header
+switches it, and the choice is remembered (shared with `dtk ui` and `dtk tune`).
 
 The report is built from the data already in the `_dtk_*` tables, so even a
 load-only run (`dtk run --select cpu_usage --steps load --report`) produces one

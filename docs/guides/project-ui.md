@@ -270,6 +270,15 @@ links for that one metric: its family (its total, wider or narrower slices, sibl
 slices, ratios), the metrics on its tables, the learned links, and the pairs that
 look derived. Click a metric to open it. A metric with no relations shows no strip.
 
+## Light and dark
+
+The UI, the Tune cockpit and every HTML report share one theme. The button at
+the right of the header cycles **Auto → Light → Dark**. **Auto** (the default)
+follows your system setting and changes with it. Your choice is remembered in the
+browser and applies to all three pages; the report in the detail overlay follows
+the page it opens from. Logs and the YAML/SQL editors stay dark in both themes,
+like code blocks.
+
 ## Tags and folder grouping
 
 The metrics table groups rows by their `metrics/` subfolder (root metrics

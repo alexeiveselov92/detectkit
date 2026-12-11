@@ -377,10 +377,15 @@ only extra layer is a data-**generator** toolbar (rhythm / noise / trend / inter
   by `astro.config.mjs` (`vite.define`) — the **same** define `gen-tune-bundle.mjs`
   uses for the shipped bundle — so `tune.ts` runs byte-for-byte unmodified on the
   site build.
-- The cockpit ships **light-only** (its injected stylesheet hardcodes light tokens);
-  the playground page retints `.dtk-tune` under `[data-theme='dark']` in its own
-  CSS (zero impact on the shipped bundle) so it honors the site's light/dark/auto
-  theme like everything else.
+- The cockpit's injected stylesheet carries **no palette** (v0.95.0, RFC 0004): it
+  reads the page's tokens — `tokens.css` in the `dtk tune` shell (light/dark), the
+  site's `brand.css` + `landing.css` on the playground. The playground still retints
+  `.dtk-tune` under `[data-theme='dark']` in its own CSS. The theme toggle
+  (`core/theme.ts`) mounts only on an app shell (`<html data-dtk-shell>`), so the
+  playground keeps the site's own switch and the bundle never touches the site's
+  `data-theme`. The chart's `--chart-*` tokens are undefined on the site, so
+  `token()` falls back to `--term-bg` / the old dark hexes: the site's chart is
+  unchanged.
 
 The "playground can't drift from the product" property is then made hard by the
 `website` CI job (see the contributing rule): it runs the parity checks (the TS

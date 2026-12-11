@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Styles (brand tokens; injected once)
+// Styles (themed tokens from the page; injected once)
 // ---------------------------------------------------------------------------
 
 let styled = false;
@@ -7,8 +7,9 @@ export function injectStyle(): void {
   if (styled) return;
   styled = true;
   const css = `
-.dtk-tune{--c:#d15b36;--c7:#b4471f;--ink:#1b1916;--muted:#6e675b;--faint:#9a9384;
-  --paper:#f5f1e8;--surface:#fbf9f3;--border:#e6e0d4;--green:#2e9e73;--anom:#d63232;
+/* Colours come from the page: tokens.css in the dtk tune shell (light/dark), and
+   brand.css + landing.css on the website playground. Only short aliases here. */
+.dtk-tune{--c:var(--clay);--c7:var(--clay-700);--green:var(--accent-green);--anom:var(--st-anomaly);
   --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
   --sans:'Schibsted Grotesk',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
 .dtk-tune-root{max-width:1680px;margin:0 auto;padding:12px 16px;font-family:var(--sans);color:var(--ink);
@@ -61,7 +62,7 @@ export function injectStyle(): void {
 .dtk-tune-stat{font-family:var(--mono);font-size:12px;color:var(--ink);}
 .dtk-tune-warn{font-family:var(--mono);font-size:12px;line-height:1.5;color:var(--c7);
   background:rgba(240,173,78,0.13);border:1px solid rgba(240,173,78,0.5);border-radius:8px;padding:8px 11px;}
-.dtk-tune-cfg{background:var(--ink);color:#c9c2b4;border-radius:8px;padding:8px 11px;font-family:var(--mono);
+.dtk-tune-cfg{background:var(--term-bg);color:#c9c2b4;border-radius:8px;padding:8px 11px;font-family:var(--mono);
   font-size:12px;overflow-x:auto;}
 .dtk-tune-cfg-k{display:flex;width:100%;border:0;background:transparent;color:var(--faint);
   font-family:var(--mono);font-size:11.5px;cursor:pointer;padding:0;text-align:left;}
@@ -121,7 +122,7 @@ export function injectStyle(): void {
 .dtk-m-sub{color:var(--muted);font-family:var(--mono);font-size:11.5px;}
 .dtk-m-chip.over{border-color:var(--anom);box-shadow:inset 0 0 0 1px rgba(214,50,50,.5);}
 .dtk-m-chip.over .dtk-m-sub{color:var(--anom);font-weight:600;}
-.dtk-tune-modes{display:inline-flex;gap:4px;background:var(--ink);border-radius:9px;padding:4px;margin:0;flex:0 0 auto;}
+.dtk-tune-modes{display:inline-flex;gap:4px;background:var(--term-bg);border-radius:9px;padding:4px;margin:0;flex:0 0 auto;}
 .dtk-mode-btn{border:0;background:transparent;color:#c9c2b4;font-family:var(--sans);font-size:13px;font-weight:600;
   padding:7px 16px;border-radius:6px;cursor:pointer;transition:background .12s,color .12s;}
 .dtk-mode-btn:hover{color:#fff;}

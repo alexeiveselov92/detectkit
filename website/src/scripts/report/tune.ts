@@ -18,6 +18,7 @@
 // client, the quality metrics) live in ./tune/*; render() below stays the
 // composition root.
 
+import { onThemeChange, themeToggle } from '../core/theme';
 import { createChart } from '../demo/chart';
 import type {
   AlertDirection,
@@ -420,6 +421,11 @@ function render(
   titleRow.appendChild(el('h1', 'dtk-tune-title', payload.metric));
   const badge = el('span', 'dtk-tune-badge', payload.save_url ? 'manual tuning' : 'preview');
   titleRow.appendChild(badge);
+  const themeBtn = themeToggle();
+  if (themeBtn) {
+    themeBtn.style.marginLeft = 'auto';
+    titleRow.appendChild(themeBtn);
+  }
   header.appendChild(titleRow);
   const sub = payload.project ? `${payload.project} · ` : '';
   header.appendChild(
@@ -2216,6 +2222,9 @@ function render(
   } else {
     window.addEventListener('resize', refit);
   }
+  // The canvas reads its colours off :root at paint time: repaint on a theme switch
+  // (an app shell only; the website playground nudges resize() itself).
+  const offTheme = onThemeChange(refit);
 
   // Teardown (additive; the shipped product mounts once and never calls this). The
   // landing playground re-mounts render() on each data regeneration, so it calls
@@ -2228,6 +2237,7 @@ function render(
       if (resizeObserver) resizeObserver.disconnect();
       else window.removeEventListener('resize', refit);
       if (rafResize) cancelAnimationFrame(rafResize);
+      offTheme();
       chart.destroy();
     },
     // Force a repaint (the canvas reads brand tokens off :root at draw time, so a

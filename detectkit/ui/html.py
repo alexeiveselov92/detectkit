@@ -14,6 +14,7 @@ from __future__ import annotations
 from html import escape
 from importlib.resources import files
 
+from detectkit.reporting.theme import theme_head
 from detectkit.utils.json_utils import json_dumps_sorted
 
 # A small clay tile mirroring the brand mark (data-URI favicon, no network).
@@ -34,18 +35,7 @@ _TEMPLATE = """<!doctype html>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" />
-<style>
-:root{
-  --term-bg:#211e1a; --term-border:#332f29; --term-text:#c9c2b4;
-  --clay:#d15b36; --clay-700:#b4471f; --paper:#f5f1e8; --surface:#fbf9f3; --border:#e6e0d4;
-  --ink:#1b1916; --muted:#6e675b; --faint:#9a9384; --accent-green:#2e9e73;
-  --st-anomaly:#d63232; --st-recovery:#36a64f; --st-nodata:#f0ad4e; --st-error:#5a7a8c;
-  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
-  --sans:'Schibsted Grotesk',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-}
-html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);}
-*{box-sizing:border-box;}
-</style>
+__THEME_HEAD__
 </head>
 <body>
 <div id="dtk-ui"></div>
@@ -78,6 +68,7 @@ def render_ui_html(payload: dict) -> str:
     html = _TEMPLATE
     html = html.replace("__PROJECT__", project)
     html = html.replace("__FAVICON__", _FAVICON)
+    html = html.replace("__THEME_HEAD__", theme_head())
     # "</" -> "<\/" keeps a name holding "</script>" from closing the inline script
     # (the same JSON value; the page is served to many people under `dtk serve`).
     html = html.replace("__PAYLOAD__", json_dumps_sorted(payload).replace("</", "<\\/"))

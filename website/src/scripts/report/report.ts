@@ -12,10 +12,10 @@
 // report.js, which assigns `window.__DTK_REPORT__ = { render }`. Nothing is
 // exported for ESM — the global is the public surface (see DtkReportGlobal).
 //
-// Styling is inlined via an injected <style scoped to a root class>, using brand
-// hexes directly: this renders inside a Python-generated standalone HTML and
-// cannot rely on the site's landing.css.
+// Styling is inlined via an injected <style scoped to a root class>. Colours come
+// from the shell's tokens.css (light/dark, RFC 0004), never hardcoded here.
 
+import { onThemeChange, themeToggle } from '../core/theme';
 import {
   type AlertMark,
   type BandPoint,
@@ -232,6 +232,8 @@ function render(payload: ReportPayload, mount: HTMLElement): void {
     });
   };
   window.addEventListener('resize', onResize);
+  // The canvas reads its colours off :root at paint time: repaint on a theme switch.
+  onThemeChange(() => chart.repaint());
 }
 
 // ----------------------------------------------------------------------------
@@ -273,14 +275,15 @@ function buildHeader(payload: ReportPayload): HTMLElement {
     chip('recoveries', s.recoveries, '--st-recovery') +
     chip('no-data', s.no_data, '--st-nodata') +
     `</div>`;
+  const toggle = themeToggle();
+  if (toggle) h.querySelector('.dtk-h-top')?.appendChild(toggle);
   return h;
 }
 
 function chip(label: string, count: number, colorVar: string): string {
-  const c = token(colorVar);
   return (
     `<span class="dtk-chip">` +
-    `<span class="dtk-dot" style="background:${esc(c)}"></span>` +
+    `<span class="dtk-dot" style="background:var(${esc(colorVar)})"></span>` +
     `<span class="dtk-chip-n">${count}</span>` +
     `<span class="dtk-chip-l">${esc(label)}</span>` +
     `</span>`
@@ -594,7 +597,7 @@ function createReportChart(
     const clay = token('--clay');
 
     // background
-    g.fillStyle = token('--term-bg');
+    g.fillStyle = token('--chart-bg');
     g.fillRect(0, 0, canvas.width, canvas.height);
 
     if (timestamps.length === 0) return;
@@ -721,7 +724,7 @@ function createReportChart(
     const v = values[idx];
     if (Number.isFinite(v)) {
       const Y = sc.py(v);
-      g.fillStyle = token('--term-bg');
+      g.fillStyle = token('--chart-bg');
       g.beginPath();
       g.arc(X, Y, 4 * dpr, 0, Math.PI * 2);
       g.fill();
@@ -839,12 +842,8 @@ function injectStyle(): void {
   if (styleInjected) return;
   styleInjected = true;
   const css = `
-.${ROOT_CLASS}{--term-bg:#211e1a;--term-border:#332f29;--term-text:#c9c2b4;
-  --clay:#d15b36;--clay-700:#b4471f;--ink:#1b1916;--paper:#f5f1e8;--surface:#fbf9f3;
-  --border:#e6e0d4;--muted:#6e675b;--faint:#9a9384;
-  --anom:#d63232;--rec:#36a64f;--nod:#f0ad4e;
-  --sans:'Schibsted Grotesk',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
-  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+/* colours come from the shell's tokens.css (light/dark); local short names only */
+.${ROOT_CLASS}{--anom:var(--st-anomaly);--rec:var(--st-recovery);--nod:var(--st-nodata);
   font-family:var(--sans);color:var(--ink);}
 .${ROOT_CLASS} *{box-sizing:border-box;}
 .${ROOT_CLASS} .dtk-report-root{max-width:1100px;margin:0 auto;padding:20px 18px 40px;}
@@ -852,6 +851,7 @@ function injectStyle(): void {
 .${ROOT_CLASS} .dtk-header{margin-bottom:16px;padding-left:12px;
   border-left:3px solid var(--clay);}
 .${ROOT_CLASS} .dtk-h-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;}
+.${ROOT_CLASS} .dtk-h-top .dtk-theme-toggle{margin-left:auto;align-self:center;}
 .${ROOT_CLASS} .dtk-title{font-size:21px;font-weight:700;margin:0;color:var(--ink);
   font-family:var(--sans);letter-spacing:-0.01em;}
 .${ROOT_CLASS} .dtk-meta{font-size:12px;color:var(--muted);font-family:var(--mono);}
@@ -883,7 +883,7 @@ function injectStyle(): void {
   border:1px solid var(--border);border-radius:8px;color:var(--muted);cursor:pointer;
   font-size:12px;font-family:var(--sans);transition:border-color .12s ease,color .12s ease;}
 .${ROOT_CLASS} .dtk-preset:hover{border-color:var(--clay);color:var(--ink);}
-.${ROOT_CLASS} .dtk-preset.active{background:var(--clay);color:#fff;border-color:var(--clay);}
+.${ROOT_CLASS} .dtk-preset.active{background:var(--clay);color:var(--on-clay);border-color:var(--clay);}
 .${ROOT_CLASS} .dtk-zero{display:inline-flex;align-items:center;gap:5px;margin-left:6px;
   font-size:12px;color:var(--muted);font-family:var(--sans);cursor:pointer;user-select:none;}
 .${ROOT_CLASS} .dtk-zero input{accent-color:var(--clay);cursor:pointer;}
@@ -891,10 +891,10 @@ function injectStyle(): void {
   font-family:var(--mono);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;}
 .${ROOT_CLASS} .dtk-readout .dtk-swatch{margin-right:4px;}
 .${ROOT_CLASS} .dtk-ro-t{font-weight:700;color:var(--ink);}
-/* --- chart panel (dark terminal surface) ---------------------------------- */
-.${ROOT_CLASS} .dtk-chart{position:relative;width:100%;height:360px;background:var(--term-bg);
-  border:1px solid var(--term-border);border-radius:12px;overflow:hidden;
-  box-shadow:0 24px 60px -30px rgba(27,25,22,.45);}
+/* --- chart panel (the themed chart surface) ------------------------------- */
+.${ROOT_CLASS} .dtk-chart{position:relative;width:100%;height:360px;background:var(--chart-bg);
+  border:1px solid var(--border);border-radius:12px;overflow:hidden;
+  box-shadow:0 24px 60px -30px var(--shadow);}
 .${ROOT_CLASS} .dtk-chart canvas{width:100%;height:100%;display:block;}
 /* --- alerts list (surface cards) ------------------------------------------ */
 .${ROOT_CLASS} .dtk-alerts{margin-top:18px;}
@@ -908,7 +908,7 @@ function injectStyle(): void {
   border-radius:8px;cursor:pointer;color:var(--ink);font-family:var(--sans);
   transition:border-color .12s ease,box-shadow .12s ease;}
 .${ROOT_CLASS} .dtk-alert-row:hover{border-color:var(--clay);
-  box-shadow:0 4px 14px -8px rgba(27,25,22,.35);}
+  box-shadow:0 4px 14px -8px var(--shadow);}
 .${ROOT_CLASS} .dtk-alert-time{font-size:11px;color:var(--muted);
   font-family:var(--mono);white-space:nowrap;min-width:142px;}
 .${ROOT_CLASS} .dtk-badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;

@@ -291,3 +291,14 @@ window, the metric list, `form_meta`) into one page — the overview/detail/job
 data itself is fetched by the page over the routes above, not baked in
 (unlike `dtk tune`'s payload, which bakes the whole series so the client can
 recompute with no round trip).
+
+**Light and dark (v0.95.0, RFC 0004 phase 1).** The page, the tune cockpit and
+the report share one theme: `html.py` inlines `reporting/theme.py`'s
+`theme_head()` (the generated `tokens.css` + the pre-paint boot script) and
+`style.ts` holds no palette, only `var(--…)` tokens. The header carries the
+**Auto / Light / Dark** toggle; the choice lives in `localStorage['dtk-theme']`.
+The detail overlay's report iframe has no toggle of its own and follows the parent
+through the `storage` event. Logs and the YAML/SQL editors stay on the always-dark
+`--term-*` surfaces; status text uses `--st-*-text`. Sparklines (`spark.ts`)
+remember their last data and repaint on `dtk-themechange`. The token rules are in
+the design rule (`.claude/rules/design.md`).

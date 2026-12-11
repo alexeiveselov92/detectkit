@@ -1,9 +1,9 @@
 // Styling for the `dtk ui` cockpit — a single injected <style data-dtk-ui>,
 // scoped under the ROOT_CLASS ('dtk-ui') exactly like report.ts / tune.ts.
 //
-// Dark terminal aesthetic (unlike the light-paper report/tune pages): this is
-// an always-on ops surface, so the whole page — not just the chart panel —
-// uses the --term-* palette. Status reads from color alone and color comes
+// Light/dark like the report and tune pages: every colour is a token from the
+// shell's tokens.css (website/src/styles/tokens.css), never a hex here. Logs and
+// the YAML/SQL editors use the always-dark --term-* surfaces. Status colour comes
 // ONLY from the --st-* tokens (freshness dots, job status, quality warnings);
 // everything else (chrome, borders, accents) uses the neutral/clay tokens.
 
@@ -16,21 +16,12 @@ export function injectStyle(): void {
   styleInjected = true;
   const css = `
 .${ROOT_CLASS}{
-  --clay:#d15b36;--clay-700:#b4471f;--ink:#1b1916;--paper:#f5f1e8;
-  --muted:#6e675b;--faint:#9a9384;
-  --term-bg:#211e1a;--term-border:#332f29;--term-text:#c9c2b4;
-  --st-anomaly:#d63232;--st-recovery:#36a64f;--st-nodata:#f0ad4e;--st-error:#5a7a8c;
-  --accent-green:#2e9e73;
-  --sans:'Schibsted Grotesk',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
-  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  /* dark-terminal local surfaces, derived from the term-* palette above */
-  --bg:var(--term-bg);--surface:#2a2620;--surface-2:#332e26;--border:var(--term-border);
-  --text:var(--term-text);--text-strong:var(--paper);
+  /* every colour comes from the shell's tokens.css (light/dark, RFC 0004) */
   display:block;min-height:100vh;background:var(--bg);color:var(--text);
   font-family:var(--sans);position:relative;
 }
 .${ROOT_CLASS} *{box-sizing:border-box;}
-.${ROOT_CLASS} a{color:var(--clay);}
+.${ROOT_CLASS} a{color:var(--clay-700);}
 .${ROOT_CLASS}-root{max-width:1400px;margin:0 auto;padding:16px 20px 56px;display:flex;
   flex-direction:column;gap:16px;}
 .dtk-ui-content{display:flex;flex-direction:column;gap:16px;}
@@ -50,7 +41,7 @@ export function injectStyle(): void {
   padding:14px 0;margin:-14px 0 -16px;border-bottom:1px solid transparent;
   transition:box-shadow 0.18s ease,border-color 0.18s ease;}
 .dtk-ui-header.stuck{border-bottom-color:var(--border);
-  box-shadow:0 10px 24px -18px rgba(0,0,0,0.8);}
+  box-shadow:0 10px 24px -18px var(--shadow);}
 .dtk-ui-brand{display:flex;align-items:center;gap:9px;}
 .dtk-ui-brand-dot{width:11px;height:11px;border-radius:3px;background:var(--clay);flex:0 0 auto;}
 .dtk-ui-brand-name{font-family:var(--mono);font-size:14px;color:var(--text-strong);
@@ -80,7 +71,7 @@ export function injectStyle(): void {
 .dtk-ev-chip.role-headline{font-weight:700;border-color:var(--clay);}
 .dtk-ev-chip.nodata{border-style:dashed;}
 .dtk-ev-role{color:var(--faint);font-size:10.5px;}
-.dtk-ev-bell{color:var(--st-anomaly);font-size:9px;}
+.dtk-ev-bell{color:var(--st-anomaly-text);font-size:9px;}
 .dtk-ev-also{font-family:var(--mono);font-size:11px;color:var(--faint);white-space:nowrap;}
 .dtk-ev-group{font-family:var(--mono);font-size:11px;color:var(--clay);white-space:nowrap;}
 .dtk-ev-body{padding:0 14px;}
@@ -104,7 +95,7 @@ export function injectStyle(): void {
 .dtk-audit th:nth-child(1){width:150px;}.dtk-audit th:nth-child(3){width:56px;}.dtk-audit th:nth-child(6){width:72px;}
 .dtk-audit-detail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);}
 .dtk-audit-res{font-family:var(--mono);font-size:11px;padding:1px 6px;border-radius:9px;border:1px solid var(--border);}
-.dtk-audit-res.ok{color:var(--st-recovery,#36a64f);}.dtk-audit-res.warn{color:var(--st-nodata,#f0ad4e);}.dtk-audit-res.bad{color:var(--st-anomaly,#d63232);}
+.dtk-audit-res.ok{color:var(--st-recovery-text);}.dtk-audit-res.warn{color:var(--st-nodata-text);}.dtk-audit-res.bad{color:var(--st-anomaly-text);}
 .dtk-fam-sec > .dtk-ev-members{flex:0 0 auto;}
 .dtk-fam-h{font-weight:700;font-size:13px;color:var(--text);}
 .dtk-fam-hint{max-width:860px;line-height:1.45;}
@@ -164,7 +155,7 @@ export function injectStyle(): void {
 .dtk-ui-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;
   background:rgba(214,50,50,0.1);border:1px solid rgba(214,50,50,0.4);border-radius:10px;
   padding:11px 14px;color:var(--text);font-size:13px;}
-.dtk-ui-banner-retry{border:1px solid var(--st-anomaly);background:transparent;color:var(--st-anomaly);
+.dtk-ui-banner-retry{border:1px solid var(--st-anomaly);background:transparent;color:var(--st-anomaly-text);
   border-radius:7px;padding:6px 13px;font-family:var(--sans);font-size:12.5px;cursor:pointer;
   flex:0 0 auto;}
 .dtk-ui-banner-retry:hover{background:rgba(214,50,50,0.15);}
@@ -179,8 +170,8 @@ export function injectStyle(): void {
 .dtk-ui-tile-label{font-family:var(--mono);font-size:10.5px;color:var(--faint);
   text-transform:uppercase;letter-spacing:0.06em;}
 .dtk-ui-tile-sub{font-size:11.5px;color:var(--muted);font-family:var(--mono);}
-.dtk-ui-tile-sub.warn{color:var(--st-nodata);font-weight:600;}
-.dtk-ui-tile.err .dtk-ui-tile-val{color:var(--st-anomaly);}
+.dtk-ui-tile-sub.warn{color:var(--st-nodata-text);font-weight:600;}
+.dtk-ui-tile.err .dtk-ui-tile-val{color:var(--st-anomaly-text);}
 
 /* --- tag rollup strip ------------------------------------------------------ */
 .dtk-ui-tags{display:flex;flex-wrap:wrap;gap:7px;}
@@ -230,8 +221,8 @@ export function injectStyle(): void {
    column and shoving the action buttons off the right edge. */
 .dtk-ui-namecell{overflow-wrap:anywhere;}
 .dtk-ui-name{font-weight:600;color:var(--text-strong);}
-.dtk-ui-err-badge{color:var(--st-anomaly);margin-left:6px;cursor:help;font-weight:700;}
-.dtk-ui-stalechip{font-family:var(--mono);font-size:9.5px;color:var(--st-nodata);
+.dtk-ui-err-badge{color:var(--st-anomaly-text);margin-left:6px;cursor:help;font-weight:700;}
+.dtk-ui-stalechip{font-family:var(--mono);font-size:9.5px;color:var(--st-nodata-text);
   border:1px solid var(--st-nodata);border-radius:5px;padding:1px 5px;margin-left:6px;
   cursor:help;white-space:nowrap;vertical-align:1px;}
 .dtk-ui-tagchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;}
@@ -245,22 +236,22 @@ export function injectStyle(): void {
 .dtk-ui-alertscell{white-space:nowrap;}
 .dtk-ui-alerts-n{font-family:var(--mono);color:var(--text);}
 .dtk-ui-alerts-n.hasany{font-weight:700;color:var(--text-strong);}
-.dtk-ui-alerts-n.overbudget{color:var(--st-anomaly);}
+.dtk-ui-alerts-n.overbudget{color:var(--st-anomaly-text);}
 .dtk-ui-alerts-sub{font-family:var(--mono);font-size:10.5px;color:var(--faint);margin-left:5px;}
 .dtk-ui-lastalert{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap;}
 .dtk-ui-rate{font-family:var(--mono);color:var(--text);white-space:nowrap;}
 .dtk-ui-status{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:600;
   padding:1px 8px;border-radius:999px;border:1px solid currentColor;cursor:help;white-space:nowrap;}
-.dtk-ui-status.st-alerting,.dtk-ui-status.st-error{color:var(--st-anomaly);background:rgba(214,50,50,0.10);}
-.dtk-ui-status.st-noisy,.dtk-ui-status.st-stale{color:var(--st-nodata);background:rgba(240,173,78,0.12);}
-.dtk-ui-status.st-ok{color:var(--st-recovery);background:rgba(54,166,79,0.10);}
+.dtk-ui-status.st-alerting,.dtk-ui-status.st-error{color:var(--st-anomaly-text);background:rgba(214,50,50,0.10);}
+.dtk-ui-status.st-noisy,.dtk-ui-status.st-stale{color:var(--st-nodata-text);background:rgba(240,173,78,0.12);}
+.dtk-ui-status.st-ok{color:var(--st-recovery-text);background:rgba(54,166,79,0.10);}
 .dtk-ui-status.st-quiet,.dtk-ui-status.st-no_data,.dtk-ui-status.st-disabled{color:var(--faint);}
 .dtk-ui-status-sub{margin-top:2px;font-size:10.5px;}
 .dtk-ui-quality{white-space:nowrap;cursor:help;}
 .dtk-ui-quality-chip{font-family:var(--mono);font-size:11px;color:var(--muted);}
 .dtk-ui-quality-chip b{color:var(--text);font-weight:600;}
 .dtk-ui-quality.empty{color:var(--faint);}
-.dtk-ui-lock{font-family:var(--mono);font-size:9px;letter-spacing:0.04em;color:var(--st-nodata);
+.dtk-ui-lock{font-family:var(--mono);font-size:9px;letter-spacing:0.04em;color:var(--st-nodata-text);
   border:1px solid var(--st-nodata);border-radius:4px;padding:1px 5px;cursor:help;}
 .dtk-ui-actionscell{white-space:nowrap;text-align:right;}
 .dtk-ui-actionbtn{border:1px solid var(--border);background:transparent;color:var(--muted);
@@ -269,11 +260,11 @@ export function injectStyle(): void {
 .dtk-ui-actionbtn:hover{border-color:var(--clay);color:var(--text);}
 
 /* --- detail overlay --------------------------------------------------------- */
-.dtk-ui-overlay{position:fixed;inset:0;background:rgba(10,9,7,0.72);z-index:50;display:flex;
+.dtk-ui-overlay{position:fixed;inset:0;background:var(--scrim);z-index:50;display:flex;
   align-items:center;justify-content:center;padding:24px;}
 .dtk-ui-overlay-modal{width:100%;height:100%;max-width:1500px;background:var(--surface);
   border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;
-  overflow:hidden;box-shadow:0 30px 80px -20px rgba(0,0,0,0.6);}
+  overflow:hidden;box-shadow:0 30px 80px -20px var(--shadow);}
 .dtk-ui-overlay-head{display:flex;align-items:center;justify-content:space-between;gap:12px;
   padding:11px 16px;border-bottom:1px solid var(--border);background:var(--surface-2);flex:0 0 auto;}
 .dtk-ui-overlay-title{font-family:var(--mono);font-size:13.5px;color:var(--text-strong);
@@ -282,19 +273,19 @@ export function injectStyle(): void {
 .dtk-ui-overlay-actions{display:flex;align-items:center;gap:8px;}
 .dtk-ui-overlay-close{border:1px solid var(--border);background:transparent;color:var(--muted);
   border-radius:7px;width:30px;height:30px;cursor:pointer;font-size:14px;}
-.dtk-ui-overlay-close:hover{border-color:var(--st-anomaly);color:var(--st-anomaly);}
+.dtk-ui-overlay-close:hover{border-color:var(--st-anomaly);color:var(--st-anomaly-text);}
 /* confirm strip for the detail overlay's "Clean stale" action — sits between
    the overlay head and the report iframe, amber like the other warning surfaces */
 .dtk-ui-cleanstrip{display:flex;align-items:center;justify-content:space-between;gap:12px;
   flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--border);
   background:rgba(240,173,78,0.08);flex:0 0 auto;}
 .dtk-ui-cleanstrip-text{font-size:12.5px;color:var(--text);max-width:900px;}
-.dtk-ui-cleanstrip-text b{color:var(--st-nodata);}
-.dtk-ui-cleanstrip-warn{color:var(--st-nodata);font-size:11.5px;margin-top:3px;}
+.dtk-ui-cleanstrip-text b{color:var(--st-nodata-text);}
+.dtk-ui-cleanstrip-warn{color:var(--st-nodata-text);font-size:11.5px;margin-top:3px;}
 .dtk-ui-cleanstrip-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto;}
 .dtk-ui-cleanstrip .dtk-ui-btn{flex:0 0 auto;padding:6px 12px;font-size:12px;}
-.dtk-ui-overlay-body{flex:1;min-height:0;position:relative;background:var(--term-bg);}
-.dtk-ui-overlay-body iframe{width:100%;height:100%;border:0;display:block;background:#fff;}
+.dtk-ui-overlay-body{flex:1;min-height:0;position:relative;background:var(--bg);}
+.dtk-ui-overlay-body iframe{width:100%;height:100%;border:0;display:block;background:var(--bg);}
 .dtk-ui-overlay-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   gap:10px;color:var(--term-text);font-family:var(--mono);font-size:13px;}
 .dtk-ui-overlay-loading b{color:var(--clay);font-weight:600;}
@@ -335,16 +326,16 @@ export function injectStyle(): void {
 .dtk-ui-editor-foot-right{display:flex;align-items:center;gap:10px;flex:0 0 auto;margin-left:auto;}
 .dtk-ui-editor-confirm{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
 .dtk-ui-editor-confirm-text{font-size:12px;color:var(--text);max-width:460px;}
-.dtk-ui-editor-confirm-text b{color:var(--st-anomaly);}
+.dtk-ui-editor-confirm-text b{color:var(--st-anomaly-text);}
 .dtk-ui-editor-confirm-text code{font-family:var(--mono);font-size:11px;background:var(--surface);
   border:1px solid var(--border);border-radius:4px;padding:1px 5px;}
 
 /* --- drawers (run panel + jobs) --------------------------------------------- */
-.dtk-ui-drawer-backdrop{position:fixed;inset:0;background:rgba(10,9,7,0.5);z-index:40;display:none;}
+.dtk-ui-drawer-backdrop{position:fixed;inset:0;background:var(--scrim);z-index:40;display:none;}
 .dtk-ui-drawer-backdrop.open{display:block;}
 .dtk-ui-drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);background:var(--surface);
   border-left:1px solid var(--border);z-index:41;display:none;flex-direction:column;
-  box-shadow:-20px 0 50px -20px rgba(0,0,0,0.6);}
+  box-shadow:-20px 0 50px -20px var(--shadow);}
 .dtk-ui-drawer.open{display:flex;}
 .dtk-ui-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
   padding:13px 16px;border-bottom:1px solid var(--border);flex:0 0 auto;}
@@ -352,7 +343,7 @@ export function injectStyle(): void {
   font-weight:700;text-transform:uppercase;letter-spacing:0.04em;}
 .dtk-ui-drawer-close{border:1px solid var(--border);background:transparent;color:var(--muted);
   border-radius:7px;width:28px;height:28px;cursor:pointer;font-size:13px;}
-.dtk-ui-drawer-close:hover{border-color:var(--st-anomaly);color:var(--st-anomaly);}
+.dtk-ui-drawer-close:hover{border-color:var(--st-anomaly);color:var(--st-anomaly-text);}
 .dtk-ui-drawer-body{flex:1;min-height:0;overflow-y:auto;padding:14px 16px;display:flex;
   flex-direction:column;gap:14px;}
 
@@ -376,16 +367,16 @@ export function injectStyle(): void {
 .dtk-ui-btn:disabled{opacity:0.45;cursor:default;}
 .dtk-ui-btn.primary{background:var(--clay);border-color:var(--clay);color:#fff;}
 .dtk-ui-btn.primary:hover{background:var(--clay-700);}
-.dtk-ui-btn.danger{background:transparent;border-color:var(--st-anomaly);color:var(--st-anomaly);}
+.dtk-ui-btn.danger{background:transparent;border-color:var(--st-anomaly);color:var(--st-anomaly-text);}
 .dtk-ui-btn.danger:hover{background:rgba(214,50,50,0.12);}
-.dtk-ui-reason{font-size:11.5px;color:var(--st-nodata);}
+.dtk-ui-reason{font-size:11.5px;color:var(--st-nodata-text);}
 .dtk-ui-log{background:var(--term-bg);border:1px solid var(--term-border);border-radius:9px;
   padding:10px 12px;font-family:var(--mono);font-size:12px;line-height:1.5;color:var(--term-text);
   max-height:320px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;}
 .dtk-ui-log-empty{color:var(--faint);font-style:italic;}
-.dtk-ui-log-line.exit-ok{color:var(--st-recovery);font-weight:700;}
-.dtk-ui-log-line.exit-fail{color:var(--st-anomaly);font-weight:700;}
-.dtk-ui-log-line.exit-stop{color:var(--st-nodata);font-weight:700;}
+.dtk-ui-log-line.exit-ok{color:var(--st-recovery-text);font-weight:700;}
+.dtk-ui-log-line.exit-fail{color:var(--st-anomaly-text);font-weight:700;}
+.dtk-ui-log-line.exit-stop{color:var(--st-nodata-text);font-weight:700;}
 
 /* --- jobs drawer ------------------------------------------------------------ */
 .dtk-ui-joblist{display:flex;flex-direction:column;gap:7px;}
@@ -408,7 +399,7 @@ export function injectStyle(): void {
   gap:8px;max-width:360px;}
 .dtk-toast{background:var(--surface);border:1px solid var(--border);border-radius:9px;
   padding:11px 14px;font-family:var(--sans);font-size:13px;color:var(--text);
-  box-shadow:0 12px 30px -12px rgba(0,0,0,0.5);animation:dtk-ui-toast-in 0.18s ease-out;}
+  box-shadow:0 12px 30px -12px var(--shadow);animation:dtk-ui-toast-in 0.18s ease-out;}
 .dtk-toast-error{border-color:var(--st-anomaly);}
 .dtk-toast-info{border-color:var(--clay);}
 .dtk-toast-out{opacity:0;transform:translateY(6px);transition:opacity 0.2s,transform 0.2s;}
@@ -428,11 +419,11 @@ export function injectStyle(): void {
   font-size:11px;color:var(--faint);cursor:help;}
 .dtk-ui-validchip-dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:0 0 auto;}
 .dtk-ui-validchip.checking .dtk-ui-validchip-dot{animation:dtk-ui-pulse 1.2s ease-in-out infinite;}
-.dtk-ui-validchip.ok{color:var(--st-recovery);}
+.dtk-ui-validchip.ok{color:var(--st-recovery-text);}
 .dtk-ui-validchip.ok .dtk-ui-validchip-dot{background:var(--st-recovery);}
-.dtk-ui-validchip.warn{color:var(--st-nodata);}
+.dtk-ui-validchip.warn{color:var(--st-nodata-text);}
 .dtk-ui-validchip.warn .dtk-ui-validchip-dot{background:var(--st-nodata);}
-.dtk-ui-validchip.err{color:var(--st-anomaly);}
+.dtk-ui-validchip.err{color:var(--st-anomaly-text);}
 .dtk-ui-validchip.err .dtk-ui-validchip-dot{background:var(--st-anomaly);}
 
 /* --- next-steps strip (after a create save) --------------------------------- */
@@ -480,10 +471,10 @@ export function injectStyle(): void {
 .dtk-ui-form-adv-body{display:flex;flex-direction:column;gap:10px;margin-top:8px;}
 
 /* --- inline validation / warnings / status text ------------------------------ */
-.dtk-ui-form-err-inline{font-size:11px;color:var(--st-anomaly);min-height:14px;}
-.dtk-ui-form-err{font-size:12px;color:var(--st-anomaly);}
+.dtk-ui-form-err-inline{font-size:11px;color:var(--st-anomaly-text);min-height:14px;}
+.dtk-ui-form-err{font-size:12px;color:var(--st-anomaly-text);}
 .dtk-ui-form-err:empty{display:none;}
-.dtk-ui-form-warn{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--st-nodata);}
+.dtk-ui-form-warn{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--st-nodata-text);}
 .dtk-ui-form-warn:empty{display:none;}
 .dtk-ui-form-hint-status{font-size:11px;color:var(--faint);font-style:italic;}
 .dtk-ui-form-hint-status:empty{display:none;}
@@ -500,7 +491,7 @@ export function injectStyle(): void {
   font-size:11.5px;color:var(--text);font-family:var(--mono);}
 .dtk-ui-chip-x{border:0;background:transparent;color:var(--faint);cursor:pointer;
   font-size:11px;line-height:1;padding:2px 5px;border-radius:50%;}
-.dtk-ui-chip-x:hover{color:var(--st-anomaly);background:rgba(214,50,50,0.12);}
+.dtk-ui-chip-x:hover{color:var(--st-anomaly-text);background:rgba(214,50,50,0.12);}
 .dtk-ui-chipinput-field{background:var(--bg);color:var(--text);border:1px solid var(--border);
   border-radius:7px;padding:6px 9px;font-family:var(--mono);font-size:12px;width:100%;}
 .dtk-ui-chipinput-field:focus{outline:none;border-color:var(--clay);}
@@ -529,7 +520,7 @@ export function injectStyle(): void {
 .dtk-ui-detrow-remove{border:1px solid var(--border);background:transparent;color:var(--muted);
   border-radius:6px;width:24px;height:24px;flex:0 0 auto;cursor:pointer;font-size:11px;
   line-height:1;}
-.dtk-ui-detrow-remove:hover{border-color:var(--st-anomaly);color:var(--st-anomaly);}
+.dtk-ui-detrow-remove:hover{border-color:var(--st-anomaly);color:var(--st-anomaly-text);}
 
 /* --- label:url pair rows (alerting links) ------------------------------------- */
 .dtk-ui-pairs{display:flex;flex-direction:column;gap:6px;align-items:flex-start;}
@@ -579,7 +570,7 @@ export function injectStyle(): void {
 .dtk-sql-str{color:var(--accent-green);}
 .dtk-sql-num{color:#7ba5c9;}
 .dtk-sql-cmt{color:var(--faint);font-style:italic;}
-.dtk-sql-jinja{color:var(--st-nodata);}
+.dtk-sql-jinja{color:var(--st-nodata-text);}
 
 /* --- responsive ------------------------------------------------------------- */
 @media (max-width:980px){

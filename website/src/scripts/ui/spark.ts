@@ -11,6 +11,22 @@
 // works.
 
 import { rgba, token } from '../core/canvas';
+import { onThemeChange } from '../core/theme';
+
+// The last data each spark was painted with, so a theme switch can repaint every
+// spark still on the page with the new tokens (WeakMap: detached canvases drop out).
+const lastPaint = new WeakMap<HTMLCanvasElement, [SparkPoint[], number[]]>();
+let themeHooked = false;
+function hookTheme(): void {
+  if (themeHooked) return;
+  themeHooked = true;
+  onThemeChange(() => {
+    document.querySelectorAll<HTMLCanvasElement>('canvas[data-dtk-spark]').forEach((c) => {
+      const last = lastPaint.get(c);
+      if (last) paintSpark(c, last[0], last[1]);
+    });
+  });
+}
 
 export interface SparkPoint {
   t: number;
@@ -31,6 +47,9 @@ export const SPARK_H = 30;
  * series, just no value here" rather than truly empty.
  */
 export function paintSpark(canvas: HTMLCanvasElement, points: SparkPoint[], anomTimes: number[]): void {
+  hookTheme();
+  lastPaint.set(canvas, [points, anomTimes]);
+  canvas.setAttribute('data-dtk-spark', '');
   const dpr = Math.max(1, window.devicePixelRatio || 1);
   canvas.style.width = `${SPARK_W}px`;
   canvas.style.height = `${SPARK_H}px`;
@@ -79,7 +98,7 @@ export function paintSpark(canvas: HTMLCanvasElement, points: SparkPoint[], anom
     return;
   }
 
-  g.strokeStyle = token('--term-text');
+  g.strokeStyle = token('--text');
   g.lineWidth = 1 * dpr;
   g.lineJoin = 'round';
   g.beginPath();

@@ -16,6 +16,7 @@
 // object here, and each section (tiles/tags/table/drawers) is a pure-ish
 // builder in its own module that this file wires up and re-invokes on change.
 
+import { themeToggle } from '../core/theme';
 import { esc } from './format';
 import {
   fetchCleanPreview,
@@ -395,6 +396,8 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     else openJobsDrawer();
   };
   if (canRun) headerRight.appendChild(jobsChip);
+  const themeBtn = themeToggle();
+  if (themeBtn) headerRight.appendChild(themeBtn);
 
   function updateJobsChip(): void {
     const running = state.jobs.find((j) => j.status === 'running');

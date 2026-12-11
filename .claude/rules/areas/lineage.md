@@ -67,8 +67,10 @@ validates every metric and prints the families. Exit 0 / 1 / 2.
 **Anomaly events (RFC 0002 phase 2).** `control/events.py`, read through
 `list_anomaly_events` / `get_anomaly_event`:
 - **Episodes.** `metric_episodes` builds them per metric from the current-config
-  detections over the window. An episode is a run where the first enabled alerting
-  block's quorum (`min_detectors` + `direction`) holds, with one missing grid point
+  detections over the window. An episode is a run where **any** enabled alerting
+  block's quorum (`min_detectors` + `direction`, over that block's detector scope)
+  holds — not only the first block's, so an alert from a looser second block lands in
+  an episode (v0.93.2; before, it was invisible to events) — with one missing grid point
   bridged. Missing values give `no_data` streaks.
 - **Episode fields:**
   - `deviation`: the median of (value − band center) / |center|;
@@ -106,8 +108,8 @@ validates every metric and prints the families. Exit 0 / 1 / 2.
 
 **Learned links (RFC 0002 phase 3a).** `control/links.py` (`learn_links`, pure numpy)
 learns directional co-anomaly links A → B:
-- **The unit.** Alert-like anomaly episodes from the events read (quorum ≥ the block's
-  `consecutive_anomalies` points). No-data episodes never count.
+- **The unit.** Alert-like anomaly episodes from the events read (at least the shortest
+  enabled block's `consecutive_anomalies` points). No-data episodes never count.
 - **The test.** The share of A's episodes a B episode overlaps (± the events'
   tolerance), on the finer of the two grids over the span both cover. The null is 200
   circular shifts of B's coverage (one day to span − one day), vectorized through a

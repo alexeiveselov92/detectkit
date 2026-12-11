@@ -337,3 +337,116 @@ def test_report_has_no_events_when_nothing_broke_together(tmp_path: Path) -> Non
     h = _project(tmp_path)
     h.replace_metrics([h.metrics_by_name["orders"]])
     assert metric_report_events(h, "orders", "all") == []
+
+
+def test_a_looser_block_holds_where_the_first_does_not() -> None:
+    recs = [_Rec(_ts(5), True, "down"), _Rec(_ts(6), True, "down")]
+    alert = [T0 + timedelta(seconds=6 * STEP)]
+    assert _episodes(recs, min_detectors=2, alerts=alert) == []
+    eps = metric_episodes(
+        metric="m",
+        interval_seconds=STEP,
+        records=recs,
+        timestamps=np.array([_ts(i) for i in range(30)]),
+        values=np.array([100.0] * 30, dtype=object),
+        alert_times=alert,
+        window_end=T0 + timedelta(seconds=29 * STEP),
+        quorums=[(None, 2, "down"), (None, 1, "down")],
+    )
+    assert [(e.points, e.alerted, e.direction) for e in eps] == [(2, True, "down")]
+
+
+def test_each_block_counts_only_its_detector_scope() -> None:
+    @dataclass
+    class _Scoped(_Rec):
+        detector_id: str = "a"
+
+    recs = [_Scoped(_ts(5), True, "up", detector_id="b")]
+    common = {
+        "metric": "m",
+        "interval_seconds": STEP,
+        "records": recs,
+        "timestamps": np.array([_ts(i) for i in range(30)]),
+        "values": np.array([100.0] * 30, dtype=object),
+        "alert_times": [],
+        "window_end": T0 + timedelta(seconds=29 * STEP),
+    }
+    assert metric_episodes(**common, quorums=[(frozenset({"a"}), 1, "any")]) == []
+    assert len(metric_episodes(**common, quorums=[(frozenset({"a", "b"}), 1, "any")])) == 1
+
+
+def test_events_see_an_alert_from_the_second_block(tmp_path: Path) -> None:
+    """A metric whose second alerting block (one detector) fired while the first
+    (two detectors) did not: the alerted episode is listed, as the overview counts it."""
+    from detectkit.cli.commands.run import select_metrics
+    from detectkit.config.project_config import ProjectConfig
+    from detectkit.control.project import ProjectHandle
+    from detectkit.control.queries import list_anomaly_events
+    from detectkit.database.duckdb_manager import DuckDBDatabaseManager
+    from detectkit.database.internal_tables import InternalTablesManager
+    from detectkit.detectors.factory import DetectorFactory
+
+    (tmp_path / "metrics").mkdir()
+    (tmp_path / "detectkit_project.yml").write_text("name: p\ndefault_profile: x\n")
+    body = {
+        "name": "rooms",
+        "interval": STEP,
+        "query": "SELECT 1",
+        "detectors": [
+            {"type": "mad", "params": {"threshold": 3.0}},
+            {"type": "mad", "params": {"threshold": 5.0}},
+        ],
+        "alerting": [
+            {"channels": ["c"], "min_detectors": 2, "consecutive_anomalies": 2},
+            {"channels": ["c"], "min_detectors": 1, "consecutive_anomalies": 2},
+        ],
+    }
+    (tmp_path / "metrics" / "rooms.yml").write_text(yaml.safe_dump(body))
+    selected = select_metrics("*", tmp_path)
+    config = selected[0][1]
+    internal = InternalTablesManager(DuckDBDatabaseManager(path=":memory:"))
+    internal.ensure_tables()
+    n = 24
+    ts = np.array([_ts(i) for i in range(n)]).astype("datetime64[ms]")
+    values = np.full(n, 100.0)
+    values[10:13] = 40.0
+    internal.save_datapoints(
+        "rooms",
+        {"timestamp": ts, "value": values, "seasonality_data": np.array(["{}"] * n, dtype=object)},
+        STEP,
+        [],
+    )
+    for index, flagged in ((0, range(10, 13)), (1, range(0))):
+        flags = np.zeros(n, dtype=bool)
+        flags[list(flagged)] = True
+        internal.save_detections(
+            "rooms",
+            DetectorFactory.detector_id_for_config(config.detectors[index]),
+            "MADDetector",
+            {
+                "timestamp": ts,
+                "is_anomaly": flags,
+                "confidence_lower": np.full(n, 90.0),
+                "confidence_upper": np.full(n, 110.0),
+                "value": values,
+                "processed_value": values,
+                "detection_metadata": np.array(
+                    [json.dumps({"direction": "below", "severity": 5.0}) if f else "{}" for f in flags],
+                    dtype=object,
+                ),
+            },
+            "{}",
+        )
+    handle = ProjectHandle(
+        project_root=tmp_path,
+        project_config=ProjectConfig(name="p", default_profile="x"),
+        profiles_config=None,
+        internal=internal,
+        profile_name=None,
+        selector="*",
+        metrics_by_name={c.name: (p, c) for p, c in selected},
+        tables_ready=True,
+    )
+    listing = list_anomaly_events(handle, "all")
+    assert listing["events_total"] == 1
+    assert listing["events"][0]["alerted"] is True

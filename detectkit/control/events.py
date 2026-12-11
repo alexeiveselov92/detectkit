@@ -21,7 +21,7 @@ alert replay: no state, no writes.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -96,25 +96,45 @@ def metric_episodes(
     records: list[Any],
     timestamps: np.ndarray,
     values: np.ndarray,
-    min_detectors: int,
-    direction: str,
+    min_detectors: int = 1,
+    direction: str = "any",
     alert_times: Iterable[datetime],
     window_end: datetime | None,
+    quorums: Sequence[tuple[Collection[str] | None, int, str]] | None = None,
 ) -> list[Episode]:
-    """One metric's anomaly and no-data episodes over the loaded window."""
+    """One metric's anomaly and no-data episodes over the loaded window.
+
+    A point is anomalous when **any** of *quorums* holds — one
+    ``(detector scope, min_detectors, direction)`` per enabled alerting block, so
+    a metric whose second block alerts on a looser rule still gets the episode
+    its alert falls in. Without *quorums*, the single ``min_detectors`` /
+    ``direction`` rule over every record applies.
+    """
     step = np.timedelta64(interval_seconds, "s")
+    rules = list(quorums) if quorums else [(None, min_detectors, direction)]
     by_ts: dict[np.datetime64, list[Any]] = {}
     for r in records:
         by_ts.setdefault(r.timestamp, []).append(r)
     hits: list[np.datetime64] = []
     info: dict[np.datetime64, tuple[str | None, float | None, float | None]] = {}
     for ts in sorted(by_ts):
-        ok, d = _quorum_ok(by_ts[ts], min_detectors, direction)
-        if not ok:
+        held: list[Any] | None = None
+        d: str | None = None
+        for scope, need, way in rules:
+            rows = (
+                by_ts[ts]
+                if scope is None
+                else [r for r in by_ts[ts] if getattr(r, "detector_id", None) in scope]
+            )
+            ok, d = _quorum_ok(rows, need, way)
+            if ok:
+                held = rows
+                break
+        if held is None:
             continue
         hits.append(ts)
         rel = absdev = None
-        for r in by_ts[ts]:
+        for r in held:
             if r.is_anomaly and r.confidence_lower is not None and r.confidence_upper is not None:
                 center = (r.confidence_lower + r.confidence_upper) / 2
                 if np.isfinite(r.value):

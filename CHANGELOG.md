@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.93.2] - 2026-12-11
+
+### Fixed
+- **Anomaly events see alerts from every alerting block.** An episode formed only
+  where the *first* enabled alerting block's quorum held, so a metric whose looser
+  second block alerted (say `min_detectors: 1` next to a `min_detectors: 2` block)
+  showed the alert in the overview and the report but no event in Events, the
+  report's "Part of anomaly events" line or `list_anomaly_events`. A point now
+  counts when any enabled block's quorum holds, each over its own detector scope.
+  Learned links (`dtk correlate`) count an episode from the shortest enabled
+  block's `consecutive_anomalies`.
+
 ## [0.93.1] - 2026-12-11
 
 ### Fixed

@@ -31,6 +31,8 @@ def run_serve(settings: ServeSettings, *, echo: Callable[[str], None] | None = N
     registry = open_projects(settings)
     app = build_app(registry, settings, log=say)
     auth = "none (insecure, loopback only)" if settings.insecure_no_auth else "bearer"
+    if settings.identity_jwt_header:
+        auth += f" or a verified {settings.identity_jwt_header} assertion"
     mode = "writes enabled" if settings.enable_writes else "read-only"
     say(
         f"dtk serve: http://{settings.host}:{settings.port}  /mcp ({mode})  /api/v1 (read-only)  /ui (read-only)  /health  "

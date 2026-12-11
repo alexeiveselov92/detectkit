@@ -283,7 +283,15 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
 - **The gate** (`app.py`) is a pure-ASGI wrapper: `/health` answers without
   auth or DB (version + project names; the image's `HEALTHCHECK`), everything
   else needs `Authorization: Bearer <token>` (`hmac.compare_digest`; 401 +
-  `WWW-Authenticate` otherwise). `--insecure-no-auth` is refused off loopback.
+  `WWW-Authenticate` otherwise). **The browser path** (phase 4e, v0.90.0): with
+  `--identity-jwt-header` a request carrying that header is verified instead
+  (`serve/identity.AssertionVerifier`: PyJWT `PyJWKClient` over
+  `--identity-jwks-url`, asymmetric algorithms only, `aud` required, `iss` when set,
+  30 s leeway, the `--identity-claim`), in a worker thread; valid → no bearer needed
+  and the scope's headers are rewritten (the identity header replaced by the claim,
+  the assertion dropped), so every door reads the person as before; invalid → 401,
+  never a fallback to the bearer. Settings refuse half a setup (no JWKS/audience, a
+  non-https JWKS off loopback, no `--identity-header`, the two headers equal). `--insecure-no-auth` is refused off loopback.
   Trusting the identity header is safe only behind a network policy admitting
   the gateway alone — the docs say so.
 - **Isolation** — the pipeline and `cli.main` never import `detectkit.serve` or

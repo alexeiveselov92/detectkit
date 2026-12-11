@@ -1747,6 +1747,9 @@ The metrics each project exposes, an access scope like `dtk mcp --select`.
 **`--identity-header`** (env `DTK_SERVE_IDENTITY_HEADER`)
 The request header the gateway uses for the person's identity. It is logged with each call and each `/api/v1` request.
 
+**`--identity-jwt-header`**, **`--identity-jwks-url`**, **`--identity-audience`**, **`--identity-issuer`**, **`--identity-claim`** (default `email`; env `DTK_SERVE_IDENTITY_JWT_HEADER` / `_JWKS_URL` / `_AUDIENCE` / `_ISSUER` / `_CLAIM`)
+The browser path. A sign-in proxy (Cloudflare Access, Google IAP, Pomerium, …) adds a signed JWT to each request; a request whose assertion verifies against the JWKS, the audience and the issuer needs no bearer, and the person is the claim (replacing `--identity-header`). An assertion that does not verify is a `401`. Needs `--identity-header`. See [Browser sign-in](../guides/hosted-platform.md#browser-sign-in).
+
 **`--tool-timeout`** (default `60`; env `DTK_SERVE_TOOL_TIMEOUT`)
 The seconds one tool call (or one `/api/v1` request, which then answers `504`) may take before it returns an error.
 

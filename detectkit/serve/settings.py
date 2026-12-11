@@ -19,6 +19,13 @@ GIT_TOKEN_ENV = "DTK_SERVE_GIT_TOKEN"
 _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 
+def _loopback_url(url: str) -> bool:
+    from urllib.parse import urlparse  # noqa: PLC0415
+
+    parsed = urlparse(url)
+    return parsed.scheme == "http" and (parsed.hostname or "") in _LOOPBACK
+
+
 @dataclass(frozen=True)
 class ServeSettings:
     """Everything ``dtk serve`` needs to start, resolved and validated."""
@@ -29,6 +36,12 @@ class ServeSettings:
     profile: str | None = None
     select: str = "*"
     identity_header: str | None = None
+    # The browser path (RFC 0001 4e): a sign-in proxy's signed identity assertion.
+    identity_jwt_header: str | None = None
+    identity_jwks_url: str | None = None
+    identity_audience: str | None = None
+    identity_issuer: str | None = None
+    identity_claim: str = "email"
     token: str | None = field(default=None, repr=False)
     insecure_no_auth: bool = False
     allow_local_state: bool = False
@@ -60,6 +73,28 @@ class ServeSettings:
                 f"set {TOKEN_ENV} to the bearer token the MCP gateway sends "
                 "(or pass --insecure-no-auth for a local trial on 127.0.0.1)"
             )
+        if self.identity_jwt_header:
+            if not self.identity_jwks_url or not self.identity_audience:
+                raise ServeError(
+                    "--identity-jwt-header needs --identity-jwks-url and --identity-audience: "
+                    "the assertion is verified against the proxy's keys and this app's audience"
+                )
+            if not self.identity_jwks_url.startswith("https://") and not _loopback_url(
+                self.identity_jwks_url
+            ):
+                raise ServeError("--identity-jwks-url must be https:// (or a loopback http://)")
+            if not self.identity_header:
+                raise ServeError(
+                    "--identity-jwt-header needs --identity-header: the verified person is "
+                    "passed on in that header, replacing whatever the request sent"
+                )
+            if self.identity_jwt_header.lower() == self.identity_header.lower():
+                raise ServeError("--identity-jwt-header and --identity-header must differ")
+        elif self.identity_jwks_url or self.identity_audience or self.identity_issuer:
+            raise ServeError(
+                "--identity-jwks-url / --identity-audience / --identity-issuer need "
+                "--identity-jwt-header"
+            )
         if self.enable_writes:
             if not self.identity_header:
                 raise ServeError(
@@ -85,6 +120,11 @@ class ServeSettings:
                         "that opens the pull requests"
                     )
         self.parsed_git_paths()  # validate early
+
+    @property
+    def identity_jwt_header_key(self) -> str | None:
+        """The assertion header, lowercased; ``None`` when the browser path is off."""
+        return self.identity_jwt_header.lower() if self.identity_jwt_header else None
 
     @property
     def identity_header_key(self) -> str | None:

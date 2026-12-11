@@ -63,8 +63,17 @@ class _Gate:
         writes: bool,
         api: ASGIApp | None = None,
         web: ASGIApp | None = None,
+        verifier: Any = None,
+        assertion_header: str | None = None,
+        identity_header: str | None = None,
+        log: Callable[[str], None] | None = None,
     ) -> None:
         self._app = app
+        # The browser path (RFC 0001 4e): a proxy's signed assertion instead of the bearer.
+        self._verifier = verifier
+        self._assertion_key = assertion_header.encode("latin-1") if assertion_header else None
+        self._identity_key = identity_header.encode("latin-1") if identity_header else None
+        self._log = log or (lambda _line: None)
         self._api = api
         self._web = web
         self._registry = registry
@@ -87,8 +96,28 @@ class _Gate:
                 },
             )
             return
-        if self._expected is not None:
-            got = dict(scope.get("headers") or []).get(b"authorization", b"")
+        headers = dict(scope.get("headers") or [])
+        assertion = headers.get(self._assertion_key) if self._assertion_key else None
+        if assertion:
+            who = await self._verify(assertion.decode("latin-1"))
+            if who is None:
+                await _send_json(
+                    send,
+                    401,
+                    {"error": "unauthorized: the identity assertion did not verify"},
+                )
+                return
+            # The verified person replaces whatever the request claimed in the identity
+            # header, so no client can name someone else.
+            assert self._identity_key is not None
+            kept = [
+                (k, v)
+                for k, v in scope.get("headers") or []
+                if k.lower() not in (self._identity_key, self._assertion_key)
+            ]
+            scope = {**scope, "headers": [*kept, (self._identity_key, who.encode("utf-8"))]}
+        elif self._expected is not None:
+            got = headers.get(b"authorization", b"")
             if not hmac.compare_digest(got, self._expected):
                 await _send_json(
                     send,
@@ -107,6 +136,19 @@ class _Gate:
             await self._web(scope, receive, send)
             return
         await self._app(scope, receive, send)
+
+    async def _verify(self, token: str) -> str | None:
+        """The person the assertion names, or ``None`` (logged) when it does not verify."""
+        import anyio  # noqa: PLC0415 - a dependency of the serve extra
+
+        from detectkit.serve.identity import IdentityError  # noqa: PLC0415
+
+        try:
+            # Off the event loop: a key fetch is network I/O.
+            return str(await anyio.to_thread.run_sync(self._verifier.identity, token))
+        except IdentityError as exc:
+            self._log(f"  [serve] 401 identity assertion refused: {exc}")
+            return None
 
 
 def build_app(
@@ -155,7 +197,29 @@ def build_app(
     token = None if settings.insecure_no_auth else settings.token
     api = ApiV1(registry, settings, platform=platform, overview=overview, log=log)
     web = Web(registry, settings, log=log, overview=overview is not None, platform=platform)
-    return _Gate(inner, registry, token, writes=platform is not None, api=api, web=web)
+    verifier = None
+    if settings.identity_jwt_header:
+        from detectkit.serve.identity import AssertionVerifier  # noqa: PLC0415
+
+        assert settings.identity_jwks_url and settings.identity_audience  # validated
+        verifier = AssertionVerifier(
+            jwks_url=settings.identity_jwks_url,
+            audience=settings.identity_audience,
+            issuer=settings.identity_issuer,
+            claim=settings.identity_claim,
+        )
+    return _Gate(
+        inner,
+        registry,
+        token,
+        writes=platform is not None,
+        api=api,
+        web=web,
+        verifier=verifier,
+        assertion_header=settings.identity_jwt_header_key,
+        identity_header=settings.identity_header_key,
+        log=log,
+    )
 
 
 def _build_platform(

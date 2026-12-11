@@ -130,7 +130,9 @@ open on. This is a property of the storage engine, not a detectkit
 limitation — it's the tradeoff for zero setup: no server process arbitrating
 concurrent access on your behalf.
 
-If you need a live pipeline and a live cockpit open at the same time, use one
+If you need a live pipeline and a live cockpit open at the same time on a
+laptop, use [SQLite](databases-sqlite.md) (WAL mode: one writer plus many
+readers across processes), or one
 of the server-backed backends ([ClickHouse](databases-clickhouse.md),
 [PostgreSQL](databases-postgres.md), [MySQL](databases-mysql.md)) — or
 **MotherDuck** (below), DuckDB's own served cloud, which lifts the

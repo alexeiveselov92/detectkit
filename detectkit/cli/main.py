@@ -40,7 +40,7 @@ def cli():
 )
 @click.option(
     "--db-type",
-    type=click.Choice(["clickhouse", "postgres", "mysql", "mariadb", "duckdb"]),
+    type=click.Choice(["clickhouse", "postgres", "mysql", "mariadb", "duckdb", "sqlite"]),
     default="clickhouse",
     show_default=True,
     help="Database backend to scaffold the dev/prod profiles and example query for.",

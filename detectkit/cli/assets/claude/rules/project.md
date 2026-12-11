@@ -149,14 +149,14 @@ alert_channels:
 
 ### Database profiles
 
-> ClickHouse, PostgreSQL, MySQL, MariaDB and DuckDB are all supported as
+> ClickHouse, PostgreSQL, MySQL, MariaDB, DuckDB and SQLite are all supported as
 > **state** backends (they hold the `_dtk_*` tables); **Snowflake** and
 > **BigQuery** and **Trino** are **source-only** — see their blocks below.
 > ClickHouse/MySQL/MariaDB use two *databases*; PostgreSQL connects to one
 > `database` and uses two *schemas*; DuckDB is a single *file* (or `:memory:`
 > for tests) holding two *schemas*.
-> `dtk init --db-type {clickhouse,postgres,mysql,mariadb,duckdb}` scaffolds the
-> right shape (with `duckdb` the example metric is self-contained and runs as is);
+> `dtk init --db-type {clickhouse,postgres,mysql,mariadb,duckdb,sqlite}` scaffolds the
+> right shape (with `duckdb`/`sqlite` the example metric is self-contained and runs as is);
 > Snowflake, BigQuery and Trino profiles are written by hand (source-only, not a
 > `--db-type` choice).
 
@@ -239,6 +239,22 @@ profiles:
 > variable (lowercase — the extension's own lookup name). MotherDuck is a full
 > state backend — `_dtk_*` tables can live there — and needs no extra beyond
 > `pip install 'detectkit[duckdb]'`.
+
+**SQLite** (embedded, one file in WAL mode, no extra; **no schemas** — every table
+lives in the file's `main` database):
+```yaml
+profiles:
+  dev:
+    type: sqlite
+    path: ./detectkit.sqlite       # required — file path (":memory:" tests only)
+    busy_timeout: 30               # optional — seconds a writer waits for the lock
+    read_only: false               # optional (default: false)
+```
+> One writer plus many readers across processes, so `dtk ui` open + a spawned
+> `dtk run` on the same file just work (unlike DuckDB). `internal_schema` /
+> `data_schema` / `internal_database` / `data_database` are **refused** on a sqlite
+> profile. One machine, local disk only (no network filesystems); `dtk serve`
+> refuses a local SQLite file as state. No `pip install` needed.
 
 **Snowflake** (**source-only** — hybrid mode; runs a metric's load SQL, never
 holds `_dtk_*` state):

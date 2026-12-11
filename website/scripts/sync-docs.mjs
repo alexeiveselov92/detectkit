@@ -34,6 +34,7 @@ const PAGES = [
   { src: 'docs/guides/databases-postgres.md', dest: 'guides/databases-postgres.md' },
   { src: 'docs/guides/databases-mysql.md', dest: 'guides/databases-mysql.md' },
   { src: 'docs/guides/databases-duckdb.md', dest: 'guides/databases-duckdb.md' },
+  { src: 'docs/guides/databases-sqlite.md', dest: 'guides/databases-sqlite.md' },
   { src: 'docs/guides/databases-snowflake.md', dest: 'guides/databases-snowflake.md' },
   { src: 'docs/guides/databases-bigquery.md', dest: 'guides/databases-bigquery.md' },
   { src: 'docs/guides/databases-trino.md', dest: 'guides/databases-trino.md' },

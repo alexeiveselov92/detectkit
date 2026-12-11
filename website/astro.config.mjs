@@ -93,6 +93,7 @@ export default defineConfig({
                 { label: 'PostgreSQL', link: '/guides/databases-postgres/' },
                 { label: 'MySQL', link: '/guides/databases-mysql/' },
                 { label: 'DuckDB', link: '/guides/databases-duckdb/' },
+                { label: 'SQLite', link: '/guides/databases-sqlite/' },
                 { label: 'Snowflake', link: '/guides/databases-snowflake/' },
                 { label: 'BigQuery', link: '/guides/databases-bigquery/' },
                 { label: 'Trino', link: '/guides/databases-trino/' },

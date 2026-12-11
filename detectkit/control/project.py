@@ -16,6 +16,7 @@ command already opened.
 
 from __future__ import annotations
 
+import sqlite3
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -145,7 +146,7 @@ def resolve_duckdb_path(profile_config: ProfileConfig, project_root: Path) -> Pr
     MotherDuck database name, not a path) and absolute paths pass through.
     Returns a **copy** — the original profile is shared state.
     """
-    if profile_config.type != "duckdb" or not profile_config.path:
+    if profile_config.type not in ("duckdb", "sqlite") or not profile_config.path:
         return profile_config
     if profile_config.path == ":memory:" or profile_config.path.startswith("md:"):
         return profile_config
@@ -164,6 +165,9 @@ def is_duckdb_missing_state_file(profile_config: ProfileConfig, exc: Exception) 
     ``IOException`` type also covers real I/O failures on an existing file
     (permissions, corruption), which must still propagate.
     """
+    if profile_config.type == "sqlite":
+        # A read-only open of a missing file: sqlite3 says "unable to open database file".
+        return isinstance(exc, sqlite3.OperationalError) and "unable to open" in str(exc)
     if profile_config.type != "duckdb":
         return False
     try:

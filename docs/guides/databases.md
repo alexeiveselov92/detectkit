@@ -1,19 +1,19 @@
 # Databases
 
 detectkit is **database-agnostic**: metrics, detectors and alerting work the
-same way regardless of where your data lives. Four backends are supported as
+same way regardless of where your data lives. Five backends are supported as
 first-class, fully working targets:
 
-| | ClickHouse | PostgreSQL | MySQL / MariaDB | DuckDB |
-|---|---|---|---|---|
-| **Status** | Supported | Supported | Supported | Supported |
-| **Install extra** | `detectkit[clickhouse]` | `detectkit[postgres]` | `detectkit[mysql]` / `detectkit[mariadb]` | `detectkit[duckdb]` |
-| **Driver** | `clickhouse-driver` | `psycopg2-binary` | `pymysql` | `duckdb` |
-| **Default port** | `9000` (native) | `5432` | `3306` | — (in-process, no server) |
-| **Min version** | 20.3+ | 12+ | MySQL 8.0+, MariaDB 10.4+ | 1.1+ |
-| **Location model** | two **databases** | one database, two **schemas** | two **databases** | one file, two **schemas** |
-| **`profiles.yml` location fields** | `internal_database`, `data_database` | `database` + `internal_schema`, `data_schema` | `internal_database`, `data_database` | `path` + `internal_schema`, `data_schema` |
-| **Internal dedup** | `ReplacingMergeTree` (version-collapse) | enforced PK + `ON CONFLICT` upsert | enforced PK + `ON DUPLICATE KEY UPDATE` (MariaDB: `VALUES()` form) | enforced PK + `ON CONFLICT` upsert (same shape as PostgreSQL) |
+| | ClickHouse | PostgreSQL | MySQL / MariaDB | DuckDB | SQLite |
+|---|---|---|---|---|---|
+| **Status** | Supported | Supported | Supported | Supported  Supported |
+| **Install extra** | `detectkit[clickhouse]` | `detectkit[postgres]` | `detectkit[mysql]` / `detectkit[mariadb]` | `detectkit[duckdb]`  none (standard library) |
+| **Driver** | `clickhouse-driver` | `psycopg2-binary` | `pymysql` | `duckdb`  `sqlite3` |
+| **Default port** | `9000` (native) | `5432` | `3306` | — (in-process, no server)  — (in-process, no server) |
+| **Min version** | 20.3+ | 12+ | MySQL 8.0+, MariaDB 10.4+ | 1.1+  3.24+ |
+| **Location model** | two **databases** | one database, two **schemas** | two **databases** | one file, two **schemas**  one file, one `main` database (no schemas) |
+| **`profiles.yml` location fields** | `internal_database`, `data_database` | `database` + `internal_schema`, `data_schema` | `internal_database`, `data_database` | `path` + `internal_schema`, `data_schema`  `path` only (schema fields are refused) |
+| **Internal dedup** | `ReplacingMergeTree` (version-collapse) | enforced PK + `ON CONFLICT` upsert | enforced PK + `ON DUPLICATE KEY UPDATE` (MariaDB: `VALUES()` form) | enforced PK + `ON CONFLICT` upsert (same shape as PostgreSQL)  enforced PK + `ON CONFLICT` upsert, WAL mode |
 
 The MySQL backend covers both engines: `type: mysql` and `type: mariadb` are
 interchangeable aliases, and the actual vendor is auto-detected at connect —
@@ -24,6 +24,10 @@ database, not a server — there's no host/port to connect to, and it supports
 only one read-write connection at a time. See the [DuckDB guide → Single
 writer](databases-duckdb.md#single-writer-one-process-at-a-time) before
 relying on it for anything beyond local use or CI.
+
+SQLite is the same kind of local file, but in WAL mode: one writer plus many
+readers across processes, so a long-lived `dtk ui` and a spawned `dtk run` can
+share it. See the [SQLite guide](databases-sqlite.md).
 
 Install everything at once with `detectkit[all-db]` (every state backend plus
 the Snowflake, BigQuery and Trino source drivers, DuckDB included).
@@ -69,11 +73,12 @@ detectkit keeps two kinds of tables apart:
 The "location" is a *database* on ClickHouse and MySQL, and a *schema* on
 PostgreSQL and DuckDB (a PostgreSQL connection targets one `database`; a
 DuckDB connection targets one file at `path` — either way the internal/data
-tables live in schemas inside it).
+tables live in schemas inside it). SQLite has no schemas at all: everything
+lives in the one file's `main` database.
 
 The same logical guarantee — at most one row per primary key, newest wins — is
 delivered by `ReplacingMergeTree` on ClickHouse and by an **enforced primary key
-plus a version-aware upsert** on PostgreSQL/MySQL/DuckDB. You don't configure
+plus a version-aware upsert** on PostgreSQL/MySQL/DuckDB/SQLite. You don't configure
 any of this; detectkit picks the right strategy per backend.
 
 ## Pick your backend
@@ -91,6 +96,10 @@ any of this; detectkit picks the right strategy per backend.
   attaches [MotherDuck](./databases-duckdb.md#motherduck) — DuckDB's serverless
   cloud — as a full state backend through the same profile type (served, so the
   single-writer caveat doesn't apply); see the DuckDB guide.
+- **[SQLite](./databases-sqlite.md)** — local-first state in one WAL file, no
+  extra to install. One writer plus many readers across processes, so `dtk ui`
+  stays open while `dtk run` writes — the case DuckDB's single-writer file
+  can't do. One machine, local disk, not for `dtk serve`.
 - **[Snowflake](./databases-snowflake.md)** — **source-only** (hybrid mode);
   runs a metric's load SQL, never holds detectkit state.
 - **[BigQuery](./databases-bigquery.md)** — **source-only** (hybrid mode);

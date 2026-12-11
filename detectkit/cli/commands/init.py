@@ -115,6 +115,24 @@ _ACTIVE_PROFILES[
     data_schema: main
 """
 
+# SQLite (WAL): one local file, no schemas; the local-first state backend that lets
+# `dtk ui` and a spawned `dtk run` share the file (issue #133).
+_ACTIVE_PROFILES[
+    "sqlite"
+] = """  # Local dev — one local file in WAL mode, created on the first run. No server,
+  # no credentials, no pip extra (sqlite3 is in the standard library). A long-lived
+  # `dtk ui` and a `dtk run` can use the same file at once. Local disks only.
+  dev:
+    type: sqlite
+    path: ./detectkit.sqlite
+    # busy_timeout: 30   # seconds a writer waits for another process's write lock
+
+  # Production state — another file (or a served database for a hosted setup).
+  prod:
+    type: sqlite
+    path: ./prod.sqlite
+"""
+
 # Commented single-profile examples for the backends that are NOT active.
 _COMMENTED_EXAMPLES = {
     "clickhouse": """  # Example ClickHouse profile (needs internal_database + data_database)
@@ -148,6 +166,12 @@ _COMMENTED_EXAMPLES = {
   #   internal_database: detectkit
   #   data_database: analytics
 """,
+    "sqlite": """  # Example SQLite profile (one local WAL file; no schemas, no extra to install)
+  # sqlite_dev:
+  #   type: sqlite
+  #   path: ./detectkit.sqlite
+  #   # busy_timeout: 30   # seconds; read_only: true for a reader-only profile
+""",
     "duckdb": """  # Example DuckDB profile (in-process, single-file; no host/port/user/password)
   # duckdb_dev:
   #   type: duckdb
@@ -178,7 +202,7 @@ _BUCKET_SQL = {
 _BUCKET_SQL["mariadb"] = _BUCKET_SQL["mysql"]
 
 
-def _duckdb_example_metric(now: datetime) -> str:
+def _duckdb_example_metric(now: datetime, dialect: str = "duckdb") -> str:
     """A self-contained demo metric for ``--db-type duckdb`` (issue #152).
 
     The series is generated in SQL, so the first ``dtk run`` has data with nothing to
@@ -191,6 +215,46 @@ def _duckdb_example_metric(now: datetime) -> str:
     start = day - timedelta(days=14)
     spike = day - timedelta(days=3) + timedelta(hours=12)
     fmt = "%Y-%m-%d %H:%M:%S"
+    spike_from, spike_to = spike.strftime(fmt), (spike + timedelta(hours=2)).strftime(fmt)
+    if dialect == "sqlite":
+        # No math functions assumed (they are an optional SQLite build flag): a
+        # triangle wave by hour plus deterministic integer noise.
+        query_block = f"""query: |
+  WITH RECURSIVE t(ts) AS (
+    SELECT datetime('{{{{ dtk_start_time }}}}')
+    UNION ALL
+    SELECT datetime(ts, '+{{{{ interval_seconds }}}} seconds') FROM t
+    WHERE datetime(ts, '+{{{{ interval_seconds }}}} seconds') < datetime('{{{{ dtk_end_time }}}}')
+  )
+  SELECT
+    ts AS timestamp,
+    45
+      + 15 * (6 - abs(CAST(strftime('%H', ts) AS INTEGER) - 12) / 6.0)
+      + ((CAST(strftime('%s', ts) AS INTEGER) / 3600 * 7919) % 11) * 0.3
+      + CASE WHEN ts BETWEEN '{spike_from}' AND '{spike_to}' THEN 80 ELSE 0 END
+      AS value
+  FROM t
+  ORDER BY ts
+"""
+    else:
+        query_block = f"""query: |
+  SELECT
+    ts AS timestamp,
+    45
+      + 15 * sin(2 * pi() * hour(ts) / 24)
+      + 3 * sin(epoch(ts) / 7000.0)
+      + CASE WHEN ts BETWEEN TIMESTAMP '{spike_from}'
+                         AND TIMESTAMP '{spike_to}'
+             THEN 80 ELSE 0 END
+      AS value
+  FROM generate_series(
+    TIMESTAMP '{{{{ dtk_start_time }}}}',
+    TIMESTAMP '{{{{ dtk_end_time }}}}',
+    INTERVAL '{{{{ interval_seconds }}}} seconds'
+  ) AS t(ts)
+  WHERE ts < TIMESTAMP '{{{{ dtk_end_time }}}}'
+  ORDER BY ts
+"""
     return f"""# Example metric: a self-contained demo (no source table needed).
 # The series is generated in SQL with one injected spike, so this runs as is:
 #   dtk run --select example_cpu_usage --report
@@ -202,24 +266,7 @@ description: Synthetic CPU usage (generated in SQL) with one injected spike
 # Built-in template variables:
 #   {{{{ dtk_start_time }}}} / {{{{ dtk_end_time }}}} - load window bounds
 #   {{{{ interval_seconds }}}} - metric interval in seconds
-query: |
-  SELECT
-    ts AS timestamp,
-    45
-      + 15 * sin(2 * pi() * hour(ts) / 24)
-      + 3 * sin(epoch(ts) / 7000.0)
-      + CASE WHEN ts BETWEEN TIMESTAMP '{spike.strftime(fmt)}'
-                         AND TIMESTAMP '{(spike + timedelta(hours=2)).strftime(fmt)}'
-             THEN 80 ELSE 0 END
-      AS value
-  FROM generate_series(
-    TIMESTAMP '{{{{ dtk_start_time }}}}',
-    TIMESTAMP '{{{{ dtk_end_time }}}}',
-    INTERVAL '{{{{ interval_seconds }}}} seconds'
-  ) AS t(ts)
-  WHERE ts < TIMESTAMP '{{{{ dtk_end_time }}}}'
-  ORDER BY ts
-
+{query_block}
 interval: 1h
 loading_start_time: "{start.strftime(fmt)}"
 
@@ -466,7 +513,9 @@ timeouts:
     # are scaffolded for the chosen --db-type; the other backends are included
     # as commented examples. See the per-database docs for connection details.
     # MariaDB has no commented example of its own (it is the MySQL block).
-    other_backends = [t for t in ("clickhouse", "postgres", "mysql", "duckdb") if t != db_type]
+    other_backends = [
+        t for t in ("clickhouse", "postgres", "mysql", "duckdb", "sqlite") if t != db_type
+    ]
     commented = "\n".join(_COMMENTED_EXAMPLES[t] for t in other_backends)
     profiles_config = (
         "# Database connection profiles\n\n"
@@ -569,8 +618,8 @@ tags:
   - system
 """
 
-    if db_type == "duckdb":
-        example_metric = _duckdb_example_metric(datetime.now(timezone.utc))
+    if db_type in ("duckdb", "sqlite"):
+        example_metric = _duckdb_example_metric(datetime.now(timezone.utc), dialect=db_type)
     else:
         example_metric = example_metric.replace("__DTK_BUCKET__", _BUCKET_SQL[db_type])
     (target_path / "metrics" / "example_cpu_usage.yml").write_text(example_metric)
@@ -637,8 +686,11 @@ See https://github.com/alexeiveselov92/detectkit for full documentation.
     click.echo()
     click.echo("Next steps:")
     click.echo(f"  1. cd {project_name}")
-    if db_type == "duckdb":
-        click.echo('  2. pip install "detectkit[duckdb]"  (if not installed yet)')
+    if db_type in ("duckdb", "sqlite"):
+        if db_type == "duckdb":
+            click.echo('  2. pip install "detectkit[duckdb]"  (if not installed yet)')
+        else:
+            click.echo("  2. Nothing to install: SQLite ships with Python")
         click.echo("  3. Run: dtk run --select example_cpu_usage --report")
         click.echo("  4. Open reports/example_cpu_usage.html, then point metrics/ at your tables")
     else:

@@ -26,7 +26,7 @@ class ProfileConfig(BaseModel):
     Two classes of profile types exist:
 
     - **Full backends** (``STATE_TYPES``: clickhouse/postgres/mysql/mariadb/
-      duckdb) can hold detectkit state (the ``_dtk_*`` tables) — and, since
+      duckdb/sqlite) can hold detectkit state (the ``_dtk_*`` tables) — and, since
       state managers also expose ``execute_query``, double as hybrid-mode
       sources.
     - **Source-only backends** (``SOURCE_ONLY_TYPES``: snowflake, bigquery, trino)
@@ -49,7 +49,9 @@ class ProfileConfig(BaseModel):
         database: Connection-target database (PostgreSQL/MySQL/MariaDB; the
             session default database for Snowflake; unused for DuckDB — use
             `path` instead)
-        path: Path to the DuckDB database file, ":memory:" for a transient
+        busy_timeout: Seconds a SQLite writer waits for another process's
+            write lock (SQLite only; default 30)
+        path: Path to the DuckDB/SQLite database file, ":memory:" for a transient
             in-process database, or "md:<database>" for a MotherDuck cloud
             database (DuckDB only)
         motherduck_token: MotherDuck service token for "md:" paths (DuckDB
@@ -90,7 +92,7 @@ class ProfileConfig(BaseModel):
     # Full backends: may hold detectkit state (_dtk_* tables), and therefore
     # also work as hybrid-mode sources.
     STATE_TYPES: ClassVar[frozenset[str]] = frozenset(
-        {"clickhouse", "postgres", "mysql", "mariadb", "duckdb"}
+        {"clickhouse", "postgres", "mysql", "mariadb", "duckdb", "sqlite"}
     )
     # Source-only backends: connect + execute_query only (no DDL/upserts/
     # locks); valid ONLY as a metric/project `source_profile` (hybrid mode).
@@ -99,7 +101,7 @@ class ProfileConfig(BaseModel):
     # account/project-resolved cloud drivers). Trino has a port, but it
     # defaults to 8080 (see `_validate_trino_fields`) instead of being required.
     _PORTLESS_TYPES: ClassVar[frozenset[str]] = frozenset(
-        {"duckdb", "snowflake", "bigquery", "trino"}
+        {"duckdb", "sqlite", "snowflake", "bigquery", "trino"}
     )
 
     type: str = Field(..., description="Database type")
@@ -133,6 +135,12 @@ class ProfileConfig(BaseModel):
             "has no read-only attach) — lets a reader profile coexist with the "
             "one process holding the file read-write"
         ),
+    )
+    busy_timeout: float | None = Field(
+        default=None,
+        gt=0,
+        description="Seconds a writer waits for another process's write lock "
+        "(SQLite only; default 30)",
     )
     motherduck_token: str | None = Field(
         default=None,
@@ -270,6 +278,24 @@ class ProfileConfig(BaseModel):
         return self
 
     @model_validator(mode="after")
+    def _validate_sqlite_fields(self) -> "ProfileConfig":
+        """SQLite keeps every table in one file: no schemas / databases to configure."""
+        if self.type != "sqlite":
+            return self
+        set_location = [
+            name
+            for name in ("internal_schema", "data_schema", "internal_database", "data_database")
+            if getattr(self, name)
+        ]
+        if set_location:
+            raise ValueError(
+                "SQLite keeps every table in one file; drop "
+                + "/".join(set_location)
+                + " (internal_schema/data_schema do not apply to a sqlite profile)"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _validate_snowflake_fields(self) -> "ProfileConfig":
         """Snowflake profiles need an account, an explicit user, and one auth method."""
         if self.type != "snowflake":
@@ -355,6 +381,8 @@ class ProfileConfig(BaseModel):
             # Mirrors DuckDBDatabaseManager's own default (unlike PostgreSQL,
             # an unset internal_schema doesn't need to be an error here).
             return self.internal_schema or "detectkit"
+        elif self.type == "sqlite":
+            return "main"
         else:
             raise ValueError(f"Unsupported database type: {self.type}")
 
@@ -384,6 +412,8 @@ class ProfileConfig(BaseModel):
             # Mirrors DuckDBDatabaseManager's own default data_schema ("main",
             # DuckDB's always-present default schema).
             return self.data_schema or "main"
+        elif self.type == "sqlite":
+            return "main"
         else:
             raise ValueError(f"Unsupported database type: {self.type}")
 
@@ -487,6 +517,21 @@ class ProfileConfig(BaseModel):
                 data_schema=self.get_data_location(),
                 read_only=self.read_only,
                 motherduck_token=self.motherduck_token,
+                settings=self.settings,
+                ensure_locations=ensure_locations,
+            )
+        elif self.type == "sqlite":
+            from detectkit.database.sqlite_manager import SQLiteDatabaseManager
+
+            if not self.path:
+                raise ValueError(
+                    "SQLite profiles must set 'path' (the database file path, or "
+                    "':memory:' for a transient, tests-only database)"
+                )
+            return SQLiteDatabaseManager(
+                path=self.path,
+                busy_timeout=self.busy_timeout if self.busy_timeout is not None else 30.0,
+                read_only=self.read_only,
                 settings=self.settings,
                 ensure_locations=ensure_locations,
             )

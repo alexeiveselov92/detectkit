@@ -229,8 +229,8 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   payload also carries `form_meta` (`control/drafts.build_form_meta`, moved there from
   `ui/server.py`, which re-exports it: channel names + types and profile names, never
   a channel's config). `ui.ts`: `canEdit` (editor + config mode) shows New metric and
-  row Edit, `canDelete` (admin) the editor's Delete, `canAudit` (operator) the Audit
-  view (`audit.ts` over `GET …/audit`); the editor seed's `proposal` (`pr`/`local`)
+  row Edit, `canDelete` (admin) the editor's Delete, `canAudit` (operator) the audit
+  section of Activity (`audit.ts` over `GET …/audit`); the editor seed's `proposal` (`pr`/`local`)
   relabels Save and the delete text. `api.ts` adapters: `fetchMetricSource` →
   `config-source` + a `drafts/parse` for the Builder seed; create/update →
   `proposals` / `metrics/{m}/proposals` (`base_digest`); delete → preview + confirm;

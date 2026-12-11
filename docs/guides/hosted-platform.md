@@ -155,9 +155,9 @@ The project is always part of the path:
 | `GET /api/v1/projects/{project}/events/{event_id}?window=` | `get_anomaly_event` |
 | `GET /api/v1/projects/{project}/alert-groups?window=&status=&family=&limit=` | `list_alert_groups` |
 | `GET /api/v1/projects/{project}/alert-groups/{group_id}` | `get_alert_group` |
-| `GET /api/v1/projects/{project}/relations?derived=` | the project's metric map for the web's Families view (no MCP tool): `families`, `unattached`, `same_source`, `shared_tables`, `learned`, `looks_derived` (`null` unless `derived=true`, which runs the 30-day lint), `independent` |
+| `GET /api/v1/projects/{project}/relations?derived=` | the project's metric map for the web's Relations place (no MCP tool): `families`, `unattached`, `same_source`, `shared_tables`, `learned`, `learned_links_used`, `alert_grouping`, `looks_derived` (`null` unless `derived=true`, which runs the 30-day lint), `independent` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/source` | the metric's YAML text, as written, with its `digest` |
-| `GET /api/v1/projects/{project}/metrics/{metric}/report?window=` | the HTML report `dtk run --report` writes, plus a "Part of anomaly events with other metrics" section for the window (see [Project UI](project-ui.md#events-what-broke-together)) |
+| `GET /api/v1/projects/{project}/metrics/{metric}/report?window=` | the HTML report `dtk run --report` writes, plus a "Part of anomaly events with other metrics" section for the window (see [Project UI](project-ui.md#incidents-what-broke-together)) |
 | `GET /api/v1/projects/{project}/overview?window=&since=` | every metric's `get_metric_status` row from the server's cache, or only those changed after `since` (only with `--overview-refresh`; see [Web app](#a-big-project-opens-at-once---overview-refresh)) |
 | `GET /api/v1/projects/{project}/jobs?limit=` | `list_jobs` (only with `--enable-writes`) |
 | `GET /api/v1/projects/{project}/jobs/{job_id}?tail=` | `get_job` (only with `--enable-writes`) |
@@ -191,15 +191,13 @@ report in the detail view. Every number on it comes from [`/api/v1`](#http-api-a
   to this server's public address, and every alert carries **Open in detectkit**, which
   opens its metric here. Use `web_url: ${DTK_WEB_URL}` and set the variable only on the
   scheduler that runs production, so a run anywhere else sends no link.
-- **Events, Groups, Families.** The header's switch also shows:
-  - the anomaly events across metrics, from `/api/v1/…/events`;
-  - the alert groups, from `/api/v1/…/alert-groups`;
-  - the project's metric map, from `/api/v1/…/relations`.
+- **Incidents, Relations, Activity.** The header's places also show:
+  - the incidents, from `/api/v1/…/events` joined with `/api/v1/…/alert-groups`;
+  - the project's metric map, from `/api/v1/…/relations`;
+  - the jobs and, for operators and up, the audit log (with `--enable-writes`).
 
   A metric's detail view adds the **Related** strip from `…/metrics/{m}/related`. See
-  [Events](project-ui.md#events-what-broke-together),
-  [Groups](project-ui.md#groups-the-grouped-alerts) and
-  [Families](project-ui.md#families-how-the-metrics-relate) in `dtk ui`.
+  [the four places](project-ui.md#the-four-places) in `dtk ui`.
 - **Read-only by default.** Without `--enable-writes` there is no pipeline panel,
   editor, tune or clean on this page.
 - **Actions by role** (with `--enable-writes`). The page learns the viewer's role
@@ -219,7 +217,7 @@ report in the detail view. Every number on it comes from [`/api/v1`](#http-api-a
     mode the buttons read **Propose metric** / **Propose change**, saving opens a pull
     request and nothing changes until it is merged. In `local` mode the file is
     written in place, as in `dtk ui`. **Delete** is offered to `admin` only.
-  - `operator` and up get an **Audit** tab: the newest actions on this project,
+  - `operator` and up see the audit log in **Activity**: the newest actions on this project,
     refused and failed ones included, with who, through which door, and the result.
   - **Tune** on a row or a metric's detail opens the `dtk tune` cockpit for that
     metric at `/tune/{project}/{metric}`, for every viewer. The knobs recompute in the

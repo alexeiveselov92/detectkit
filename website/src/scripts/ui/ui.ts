@@ -39,11 +39,11 @@ import {
   fetchRelated,
   fetchRelations,
 } from './api';
-import { buildAuditView, type AuditViewState } from './audit';
-import { buildFamiliesView, type FamiliesViewState } from './families';
-import { buildGroupsView, type GroupsViewState } from './groups';
-import { buildEventsView } from './events';
-import type { EventsViewState } from './events';
+import { buildActivityView } from './activity';
+import type { AuditViewState } from './audit';
+import { buildIncidentsView, newIncidentsState } from './incidents';
+import { PLACES, buildPlaceHeading, placeFromQuery, placeHeading, type Place } from './places';
+import { RELATIONS_TABS, buildRelationsView, newRelationsState, type RelationsTab } from './relations';
 import { ROOT_CLASS, injectStyle } from './style';
 import { toast } from './toast';
 import { buildTiles } from './tiles';
@@ -251,68 +251,69 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   headerRight.className = 'dtk-ui-header-right';
   header.appendChild(headerRight);
 
-  // ---- view switch: the metrics overview, or the anomaly events across them ----
-  type View = 'metrics' | 'events' | 'groups' | 'families' | 'audit';
-  const VIEWS: readonly View[] = canAudit
-    ? ['metrics', 'events', 'groups', 'families', 'audit']
-    : ['metrics', 'events', 'groups', 'families'];
-  const askedView = new URLSearchParams(location.search).get('view') as View | null;
-  let view: View = askedView && VIEWS.includes(askedView) ? askedView : 'metrics';
-  const grState: GroupsViewState = { data: null, loading: false, error: null, openOnly: false, expanded: new Set() };
-  const famState: FamiliesViewState = { data: null, loading: false, derivedLoading: false, error: null };
+  // ---- the four places (RFC 0004): Overview · Incidents · Relations · Activity ----
+  // The place is held in `?view=` (old names — events, groups, families, audit,
+  // metrics — map to the new places), the Relations tab in `?tab=` and the
+  // Incidents blip toggle in `?blips=1`, so a reload or a shared link reopens it.
+  const showActivity = canRun || canAudit;
+  const places: readonly Place[] = PLACES.filter((p) => p !== 'activity' || showActivity);
+  const query = new URLSearchParams(location.search);
+  let view: Place = placeFromQuery(query.get('view'), places);
+  const incState = newIncidentsState();
+  incState.showBlips = query.get('blips') === '1';
+  const askedTab = query.get('tab') as RelationsTab | null;
+  const relState = newRelationsState(askedTab && RELATIONS_TABS.includes(askedTab) ? askedTab : 'families');
   const auState: AuditViewState = { data: null, loading: false, error: null, failuresOnly: false };
-  const VIEW_TITLE: Record<View, string> = {
-    metrics: 'Every metric, one row each',
-    events: 'What broke, grouped across metrics by family and source table',
-    groups: 'Grouped alerts: what a family sent as one message, followed across runs',
-    families: 'How the metrics relate: declared families, shared tables, learned links',
-    audit: 'Who did what on this project: every write action, refused and failed ones included',
-  };
-  function ensureViewData(v: View): void {
-    if (v === 'events' && !evState.data && !evState.loading) void loadEvents();
-    if (v === 'groups' && !grState.data && !grState.loading) void loadGroups();
-    if (v === 'families' && !famState.data && !famState.loading) void loadFamilies(false);
-    if (v === 'audit' && !auState.data && !auState.loading) void loadAudit();
+
+  function setQuery(key: string, value: string | null): void {
+    const here = new URL(location.href);
+    if (value === null) here.searchParams.delete(key);
+    else here.searchParams.set(key, value);
+    history.replaceState(null, '', here.toString());
   }
-  const evState: EventsViewState = {
-    data: null,
-    loading: false,
-    error: null,
-    multiMetric: false,
-    includeUnalerted: false,
-    expanded: new Set(),
-    details: new Map(),
-  };
-  const viewSeg = document.createElement('div');
-  viewSeg.className = 'dtk-ui-seg';
-  for (const [value, label] of [
-    ['metrics', 'Metrics'],
-    ['events', 'Events'],
-    ['groups', 'Groups'],
-    ['families', 'Families'],
-    ['audit', 'Audit'],
-  ] as const) {
-    if (!VIEWS.includes(value)) continue;
+  function ensureViewData(v: Place): void {
+    if (v === 'incidents' && !incState.events && !incState.loading) void loadIncidents();
+    if (v === 'relations' && !relState.data && !relState.loading) void loadRelations(false);
+    if (v === 'activity') {
+      if (canAudit && !auState.data && !auState.loading) void loadAudit();
+      if (canRun) {
+        void refreshJobs();
+        ensureJobsPolling();
+      }
+    }
+  }
+  const nav = document.createElement('nav');
+  nav.className = 'dtk-ui-nav';
+  nav.setAttribute('aria-label', 'Places');
+  function goTo(value: Place): void {
+    if (view === value) return;
+    view = value;
+    nav.querySelectorAll<HTMLElement>('[data-place]').forEach((b) => {
+      const on = b.dataset.place === value;
+      b.classList.toggle('on', on);
+      if (on) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+    setQuery('view', value === 'overview' ? null : value);
+    setQuery('tab', value === 'relations' && relState.tab !== 'families' ? relState.tab : null);
+    setQuery('blips', value === 'incidents' && incState.showBlips ? '1' : null);
+    ensureViewData(value);
+    syncRangeControl();
+    renderContent();
+    window.scrollTo({ top: 0 });
+  }
+  for (const value of places) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'dtk-ui-seg-btn' + (view === value ? ' on' : '');
-    btn.textContent = label;
-    btn.title = VIEW_TITLE[value];
-    btn.onclick = (): void => {
-      if (view === value) return;
-      view = value;
-      viewSeg.querySelectorAll('.dtk-ui-seg-btn').forEach((b) => b.classList.remove('on'));
-      btn.classList.add('on');
-      const here = new URL(location.href);
-      if (value === 'metrics') here.searchParams.delete('view');
-      else here.searchParams.set('view', value);
-      history.replaceState(null, '', here.toString());
-      ensureViewData(value);
-      renderContent();
-    };
-    viewSeg.appendChild(btn);
+    btn.dataset.place = value;
+    btn.className = 'dtk-ui-nav-btn' + (view === value ? ' on' : '');
+    if (view === value) btn.setAttribute('aria-current', 'page');
+    btn.textContent = placeHeading(value).label;
+    btn.title = placeHeading(value).purpose;
+    btn.onclick = (): void => goTo(value);
+    nav.appendChild(btn);
   }
-  headerRight.appendChild(viewSeg);
+  header.insertBefore(nav, headerRight);
 
   const seg = document.createElement('div');
   seg.className = 'dtk-ui-seg';
@@ -333,26 +334,30 @@ function render(boot: BootPayload, mount: HTMLElement): void {
         here.searchParams.set('window', preset.value);
         history.replaceState(null, '', here.toString());
       }
-      evState.data = null;
-      grState.data = null;
-      if (view === 'events') void loadEvents();
-      if (view === 'groups') void loadGroups();
+      incState.events = null;
+      incState.groups = null;
+      if (view === 'incidents') void loadIncidents();
       void loadOverview();
     };
     seg.appendChild(btn);
   }
   headerRight.appendChild(seg);
+  // The range applies to Overview and Incidents; Relations and Activity don't read it.
+  function syncRangeControl(): void {
+    seg.style.display = view === 'relations' || view === 'activity' ? 'none' : '';
+  }
+  syncRangeControl();
 
   const refreshBtn = document.createElement('button');
   refreshBtn.type = 'button';
   refreshBtn.className = 'dtk-ui-iconbtn';
-  refreshBtn.title = 'Refresh overview';
+  refreshBtn.title = 'Refresh';
   refreshBtn.textContent = '⟳';
   refreshBtn.onclick = (): void => {
-    if (view === 'events') void loadEvents();
-    if (view === 'groups') void loadGroups();
-    if (view === 'families') void loadFamilies(famState.data?.looks_derived != null);
-    if (view === 'audit') void loadAudit();
+    if (view === 'incidents') void loadIncidents();
+    if (view === 'relations') void loadRelations(relState.data?.looks_derived != null);
+    if (view === 'activity' && canAudit) void loadAudit();
+    if (view === 'activity' && canRun) void refreshJobs();
     void loadOverview();
   };
   headerRight.appendChild(refreshBtn);
@@ -468,59 +473,71 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   function renderContent(): void {
     content.innerHTML = '';
 
-    if (view === 'audit') {
+    content.appendChild(buildPlaceHeading(view));
+
+    if (view === 'activity') {
       content.appendChild(
-        buildAuditView(auState, {
-          onToggleFailuresOnly: () => {
-            auState.failuresOnly = !auState.failuresOnly;
+        buildActivityView(
+          {
+            jobs: canRun ? state.jobs : null,
+            audit: canAudit ? auState : null,
+            sessionOnly: writable,
+          },
+          {
+            onFollow: (jobId) => followJob(jobId),
+            onStop: canRun ? (jobId) => void stopJob(jobId) : undefined,
+            onToggleFailuresOnly: () => {
+              auState.failuresOnly = !auState.failuresOnly;
+              renderContent();
+            },
+          },
+          Date.now(),
+        ),
+      );
+      return;
+    }
+    if (view === 'relations') {
+      content.appendChild(
+        buildRelationsView(relState, {
+          onOpenMetric: (name) => openDetail(name),
+          onCheckDerived: () => void loadRelations(true),
+          onTab: (tab) => {
+            relState.tab = tab;
+            setQuery('tab', tab === 'families' ? null : tab);
             renderContent();
           },
-        }),
-      );
-      return;
-    }
-
-    if (view === 'groups') {
-      content.appendChild(
-        buildGroupsView(grState, {
-          onOpenMetric: (name) => openDetail(name),
-          onToggleOpenOnly: () => {
-            grState.openOnly = !grState.openOnly;
-            void loadGroups();
+          onSelectFamily: (measure) => {
+            relState.family = measure;
+            renderContent();
           },
-          repaint: () => renderContent(),
-        }),
-      );
-      return;
-    }
-    if (view === 'families') {
-      content.appendChild(
-        buildFamiliesView(famState, {
-          onOpenMetric: (name) => openDetail(name),
-          onCheckDerived: () => void loadFamilies(true),
           statusOf: (name) => state.metrics.find((m) => m.name === name)?.health?.status ?? null,
         }),
       );
       return;
     }
-    if (view === 'events') {
+    if (view === 'incidents') {
       content.appendChild(
-        buildEventsView(evState, {
-          onOpenMetric: (name) => openDetail(name),
-          onToggle: (key) => {
-            evState[key] = !evState[key];
-            void loadEvents();
+        buildIncidentsView(
+          incState,
+          {
+            onOpenMetric: (name) => openDetail(name),
+            onToggleBlips: () => {
+              incState.showBlips = !incState.showBlips;
+              setQuery('blips', incState.showBlips ? '1' : null);
+              void loadIncidents();
+            },
+            loadDetail: async (id) => {
+              try {
+                return await fetchEvent(id, state.windowPreset);
+              } catch (e) {
+                toast(root, 'error', (e as Error).message);
+                return null;
+              }
+            },
+            repaint: () => renderContent(),
           },
-          loadDetail: async (id) => {
-            try {
-              return await fetchEvent(id, state.windowPreset);
-            } catch (e) {
-              toast(root, 'error', (e as Error).message);
-              return null;
-            }
-          },
-          repaint: () => renderContent(),
-        }),
+          Date.now(),
+        ),
       );
       return;
     }
@@ -1011,6 +1028,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     jobsDrawer.render(state.jobs, Date.now(), state.followedJobId);
     runPanel.refreshBusyState();
     syncNextStepsFromJobs();
+    if (view === 'activity') renderContent();
   }
 
   async function refreshJobs(): Promise<void> {
@@ -1027,7 +1045,8 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     if (jobsPollHandle !== undefined) return;
     const tick = (): void => {
       void refreshJobs().then(() => {
-        const keepGoing = jobsDrawer.isOpen() || state.jobs.some((j) => j.status === 'running');
+        const keepGoing =
+          jobsDrawer.isOpen() || view === 'activity' || state.jobs.some((j) => j.status === 'running');
         jobsPollHandle = keepGoing ? window.setTimeout(tick, 2000) : undefined;
       });
     };
@@ -1212,53 +1231,34 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     if (generation === loadGeneration) runPanel.refreshOptions();
   }
 
-  // ---- events load: one request for the window (the server groups them) ----
-  let eventsGeneration = 0;
+  // ---- incidents load: the window's events and the alert groups that delivered them ----
+  let incidentsGeneration = 0;
 
-  async function loadEvents(): Promise<void> {
-    const generation = ++eventsGeneration;
-    evState.loading = true;
-    evState.error = null;
-    evState.expanded.clear();
-    evState.details.clear();
-    if (view === 'events') renderContent();
+  async function loadIncidents(): Promise<void> {
+    const generation = ++incidentsGeneration;
+    incState.loading = true;
+    incState.error = null;
+    incState.expanded.clear();
+    incState.details.clear();
+    if (view === 'incidents') renderContent();
     try {
-      const data = await fetchEvents(state.windowPreset, {
-        multiMetric: evState.multiMetric,
-        includeUnalerted: evState.includeUnalerted,
-      });
-      if (generation !== eventsGeneration) return;
-      evState.data = data;
+      const [events, groups] = await Promise.all([
+        fetchEvents(state.windowPreset, { multiMetric: false, includeUnalerted: incState.showBlips }),
+        // groups only mark what was sent: a project without grouping (or an old
+        // server) still lists its incidents
+        fetchAlertGroups(state.windowPreset, false).catch(() => null),
+      ]);
+      if (generation !== incidentsGeneration) return;
+      incState.events = events;
+      incState.groups = groups;
     } catch (e) {
-      if (generation !== eventsGeneration) return;
-      evState.data = null;
-      evState.error = (e as Error).message;
+      if (generation !== incidentsGeneration) return;
+      incState.events = null;
+      incState.error = (e as Error).message;
     } finally {
-      if (generation === eventsGeneration) {
-        evState.loading = false;
-        if (view === 'events') renderContent();
-      }
-    }
-  }
-
-  let groupsGeneration = 0;
-  async function loadGroups(): Promise<void> {
-    const generation = ++groupsGeneration;
-    grState.loading = true;
-    grState.error = null;
-    if (view === 'groups') renderContent();
-    try {
-      const data = await fetchAlertGroups(state.windowPreset, grState.openOnly);
-      if (generation !== groupsGeneration) return;
-      grState.data = data;
-    } catch (e) {
-      if (generation !== groupsGeneration) return;
-      grState.data = null;
-      grState.error = (e as Error).message;
-    } finally {
-      if (generation === groupsGeneration) {
-        grState.loading = false;
-        if (view === 'groups') renderContent();
+      if (generation === incidentsGeneration) {
+        incState.loading = false;
+        if (view === 'incidents') renderContent();
       }
     }
   }
@@ -1268,7 +1268,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     const generation = ++auditGeneration;
     auState.loading = true;
     auState.error = null;
-    if (view === 'audit') renderContent();
+    if (view === 'activity') renderContent();
     try {
       const data = await fetchAudit();
       if (generation !== auditGeneration) return;
@@ -1280,31 +1280,31 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     } finally {
       if (generation === auditGeneration) {
         auState.loading = false;
-        if (view === 'audit') renderContent();
+        if (view === 'activity') renderContent();
       }
     }
   }
 
-  let familiesGeneration = 0;
-  async function loadFamilies(derived: boolean): Promise<void> {
-    const generation = ++familiesGeneration;
-    if (derived) famState.derivedLoading = true;
-    else famState.loading = true;
-    famState.error = null;
-    if (view === 'families') renderContent();
+  let relationsGeneration = 0;
+  async function loadRelations(derived: boolean): Promise<void> {
+    const generation = ++relationsGeneration;
+    if (derived) relState.derivedLoading = true;
+    else relState.loading = true;
+    relState.error = null;
+    if (view === 'relations') renderContent();
     try {
       const data = await fetchRelations(derived);
-      if (generation !== familiesGeneration) return;
-      famState.data = data;
+      if (generation !== relationsGeneration) return;
+      relState.data = data;
     } catch (e) {
-      if (generation !== familiesGeneration) return;
-      if (derived && famState.data) toast(root, 'error', (e as Error).message);
-      else famState.error = (e as Error).message;
+      if (generation !== relationsGeneration) return;
+      if (derived && relState.data) toast(root, 'error', (e as Error).message);
+      else relState.error = (e as Error).message;
     } finally {
-      if (generation === familiesGeneration) {
-        famState.loading = false;
-        famState.derivedLoading = false;
-        if (view === 'families') renderContent();
+      if (generation === relationsGeneration) {
+        relState.loading = false;
+        relState.derivedLoading = false;
+        if (view === 'relations') renderContent();
       }
     }
   }

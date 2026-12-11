@@ -302,3 +302,21 @@ through the `storage` event. Logs and the YAML/SQL editors stay on the always-da
 `--term-*` surfaces; status text uses `--st-*-text`. Sparklines (`spark.ts`)
 remember their last data and repaint on `dtk-themechange`. The token rules are in
 the design rule (`.claude/rules/design.md`).
+
+**Four places (v0.96.0, RFC 0004 phase 2a).** The header nav is **Overview ·
+Incidents · Relations · Activity** (`places.ts`); each place opens with an `<h1>` and
+one purpose sentence (`buildPlaceHeading`). The place lives in `?view=` and the old
+names (`metrics` / `events` / `groups` / `families` / `audit`) open their replacement
+(`placeFromQuery`), so old links work; Relations keeps its tab in `?tab=`, Incidents
+its blip toggle in `?blips=1`. **Incidents** (`incidents.ts`) merges the old Events and
+Groups views: one day-grouped table (status, what broke with each member's deviation,
+started, lasted, sent) whose rows open in place into three numbered sections (how far
+each metric moved, what happened in order — steps with a *why* line, built from the
+event detail plus its alert groups —, unusual at the same time). **Relations**
+(`relations.ts`) is the rebuilt Families view, as tabs (lineage rule). **Activity**
+(`activity.ts`) shows running jobs, the finished jobs (a local `dtk ui` keeps them in
+memory for the session) and, with `canAudit`, the audit log; it polls `/api/jobs`
+while open. Activity is hidden when the viewer can neither run nor audit. The range
+pills hide on Relations and Activity, which don't read the window. Content is
+`max-width: 1280px`. Still to come (RFC 0004): the time range control (2b), the
+incident page with the deviation chart (2c), the metric page (phase 3).

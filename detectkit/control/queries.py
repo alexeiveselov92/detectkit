@@ -701,7 +701,10 @@ def _mark_groups(base: dict[str, Any], event: Any, groups: list[dict[str, Any]])
     """Add ``alert_groups`` when the event was delivered as an alert group (phase 4c)."""
     if not groups:
         return
-    ids = groups_for_event(groups, {m["metric"] for m in event.members}, event.start, event.end)
+    # An open event's last point precedes the alert sent about it (the run comes
+    # after the data), so it lasts until now for this match.
+    end = now_utc_naive() if event.open else event.end
+    ids = groups_for_event(groups, {m["metric"] for m in event.members}, event.start, end)
     if ids:
         base["alert_groups"] = ids
 
@@ -726,7 +729,11 @@ def _event_public(event: Any, *, full: bool) -> dict[str, Any]:
     }
     if not full:
         base["members"] = [
-            {k: m[k] for k in ("metric", "role", "kind", "alerted")} for m in event.members
+            {
+                **{k: m[k] for k in ("metric", "role", "kind", "alerted", "direction")},
+                "deviation": num_or_none(m.get("deviation")),
+            }
+            for m in event.members
         ]
         base["also_anomalous"] = sorted({n["metric"] for n in event.also_anomalous})
         return base
@@ -753,10 +760,13 @@ def list_anomaly_events(
     include_unalerted: bool = False,
 ) -> dict[str, Any]:
     events, scanned = _anomaly_events(project, window, selector)
+    unalerted_hidden = 0
     if not include_unalerted:
         # An event no member alerted on is a blip the alert rule already judged
         # too small; its episodes still joined the grouping above.
-        events = [e for e in events if any(m["alerted"] for m in e.members)]
+        kept = [e for e in events if any(m["alerted"] for m in e.members)]
+        unalerted_hidden = len(events) - len(kept)
+        events = kept
     if multi_metric:
         events = [e for e in events if len({m["metric"] for m in e.members}) > 1]
     effective = clamp_limit(limit, default=_EVENTS_DEFAULT_LIMIT, hard_cap=_EVENTS_HARD_CAP)
@@ -766,6 +776,8 @@ def list_anomaly_events(
         "selector": selector,
         "metrics_scanned": scanned,
         "events_total": len(events),
+        # blips left out by include_unalerted=False, so a page can offer "show N"
+        "unalerted_hidden": unalerted_hidden,
         "returned": min(len(events), effective),
         "events": [_with_groups(e, groups, full=False) for e in events[:effective]],
     }

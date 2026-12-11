@@ -161,40 +161,68 @@ own judgment on whether what's flagged looks real. Labeling only adds a
 second, quantified read (recall/FDR) on top of that — it's the same
 eyeball-first workflow `dtk tune` supports with no incidents marked.
 
-## Events: what broke together
+## The four places
 
-The **Metrics | Events** switch in the header turns the page into a list of
-**anomaly events across metrics** for the window, newest first. It reads the same data
-as the MCP tool [`list_anomaly_events`](mcp.md#tools).
+The header has four places, each answering one question. Each opens with a heading
+and one sentence that says what it is for.
 
-**What groups metrics into one event.** An event groups the anomaly (and no-data)
+| Place | Answers |
+|---|---|
+| **Overview** | Is anything broken right now, and how did each metric behave? |
+| **Incidents** | What broke, which metrics broke together, and what was sent about it? |
+| **Relations** | Which metrics belong together, and why does that matter? |
+| **Activity** | What ran from here, and who changed what? |
+
+The place is kept in the address (`?view=incidents`, `?view=relations`,
+`?view=activity`), so a reload or a shared link opens the same one. Links made before
+v0.96.0 still work: `?view=events` and `?view=groups` open Incidents,
+`?view=families` opens Relations and `?view=audit` opens Activity.
+
+## Incidents: what broke together
+
+**Incidents** lists the window's anomaly events across metrics as one table grouped by
+day, newest first. An *incident* is the page's word for an anomaly event: the MCP tool
+[`list_anomaly_events`](mcp.md#tools) and the API keep the name *event*.
+
+**What groups metrics into one incident.** An incident groups the anomaly (and no-data)
 streaks of metrics that overlap in time **and** are related by structure:
 - a declared [`lineage`](configuration-metrics.md#lineage-object-optional) family: a
   total and its slices, or a ratio and its parts;
 - or a source table their SQL shares;
-- or, with [`correlation.learned_links`](configuration.md#correlation-object-optional) on, a link [`dtk correlate`](../reference/cli.md#dtk-correlate) learned, shown as "learned link: B broke with A in N% of its episodes, X× chance".
+- or, with [`correlation.learned_links`](configuration.md#correlation-object-optional)
+  on, a link [`dtk correlate`](../reference/cli.md#dtk-correlate) learned.
 
-**Each row** shows:
-- when it happened and how long it lasted;
-- the **headline** metric, which is the family's total when the total is in the event;
-- the other members, each with its role (`slice`, `sibling`, `same source`, …) and a
-  red dot when it actually alerted;
-- how many other metrics were **also anomalous** at the same time;
-- **✉ one alert group** when, with [alert grouping](alerting.md#incidents-across-runs)
-  on, the event reached a channel as one grouped incident (the MCP tool
-  [`get_alert_group`](mcp.md#tools) shows it).
+Metrics that were merely anomalous at the same moment are not merged: being anomalous
+together is not proof of one cause, and on a growing project merging on time alone
+welds unrelated things together.
 
-Those last metrics are not merged into the event: being anomalous at the same moment
-is not proof of one cause. On a growing project, merging on time alone welds
-unrelated things together.
+**Each row** has five columns:
+- **Status**: *Still going*, *Over*, or *No alert* for a blip;
+- **What broke**: the headline metric (the family's total when the total is in it), how
+  many related metrics broke with it, and each member with its deviation from its own
+  expected value (`orders__eu −37%`);
+- **Started** and **Lasted** (to the newest point, "so far" while it is still going);
+- **Sent**: what reached a channel. With
+  [alert grouping](alerting.md#incidents-across-runs) on, a family that alerted together
+  reads "one message to *channel* for N metrics" (the MCP tool
+  [`get_alert_group`](mcp.md#tools) shows the group). Otherwise it reads "one alert" or
+  "N alerts, one per metric".
 
-**Click a row** to expand it:
-- each member's streak, its deviation from the expected band, and for a slice its
-  share of the total's move, which tells which slice the event lives in;
-- why the members are one event;
-- the "also anomalous" metrics, each with a link to its own event.
+By default only incidents where some metric alerted are listed. A checkbox shows how
+many blips the alert rules judged too small, and adds them (`?blips=1` keeps it on).
 
-Click any metric name to open its usual detail view.
+**Click a row** to open it in place, in three numbered sections:
+1. **How far each metric moved**: each member's move off its expected value, its role
+   (the total, a slice, reads the same table, …), its span, whether it alerted, and for
+   a slice its share of the total's move, which tells which slice the incident lives in.
+2. **What happened, in order**: one line per step, with a second line that says why.
+   A member broke; another joined (and the relation that joined it); the alert went out
+   (and whether grouping made it one message); it is still out of range and no new
+   message is sent.
+3. **Unusual at the same time, but not part of it**: the metrics anomalous in the same
+   window with no connection to these, each with a link to its own incident.
+
+Click any metric name to open its detail view.
 
 **Scopes.** On a large project, set
 [`correlation.scope_tags`](configuration.md#correlation-object-optional) so same-source
@@ -212,63 +240,59 @@ chart to the event. A metric with no shared event shows no section. The same sec
 appears in `dtk serve`'s report and web view; `dtk run --report` has no project-wide
 view, so its report is unchanged.
 
-**Filters.**
-- By default only events where some metric alerted are listed. **Include unalerted**
-  adds the smaller blips the alert rules judged too small.
-- **Several metrics only** keeps the events that span more than one metric.
-- `?view=events` in the address opens the page on this view.
+## Relations: which metrics belong together
 
-## Groups: the grouped alerts
+**Relations** shows every way detectkit relates two metrics, one tab per kind of
+connection, each with its count:
 
-With [alert grouping](alerting.md#incidents-across-runs) on
-(`correlation.alert_grouping`), a family whose metrics alert together sends one message
-and follows it across runs. The **Groups** view lists these alert groups for the
-window, newest first. It reads the same data as the MCP tool
-[`list_alert_groups`](mcp.md#tools).
+- **Families**: the declared [`lineage`](configuration-metrics.md#lineage-object-optional).
+  The families are listed on the left, each with its number of slices, how many members
+  are alerting, and how many undeclared slices were found for it. The selected family is
+  on the right as a tree: the total, its slices with their filter from coarse to fine,
+  and the ratios built on it, each with its live status.
+- **Same table**: tables that two or more metrics read, found in their SQL. A table
+  whose readers are all one family is not repeated. A table most metrics read (a
+  calendar, a users dimension) relates nobody and is named on one quiet line.
+- **Broke together**: the links [`dtk correlate`](../reference/cli.md#dtk-correlate)
+  learned from history, one sentence each: "When A breaks → B breaks too, in 6 of 8
+  incidents, 4.0× chance".
+- **Not connected**: metrics nothing joins to any other, with how to connect one.
 
-**Each row** shows:
-- when the group opened, and when it closed or that it is still open;
-- the lead metric, the family, how many metrics it holds and how many are still
-  anomalous;
-- the channel it was sent to.
+Under the tabs, one line says where the selected kind comes from and what it does in
+**this** project, as Yes/No chips read from the config:
 
-**Click a row** to see each member's first alert, last alert and recovery. Click a
-metric to open its detail. **Open only** hides the closed groups. Without alert
-grouping the view is empty and says how to turn it on. `?view=groups` opens the page
-on this view.
+| Kind | One incident | One alert message | Shown as related |
+|---|---|---|---|
+| Families | Yes | Yes with `correlation.alert_grouping` | Yes |
+| Same table | Yes | No | Yes |
+| Broke together | Yes with `correlation.learned_links` | No | Yes |
 
-## Families: how the metrics relate
+**Look for undeclared slices** on the tab bar runs the 30-day "looks derived" check
+(the same check as `dtk lineage check`; it reads every metric's data, so it runs only on
+request). A finding appears as a dashed row inside the family it would join, with why
+it looks like a slice. Confirm it by declaring `lineage` on the metric, or list the pair
+in `correlation.independent`. A pair outside any family appears under **Not connected**.
 
-The **Families** view is the project's map: every way detectkit relates two metrics,
-on one page. It starts with the links you declared and goes on to the ones it finds
-by itself.
-
-1. **Families (declared lineage).** Each measure with its total, its slices from coarse
-   to fine, and the ratios built on it, from each metric's
-   [`lineage`](configuration-metrics.md#lineage-object-optional). Only these links fold
-   alerts into one grouped message.
-2. **Read the same table.** Tables that two or more metrics read, found in their SQL.
-   This is automatic. Their anomalies at the same time join one event. A table whose
-   readers are all one declared family is not repeated, and a table most metrics read
-   (a calendar, a users dimension) is listed apart and relates nobody.
-3. **Break together.** The links [`dtk correlate`](../reference/cli.md#dtk-correlate)
-   learned from history: "B broke with A in N% of its episodes, X× chance". This is
-   automatic too. They join events only with
-   [`correlation.learned_links`](configuration.md#correlation-object-optional) on, and
-   never fold alerts.
-4. **Looks derived, not declared.** On request (**Check the last 30 days**, which reads
-   every metric's data), the pairs whose numbers behave like a total and its slice but
-   declare no lineage: the same check as `dtk lineage check`. Confirm a pair by
-   declaring `lineage` on both, or mark it unrelated in `correlation.independent`.
-5. **No lineage.** The metrics that declare none.
-
-Every metric chip carries a dot with the metric's current status and opens its detail.
-`?view=families` opens the page on this view.
+Every metric carries a dot with its current status and opens its detail.
+`?view=relations&tab=tables` opens the page on one tab.
 
 **In a metric's detail view**, a **Related** strip under the header lists the same
 links for that one metric: its family (its total, wider or narrower slices, sibling
 slices, ratios), the metrics on its tables, the learned links, and the pairs that
 look derived. Click a metric to open it. A metric with no relations shows no strip.
+
+## Activity: what ran, and who changed what
+
+**Activity** shows, top to bottom:
+- **Running now**: the jobs in progress, with **Follow log**, **Stop** and, for a
+  tune job, **Open tuner**;
+- **What ran**: the finished jobs, newest first, with the result (and exit code on a
+  failure) and how long each took. `dtk ui` keeps them in memory, so the list covers
+  this session's jobs only. Runs from a scheduler or a terminal are not listed;
+- **Who changed what** (on [`dtk serve`](hosted-platform.md) with writes, for operators
+  and up): the audit log of every write action, refused and failed ones included.
+
+The header's jobs chip still opens the quick jobs drawer.
 
 ## Light and dark
 

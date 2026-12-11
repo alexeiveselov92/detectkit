@@ -275,8 +275,13 @@ def test_list_and_get_anomaly_events(tmp_path: Path) -> None:
         "orders__eu": "slice",
     }
     assert family["also_anomalous"] == ["signups"]
+    # the list carries each member's move, so a page can show it without the detail
+    eu = next(m for m in family["members"] if m["metric"] == "orders__eu")
+    assert eu["deviation"] == pytest.approx(-0.6) and eu["direction"] == "down"
     assert list_anomaly_events(h, "all", multi_metric=True)["events_total"] == 1
     assert list_anomaly_events(h, "all", include_unalerted=True)["events_total"] == 2
+    assert listing["unalerted_hidden"] == 0
+    assert list_anomaly_events(h, "all", include_unalerted=True)["unalerted_hidden"] == 0
 
     full = get_anomaly_event(h, family["id"], "all")
     assert full["start"] == "2026-01-01T01:40:00Z" and full["end"] == "2026-01-01T02:10:00Z"

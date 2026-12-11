@@ -7,6 +7,11 @@ therefore the same as over MCP. Two reads that need the platform ride along as
 ``GET``: the config store's view of a metric (``…/config-source``, the
 ``base_digest`` a change proposal needs) and the audit log (``…/audit``, operator).
 
+``…/jobs/{id}/stop`` stops a job (its starter as an editor, anyone else as an
+operator). ``…/drafts/parse``, ``…/drafts/osi-inspect`` and ``…/drafts/osi-import`` are
+the metric editor's helpers: they change nothing, so they need the editor role and
+write no audit row (RFC 0001 4c·2b).
+
 A browser reaches this API through a proxy that adds the bearer to every request,
 so a cross-site page could otherwise post through the user's session. Every ``POST``
 therefore needs ``Content-Type: application/json`` (a plain HTML form can't send it
@@ -25,6 +30,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
+from detectkit.control import drafts
 from detectkit.control.actor import Actor
 from detectkit.control.errors import ForbiddenError, InvalidRequestError
 from detectkit.control.roles import Role
@@ -52,6 +58,7 @@ class WriteRoute:
     pattern: tuple[str, ...]
     fields: tuple[_Field, ...]
     run: Callable[..., dict[str, Any]]
+    raw: bool = False  # the body goes to the tool as-is; the tool validates it
 
 
 def build_write_routes() -> list[WriteRoute]:
@@ -100,6 +107,32 @@ def build_write_routes() -> list[WriteRoute]:
             (*proj, "jobs", "{job}", "proposal"),
             (),
             lambda pf, a, p, x, _b: w.propose_autotune_result(pf, a, project=p, job_id=x["job"]),
+        ),
+        WriteRoute(
+            (*proj, "jobs", "{job}", "stop"),
+            (),
+            lambda pf, a, p, x, _b: w.stop_job(pf, a, project=p, job_id=x["job"]),
+        ),
+        # The editor's helpers (RFC 0001 4c·2b): change nothing, editor role, no audit.
+        WriteRoute(
+            (*proj, "drafts", "parse"),
+            (("text", "str", None),),
+            lambda pf, a, p, _x, b: w.draft(
+                pf, a, project=p, run=lambda: drafts.parse_metric_draft(b["text"])
+            ),
+        ),
+        WriteRoute(
+            (*proj, "drafts", "osi-inspect"),
+            (("text", "str", None),),
+            lambda pf, a, p, _x, b: w.draft(
+                pf, a, project=p, run=lambda: drafts.osi_inspect(b["text"])
+            ),
+        ),
+        WriteRoute(
+            (*proj, "drafts", "osi-import"),
+            (),
+            lambda pf, a, p, _x, b: w.draft(pf, a, project=p, run=lambda: drafts.osi_import(b)),
+            raw=True,
         ),
         WriteRoute(
             (*proj, "unlock", "preview"),
@@ -233,6 +266,8 @@ def parse_body(route: WriteRoute, raw: bytes) -> dict[str, Any]:
         raise InvalidRequestError(f"the body is not valid JSON: {exc}") from None
     if not isinstance(data, dict):
         raise InvalidRequestError("the body must be a JSON object")
+    if route.raw:
+        return data
     allowed = {name for name, _k, _d in route.fields}
     unknown = sorted(set(data) - allowed)
     if unknown:

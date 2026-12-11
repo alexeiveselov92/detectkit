@@ -2,8 +2,9 @@
 
 ``dtk serve`` serves the ``dtk ui`` frontend — the same committed bundle — in its
 *platform* mode: the page reads ``/api/v1`` instead of the local ``dtk ui``
-routes, switches between projects, and offers no write action (writes reach the
-web in phase 4c). One page per project, so a link names what it shows::
+routes and switches between projects. With ``--enable-writes`` the viewer's role
+turns actions on (phase 4c·2); with ``--config-writes`` the editor saves through
+the config store (a pull request, or the file in place). One page per project, so a link names what it shows::
 
     GET /ui                -> 307 to the first project's page
     GET /ui/{project}      the overview + detail for one project (?window= presets)
@@ -79,6 +80,12 @@ def boot_payload(
         # --enable-writes: the viewer's role decides which actions the page shows
         # (RFC 0001 4c·2). The server checks the role again on every action.
         payload["platform"]["writes"] = writes
+        if writes.get("config_writes") and handle.profiles_config is not None:
+            # The editor's pickers (4c·2b): channel names + types, profile names.
+            # Never a channel's config: webhook URLs and tokens stay on the server.
+            from detectkit.control.drafts import build_form_meta  # noqa: PLC0415
+
+            payload["form_meta"] = build_form_meta(handle.profiles_config)
     if overview:
         # The cache is on: the page reads every row in one request (…/overview),
         # then only the changes (?since=) — RFC 0001 4b·2. Off, the payload is as before.

@@ -179,3 +179,24 @@ def osi_import(payload: dict[str, Any]) -> dict[str, Any]:
         "target": result.target,
         "warnings": result.warnings,
     }
+
+
+def build_form_meta(profiles_config: Any) -> dict[str, Any]:
+    """The Builder form's non-secret seed data: channel names/types + profile names.
+
+    Deliberately drops each alert channel's *config* — webhook URLs, bot
+    tokens, SMTP credentials, and everything else under ``alert_channels.<name>``
+    besides ``type`` are secrets that must never reach the browser; only the
+    channel's ``name`` (for the multi-select) and ``type`` (shown as a muted
+    suffix) are safe to ship. Channels and profiles are name-sorted so the
+    payload — and the rendered ``<select>``s — don't depend on YAML key order.
+    """
+    channels = [
+        {"name": name, "type": str(cfg.get("type", ""))}
+        for name, cfg in sorted(profiles_config.alert_channels.items())
+    ]
+    return {
+        "channels": channels,
+        "profiles": sorted(profiles_config.profiles),
+        "default_profile": profiles_config.default_profile,
+    }

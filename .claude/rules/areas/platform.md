@@ -223,8 +223,25 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   without one). `ui.ts` ranks it (`reader 0 < editor 1 < operator 2 < admin 3`; local
   `dtk ui` = 3): `canRun` shows the Run pipeline panel, jobs chip and row Run;
   `canUnlock` shows Unlock and enables the alert step (`alertBlocked` otherwise);
-  `canClean` passes the detail's clean callbacks. Autotune, the flags, Stop, tune and
-  the editor stay local-only (callbacks omitted). `api.ts` adapters switch on
+  `canClean` passes the detail's clean callbacks. Autotune, the flags and tune stay
+  local-only (callbacks omitted).
+- **The page's config side** (phase 4c·2b, v0.88.0). With `--config-writes` the boot
+  payload also carries `form_meta` (`control/drafts.build_form_meta`, moved there from
+  `ui/server.py`, which re-exports it: channel names + types and profile names, never
+  a channel's config). `ui.ts`: `canEdit` (editor + config mode) shows New metric and
+  row Edit, `canDelete` (admin) the editor's Delete, `canAudit` (operator) the Audit
+  view (`audit.ts` over `GET …/audit`); the editor seed's `proposal` (`pr`/`local`)
+  relabels Save and the delete text. `api.ts` adapters: `fetchMetricSource` →
+  `config-source` + a `drafts/parse` for the Builder seed; create/update →
+  `proposals` / `metrics/{m}/proposals` (`base_digest`); delete → preview + confirm;
+  a `pull_request` in the result means nothing changed, so the page re-reads nothing
+  and starts no next-steps. The drafts routes (`drafts/parse`, `drafts/osi-inspect`,
+  `drafts/osi-import`) go through `write_tools.draft`: editor role, **no audit row**
+  (nothing happens), any non-control failure becomes a 400. `stop_job` is a write tool
+  (`destroys` annotation) and `POST …/jobs/{id}/stop`: the starter (`job_view`'s
+  `actor`, live jobs read it from `rt.tracked`) needs editor, anyone else operator; a
+  job this replica holds no process for is a `ConflictError` (409), a finished one a
+  400. The page's Stop shows for `canRun`. `api.ts` adapters switch on
   `platformApiBase`: `postRun` → `jobs/run`, `postUnlock` → preview + confirm,
   `fetchCleanPreview` keeps the token for `postClean`, `fetchJobs` / `fetchJobDetail`
   map `/jobs` rows (the log is the last 200 lines, paged by position).

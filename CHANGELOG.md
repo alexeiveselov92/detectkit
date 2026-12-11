@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.88.0] - 2026-12-11
+
+### Added
+- **The platform page edits configs** (`dtk serve --enable-writes --config-writes`,
+  RFC 0001 phase 4c·2b). An editor gets New metric and Edit on `/ui/{project}`: the
+  same editor as `dtk ui`, Builder and YAML tabs, with live validation and the
+  channel and profile pickers. Saving goes through the config store: in `pr` mode the
+  button reads **Propose change** and opens a pull request (nothing changes until it
+  is merged); in `local` mode the file is written in place. Delete is admin-only.
+- **Stop a job** from the page, `POST …/jobs/{id}/stop`, or the new MCP write tool
+  `stop_job`. The person who started the job may stop it as an editor; anyone else's
+  job needs the operator role. A job running on another server replica is refused
+  with a 409.
+- **An Audit tab** on the platform page for operators: the newest actions on the
+  project, refused and failed ones included.
+- `POST …/drafts/parse`, `…/drafts/osi-inspect` and `…/drafts/osi-import` under
+  `/api/v1`: the editor's helpers. They change nothing, need the editor role and
+  write no audit row.
+
+### Changed
+- `get_job` on a job running on this replica now names who started it (`actor`), as
+  it already did for persisted jobs.
+
 ## [0.87.1] - 2026-12-11
 
 ### Fixed

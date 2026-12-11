@@ -8,7 +8,9 @@
 // mirrors dtk tune's `_reply_error`), so failures surface the server's exact
 // message text via `Error.message` for the caller to toast.
 
+import type { AuditResponse } from './audit';
 import type {
+  BootMetric,
   AutotuneRequest,
   EventDetail,
   EventsListResponse,
@@ -313,7 +315,11 @@ export async function postClean(req: CleanRequest): Promise<JobIdResponse> {
   return apiPost<JobIdResponse>('/api/clean', req);
 }
 
-export function postStopJob(id: string): Promise<OkResponse> {
+export async function postStopJob(id: string): Promise<OkResponse> {
+  if (platformApiBase !== null) {
+    await platformPost<unknown>(`/jobs/${encodeURIComponent(id)}/stop`, {});
+    return { ok: true };
+  }
   return apiPost<OkResponse>(`/api/job/${encodeURIComponent(id)}/stop`, {});
 }
 
@@ -324,21 +330,108 @@ export function fetchMetricsList(): Promise<MetricsListResponse> {
   return apiGet<MetricsListResponse>('/api/metrics');
 }
 
+// On the platform (RFC 0001 4c·2b) every config change goes through the config store:
+// a pull request in `pr` mode (nothing is live until it is merged), the file in place in
+// `local` mode. The adapters below keep the editor's contract.
+
+interface PlatformSubmit {
+  mode: string;
+  pull_request?: string | null;
+  summary?: string;
+  name?: string;
+  file?: string;
+  renamed_from?: string | null;
+  note?: string | null;
+}
+
+/** The metric list as the boot payload shapes it, re-read after a change. */
+async function platformMetricsList(): Promise<BootMetric[]> {
+  const res = await platformGet<{ metrics: BootMetric[] }>('/metrics');
+  return res.metrics.map((m) => ({
+    name: m.name,
+    dir: m.dir,
+    file: m.file,
+    tags: m.tags,
+    interval_seconds: m.interval_seconds,
+    enabled: m.enabled,
+  }));
+}
+
+async function fromPlatformSubmit(name: string, res: PlatformSubmit): Promise<MetricMutationResponse> {
+  const pr = res.pull_request ?? null;
+  return {
+    name: res.name ?? name,
+    file: res.file,
+    renamed_from: res.renamed_from ?? null,
+    note: pr ? null : (res.note ?? null),
+    pull_request: pr,
+    metrics: await platformMetricsList(),
+  };
+}
+
 /** One metric's raw YAML text, for the editor overlay. */
-export function fetchMetricSource(name: string): Promise<MetricSourceResponse> {
+export async function fetchMetricSource(name: string): Promise<MetricSourceResponse> {
+  if (platformApiBase !== null) {
+    const src = await platformGet<{ metric: string; path: string; text: string; digest: string }>(
+      `/metrics/${encodeURIComponent(name)}/config-source`,
+    );
+    let data: Record<string, unknown> | null = null;
+    let parseError: string | null = null;
+    try {
+      data = (await postMetricParse(src.text)).data;
+    } catch (e) {
+      parseError = (e as Error).message;
+    }
+    const slash = src.path.lastIndexOf('/');
+    return {
+      name: src.metric,
+      dir: slash > 0 ? src.path.slice(0, slash) : '',
+      file: src.path,
+      text: src.text,
+      digest: src.digest,
+      data,
+      parse_error: parseError,
+    };
+  }
   return apiGet<MetricSourceResponse>(`/api/metric-source/${encodeURIComponent(name)}`);
 }
 
-export function postMetricCreate(req: MetricCreateRequest): Promise<MetricMutationResponse> {
+export async function postMetricCreate(req: MetricCreateRequest): Promise<MetricMutationResponse> {
+  if (platformApiBase !== null) {
+    const res = await platformPost<PlatformSubmit>('/proposals', {
+      yaml: req.text,
+      folder: req.folder ?? '',
+    });
+    return fromPlatformSubmit('', res);
+  }
   return apiPost<MetricMutationResponse>('/api/metric-create', req);
 }
 
-export function postMetricUpdate(name: string, req: MetricUpdateRequest): Promise<MetricMutationResponse> {
+export async function postMetricUpdate(
+  name: string,
+  req: MetricUpdateRequest,
+): Promise<MetricMutationResponse> {
+  if (platformApiBase !== null) {
+    const res = await platformPost<PlatformSubmit>(`/metrics/${encodeURIComponent(name)}/proposals`, {
+      yaml: req.text,
+      base_digest: req.digest ?? '',
+    });
+    return fromPlatformSubmit(name, res);
+  }
   return apiPost<MetricMutationResponse>(`/api/metric/${encodeURIComponent(name)}/update`, req);
 }
 
 /** Builds the required `{confirm: name}` body itself — the server refuses a delete without it. */
-export function postMetricDelete(name: string): Promise<MetricMutationResponse> {
+export async function postMetricDelete(name: string): Promise<MetricMutationResponse> {
+  if (platformApiBase !== null) {
+    // The editor already asked the person to confirm; the token binds it to them.
+    const m = encodeURIComponent(name);
+    const preview = await platformPost<{ confirmation: string }>(`/metrics/${m}/delete/preview`, {});
+    const res = await platformPost<PlatformSubmit>(`/metrics/${m}/delete`, {
+      confirmation: preview.confirmation,
+    });
+    return fromPlatformSubmit(name, res);
+  }
   return apiPost<MetricMutationResponse>(`/api/metric/${encodeURIComponent(name)}/delete`, {
     confirm: name,
   });
@@ -348,16 +441,19 @@ export function postMetricDelete(name: string): Promise<MetricMutationResponse> 
 
 /** Validate raw metric YAML text and get back its parsed mapping (the Builder tab's seed). */
 export function postMetricParse(text: string): Promise<MetricParseResponse> {
+  if (platformApiBase !== null) return platformPost<MetricParseResponse>('/drafts/parse', { text });
   return apiPost<MetricParseResponse>('/api/metric-parse', { text });
 }
 
 /** Inspect a pasted OSI semantic model document: models -> their metric/dataset names. */
 export function postOsiInspect(text: string): Promise<OsiInspectResponse> {
+  if (platformApiBase !== null) return platformPost<OsiInspectResponse>('/drafts/osi-inspect', { text });
   return apiPost<OsiInspectResponse>('/api/osi-inspect', { text });
 }
 
 /** Compile one OSI model metric into a native metric scaffold (query + seeded fields). */
 export function postOsiImport(req: OsiImportRequest): Promise<OsiImportResponse> {
+  if (platformApiBase !== null) return platformPost<OsiImportResponse>('/drafts/osi-import', req);
   return apiPost<OsiImportResponse>('/api/osi-import', req);
 }
 
@@ -406,6 +502,11 @@ export async function fetchAlertGroups(windowPreset: string, openOnly: boolean):
     return platformGet<AlertGroupsResponse>('/alert-groups', { ...params, limit: '200' });
   }
   return apiGet<AlertGroupsResponse>('/api/alert-groups', params);
+}
+
+/** The platform's audit log, newest first (operator and up; `dtk serve --enable-writes`). */
+export function fetchAudit(limit = 300): Promise<AuditResponse> {
+  return platformGet<AuditResponse>('/audit', { limit: String(limit) });
 }
 
 /** One event in full (members, edges, neighbours). Use the listing's window. */

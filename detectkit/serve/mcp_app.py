@@ -105,7 +105,7 @@ def build_hosted_mcp(
             + (
                 " Write tools (run_pipeline, run_autotune, unlock, clean) start jobs and "
                 "need a role; unlock and clean take two steps (preview_* first). Poll "
-                "get_job for a job's outcome. No tool sends an alert itself."
+                "get_job for a job's outcome; stop_job stops one. No tool sends an alert itself."
                 + (
                     " Config changes are proposals: read get_metric_source, then "
                     "propose_metric_change with its digest."
@@ -438,6 +438,12 @@ def _register_write_tools(
             "list_jobs", ctx, lambda _a: w.list_jobs(platform, project=project, limit=limit)
         )
 
+    @server.tool(description=WRITE_DESCRIPTIONS["stop_job"], annotations=destroys)
+    async def stop_job(ctx: Context, job_id: str, project: str | None = None) -> dict[str, Any]:
+        return await act(
+            "stop_job", ctx, lambda a: w.stop_job(platform, a, project=project, job_id=job_id)
+        )
+
     @server.tool(description=WRITE_DESCRIPTIONS["preview_unlock"], annotations=previews)
     async def preview_unlock(
         ctx: Context, select: str, project: str | None = None
@@ -658,6 +664,14 @@ WRITE_DESCRIPTIONS: dict[str, str] = {
         Each entry: ``job_id``, kind, label, who started it, status, exit code and
         timestamps. ``limit`` defaults to 20 (cap 100). ``project`` as in the read
         tools.
+        """,
+    "stop_job": """Stop a running job (terminate, then kill after a short grace period).
+
+        The person who started the job may stop it as an editor; stopping someone
+        else's job needs the operator role. A job runs on the server replica that
+        started it, and only that replica can stop it: elsewhere the call is refused
+        with a conflict. A load or detect step stopped midway resumes from its last
+        saved point on the next run. ``project`` as in the read tools.
         """,
     "preview_unlock": """Step 1 of 2 for ``unlock``: show which pipeline locks it would clear.
 

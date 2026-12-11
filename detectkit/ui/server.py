@@ -40,6 +40,7 @@ from detectkit import __version__
 from detectkit.control import actions, drafts, queries
 from detectkit.control.actions import DEFAULT_TUNE_URL_TIMEOUT
 from detectkit.control.actor import Actor
+from detectkit.control.drafts import build_form_meta  # noqa: F401 - re-exported for dtk ui
 from detectkit.control.errors import ControlError
 from detectkit.control.jobs import JobManager
 from detectkit.control.overview import ALL_WINDOW_PRESETS
@@ -398,27 +399,6 @@ def _json_default(o: Any) -> Any:
     if isinstance(o, np.ndarray):
         return o.tolist()
     raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
-
-
-def build_form_meta(profiles_config: ProfilesConfig) -> dict[str, Any]:
-    """The Builder form's non-secret seed data: channel names/types + profile names.
-
-    Deliberately drops each alert channel's *config* — webhook URLs, bot
-    tokens, SMTP credentials, and everything else under ``alert_channels.<name>``
-    besides ``type`` are secrets that must never reach the browser; only the
-    channel's ``name`` (for the multi-select) and ``type`` (shown as a muted
-    suffix) are safe to ship. Channels and profiles are name-sorted so the
-    payload — and the rendered ``<select>``s — don't depend on YAML key order.
-    """
-    channels = [
-        {"name": name, "type": str(cfg.get("type", ""))}
-        for name, cfg in sorted(profiles_config.alert_channels.items())
-    ]
-    return {
-        "channels": channels,
-        "profiles": sorted(profiles_config.profiles),
-        "default_profile": profiles_config.default_profile,
-    }
 
 
 _EMPTY_FORM_META: dict[str, Any] = {"channels": [], "profiles": [], "default_profile": None}

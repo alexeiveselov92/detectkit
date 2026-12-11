@@ -33,10 +33,12 @@ import {
   usePlatformApi,
   fetchEvent,
   fetchAlertGroups,
+  fetchAudit,
   fetchEvents,
   fetchRelated,
   fetchRelations,
 } from './api';
+import { buildAuditView, type AuditViewState } from './audit';
 import { buildFamiliesView, type FamiliesViewState } from './families';
 import { buildGroupsView, type GroupsViewState } from './groups';
 import { buildEventsView } from './events';
@@ -127,6 +129,12 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   const canRun = rank >= 1;
   const canUnlock = rank >= 2;
   const canClean = rank >= 3;
+  // Config changes (4c·2b): with --config-writes an editor saves through the store, a
+  // pull request in `pr` mode. Delete stays admin-only, the audit view operator and up.
+  const configMode = writable ? null : (platform?.writes?.config_writes ?? null);
+  const canEdit = writable || (rank >= 1 && configMode !== null);
+  const canDelete = writable || (rank >= 3 && configMode !== null);
+  const canAudit = !writable && rank >= 2;
   if (platform) usePlatformApi(platform.api_base);
 
   const state: State = {
@@ -232,22 +240,27 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   header.appendChild(headerRight);
 
   // ---- view switch: the metrics overview, or the anomaly events across them ----
-  type View = 'metrics' | 'events' | 'groups' | 'families';
-  const VIEWS: readonly View[] = ['metrics', 'events', 'groups', 'families'];
+  type View = 'metrics' | 'events' | 'groups' | 'families' | 'audit';
+  const VIEWS: readonly View[] = canAudit
+    ? ['metrics', 'events', 'groups', 'families', 'audit']
+    : ['metrics', 'events', 'groups', 'families'];
   const askedView = new URLSearchParams(location.search).get('view') as View | null;
   let view: View = askedView && VIEWS.includes(askedView) ? askedView : 'metrics';
   const grState: GroupsViewState = { data: null, loading: false, error: null, openOnly: false, expanded: new Set() };
   const famState: FamiliesViewState = { data: null, loading: false, derivedLoading: false, error: null };
+  const auState: AuditViewState = { data: null, loading: false, error: null, failuresOnly: false };
   const VIEW_TITLE: Record<View, string> = {
     metrics: 'Every metric, one row each',
     events: 'What broke, grouped across metrics by family and source table',
     groups: 'Grouped alerts: what a family sent as one message, followed across runs',
     families: 'How the metrics relate: declared families, shared tables, learned links',
+    audit: 'Who did what on this project: every write action, refused and failed ones included',
   };
   function ensureViewData(v: View): void {
     if (v === 'events' && !evState.data && !evState.loading) void loadEvents();
     if (v === 'groups' && !grState.data && !grState.loading) void loadGroups();
     if (v === 'families' && !famState.data && !famState.loading) void loadFamilies(false);
+    if (v === 'audit' && !auState.data && !auState.loading) void loadAudit();
   }
   const evState: EventsViewState = {
     data: null,
@@ -265,7 +278,9 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     ['events', 'Events'],
     ['groups', 'Groups'],
     ['families', 'Families'],
+    ['audit', 'Audit'],
   ] as const) {
+    if (!VIEWS.includes(value)) continue;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'dtk-ui-seg-btn' + (view === value ? ' on' : '');
@@ -325,6 +340,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     if (view === 'events') void loadEvents();
     if (view === 'groups') void loadGroups();
     if (view === 'families') void loadFamilies(famState.data?.looks_derived != null);
+    if (view === 'audit') void loadAudit();
     void loadOverview();
   };
   headerRight.appendChild(refreshBtn);
@@ -341,7 +357,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   newMetricBtn.className = 'dtk-ui-newbtn';
   newMetricBtn.textContent = 'New metric';
   newMetricBtn.onclick = (): void => openMetricEditorCreate();
-  if (writable) headerRight.appendChild(newMetricBtn);
+  if (canEdit) headerRight.appendChild(newMetricBtn);
 
   // Small "n/N" progress chip — visible only while the incremental per-metric
   // stats load is in flight, hidden the instant it completes.
@@ -437,6 +453,18 @@ function render(boot: BootPayload, mount: HTMLElement): void {
 
   function renderContent(): void {
     content.innerHTML = '';
+
+    if (view === 'audit') {
+      content.appendChild(
+        buildAuditView(auState, {
+          onToggleFailuresOnly: () => {
+            auState.failuresOnly = !auState.failuresOnly;
+            renderContent();
+          },
+        }),
+      );
+      return;
+    }
 
     if (view === 'groups') {
       content.appendChild(
@@ -535,9 +563,10 @@ function render(boot: BootPayload, mount: HTMLElement): void {
           onRun: (name: string) => openRunPanel(name),
           onEdit: (name: string) => void openMetricEditorEdit(name),
         }
-      : canRun
-        ? { onRun: (name: string) => openRunPanel(name) }
-        : {};
+      : {
+          ...(canRun ? { onRun: (name: string) => openRunPanel(name) } : {}),
+          ...(canEdit ? { onEdit: (name: string) => void openMetricEditorEdit(name) } : {}),
+        };
     const tableResult = buildMetricsTable(filtered, state.sort, Date.now(), {
       onOpen: openDetail,
       ...writeActions,
@@ -613,7 +642,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     }
     editorHandle = openMetricEditor(
       root,
-      { mode: 'create', text: NEW_METRIC_TEMPLATE, meta: formMeta },
+      { mode: 'create', text: NEW_METRIC_TEMPLATE, meta: formMeta, proposal: configMode },
       {
         onSaved: (res, mode) => onEditorSaved(res, mode),
         onDeleted: () => {}, // unreachable in create mode (no delete button)
@@ -652,6 +681,8 @@ function render(boot: BootPayload, mount: HTMLElement): void {
         data: src.data ?? null,
         parseError: src.parse_error ?? null,
         meta: formMeta,
+        proposal: configMode,
+        canDelete,
       },
       {
         onSaved: (res, mode) => onEditorSaved(res, mode),
@@ -664,9 +695,15 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   }
 
   function onEditorSaved(res: MetricMutationResponse, mode: EditorMode): void {
+    if (res.pull_request) {
+      // Nothing is live yet: the change waits in a pull request on the config repository.
+      toast(root, 'info', `Pull request opened: ${res.pull_request}. Nothing changes until it is merged.`);
+      if (canAudit) auState.data = null;
+      return;
+    }
     toast(root, 'info', `Metric '${res.name}' ${mode === 'create' ? 'created' : 'saved'}.`);
     if (res.note) toast(root, 'info', res.note);
-    if (mode === 'create') {
+    if (mode === 'create' && writable) {
       // Kick off the guided tail of the flow: load real data, then tune on it.
       state.nextSteps = { metric: res.name, jobId: null, phase: 'idle' };
       paintNextSteps();
@@ -683,6 +720,10 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   }
 
   function onEditorDeleted(res: MetricMutationResponse): void {
+    if (res.pull_request) {
+      toast(root, 'info', `Pull request opened to delete '${res.name}': ${res.pull_request}. It keeps running until merged.`);
+      return;
+    }
     toast(root, 'info', `Metric '${res.name}' deleted (archived).`);
     if (res.note) toast(root, 'info', res.note);
     applyMetricsList(res.metrics);
@@ -742,7 +783,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
 
   const jobsDrawer: JobsDrawerHandle = buildJobsDrawer(root, {
     onFollow: (jobId: string) => followJob(jobId),
-    onStop: writable ? (jobId: string) => void stopJob(jobId) : undefined,
+    onStop: canRun ? (jobId: string) => void stopJob(jobId) : undefined,
   });
 
   function openRunPanel(prefillSelect?: string): void {
@@ -1200,6 +1241,28 @@ function render(boot: BootPayload, mount: HTMLElement): void {
       if (generation === groupsGeneration) {
         grState.loading = false;
         if (view === 'groups') renderContent();
+      }
+    }
+  }
+
+  let auditGeneration = 0;
+  async function loadAudit(): Promise<void> {
+    const generation = ++auditGeneration;
+    auState.loading = true;
+    auState.error = null;
+    if (view === 'audit') renderContent();
+    try {
+      const data = await fetchAudit();
+      if (generation !== auditGeneration) return;
+      auState.data = data;
+    } catch (e) {
+      if (generation !== auditGeneration) return;
+      auState.data = null;
+      auState.error = (e as Error).message;
+    } finally {
+      if (generation === auditGeneration) {
+        auState.loading = false;
+        if (view === 'audit') renderContent();
       }
     }
   }

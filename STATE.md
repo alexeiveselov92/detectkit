@@ -7,7 +7,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.87.1** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.87.1`.
+- **Released: v0.88.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.88.0`.
   Each tag went on a green `main` (scripted: merge → main CI green → tag → publish → PyPI).
 - **RFC 0002 (anomaly correlation) is fully shipped**: lineage, events, learned links,
   the lint, and alert grouping within a run, across runs, and its reads.
@@ -15,7 +15,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   fields behave as before. No `detector_id` changed, and no existing `alert_config_id`
   changed.
 
-## What shipped this session (v0.77.1 – v0.87.1)
+## What shipped this session (v0.77.1 – v0.88.0)
 
 - **v0.77.1 · #200.** A run that sees no fresh detection since the last alert is no
   longer a recovery. Before, it reset the cooldown and re-alerted, or sent a false
@@ -53,6 +53,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   alert links "Open in detectkit" to `/ui/<p>?metric=<m>`; unset ⇒ no link, unchanged.
 - **v0.87.1 · flat series aren't slices.** First real-data run of the Families view:
   8 false looks-derived pairs (flat counts), now 0 (Case C-004).
+- **v0.88.0 · the platform page edits configs** (RFC 0001 4c·2b): the editor saves as a
+  proposal (PR or in place), admin Delete, `stop_job`, an Audit tab.
 
 ## How it was verified
 
@@ -69,6 +71,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 - **4c·2a:** a headless-Chromium harness (real Uvicorn, `--enable-writes`, stubbed
   jobs): the editor ran a job and its alert step was refused; anonymous was read-only;
   the admin cleaned via preview → confirm; every action was audited.
+- **4c·2b:** 6 tests + a headless harness (`--config-writes local`): the editor saved
+  (file + `.history`), stopped its job; operator saw Audit; only admin saw Delete.
 - **0.86.0:** a DuckDB demo (one family of 3, two undeclared table pairs, a spike)
   sent one grouped alert to a local webhook; headless Chromium showed the open group,
   the map and the Related strip.
@@ -80,23 +84,17 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 | Workstream | Status | Where |
 |---|---|---|
 | Real-data check: events, links, lint, grouping/incidents, detector scope on prod state | Waits on the author | private STATE |
-| RFC 0001 4c·2b the page's config side; 4d tune under `/tune/…`; 4e browser identity | Next queue | `docs/rfcs/0001-hosted-control-plane.md` |
+| RFC 0001 4d tune under `/tune/…`; 4e browser identity | Next queue | `docs/rfcs/0001-hosted-control-plane.md` |
 | RFC 0003 phase 4 · make `--engine profile` the default | Waits for real use | `docs/rfcs/0003-autotune-v2-profiles.md` |
 | #144 Trino source-only backend; #133 SQLite WAL state store | Backlog | issues |
 | Moving production state behind the gateway: **no state copy**. Reprocess on PostgreSQL with `--steps load,detect`, and switch the schedule when nothing is alerting. | Waits on the author | private STATE |
 
 ## The next step
 
-1. **RFC 0001 4c·2b: the page's config side** (list in the RFC):
-   - the editor's Save as a proposal (it needs a project-free `POST …/parse` on
-     `/api/v1` and `form_meta` in the boot payload);
-   - Delete in two steps;
-   - a job Stop route;
-   - an audit view for operators.
-2. **Prod access is wired** (a local read-only `clickhouse-prod` MCP, see the private
-   STATE) but answers only on the Pritunl `hz` profile. Then: the Families view's
-   looks-derived pairs on the production project → draft `lineage` blocks; events and groups on real
-   data.
+1. **RFC 0001 4d: the tune cockpit under `/tune/<project>/<metric>/`** (Apply and
+   Save incidents become proposals).
+2. **Production:** lineage + alert grouping are live (private STATE); watch the first
+   grouped message.
 3. Backlog when there is a gap: #144 (Trino, on the Snowflake/BigQuery seam), then #133
    (settle the SQLite schema model first).
 

@@ -9,9 +9,14 @@
 // message text via `Error.message` for the caller to toast.
 
 import type { AuditResponse } from './audit';
+import type { ReportPayload } from '../report/payload';
+import type { TunePayload } from '../report/tune/types';
 import type {
   BootMetric,
   AutotuneRequest,
+  DeviationResponse,
+  HistoryFileText,
+  MetricHistoryResponse,
   EventDetail,
   EventsListResponse,
   CleanPreviewResponse,
@@ -517,4 +522,62 @@ export async function fetchEvent(id: string, windowPreset: string): Promise<Even
     return (await res.json()) as EventDetail;
   }
   return apiGet<EventDetail>(`/api/event/${encodeURIComponent(id)}`, { window: windowPreset });
+}
+
+// ---- the metric page and the incident page (RFC 0004) -----------------------
+
+/** The report's data for the metric page's chart (wider than the range: the view is the range). */
+export async function fetchReportPayload(name: string, windowPreset: string): Promise<ReportPayload> {
+  const m = encodeURIComponent(name);
+  if (platformApiBase !== null) {
+    return platformGet<ReportPayload>(`/metrics/${m}/report-payload`, { window: windowPreset });
+  }
+  return apiGet<ReportPayload>(`/api/report/${m}`, { window: windowPreset });
+}
+
+/** The History tab: archived versions, labels files, autotune runs, the last run. */
+export async function fetchHistory(name: string): Promise<MetricHistoryResponse> {
+  const m = encodeURIComponent(name);
+  if (platformApiBase !== null) return platformGet<MetricHistoryResponse>(`/metrics/${m}/history`);
+  return apiGet<MetricHistoryResponse>(`/api/history/${m}`);
+}
+
+/** One archived file's text. */
+export async function fetchHistoryFile(name: string, file: string): Promise<HistoryFileText> {
+  const m = encodeURIComponent(name);
+  if (platformApiBase !== null) return platformGet<HistoryFileText>(`/metrics/${m}/history-file`, { file });
+  return apiGet<HistoryFileText>(`/api/history-file/${m}`, { file });
+}
+
+/** The incident page's chart: each member's gap from its expected value over time. */
+export async function fetchDeviation(id: string, windowPreset: string): Promise<DeviationResponse> {
+  if (platformApiBase !== null) {
+    return platformGet<DeviationResponse>(`/events/${encodeURIComponent(id)}/deviation`, { window: windowPreset });
+  }
+  return apiGet<DeviationResponse>(`/api/event/${encodeURIComponent(id)}/deviation`, { window: windowPreset });
+}
+
+/**
+ * The tune cockpit's payload for the Tune tab. Locally the buttons post back to
+ * `dtk ui`; on `dtk serve` the payload comes from `/tune/<p>/<m>?payload=1` with the
+ * platform's buttons for the viewer's role.
+ */
+export async function fetchTunePayload(name: string, tuneUrl: string | null): Promise<TunePayload> {
+  if (tuneUrl !== null) {
+    const res = await fetch(new URL(`${tuneUrl}?payload=1`, location.origin).toString());
+    if (!res.ok) throw await readError(res);
+    return (await res.json()) as TunePayload;
+  }
+  return apiGet<TunePayload>(`/api/tune-payload/${encodeURIComponent(name)}`);
+}
+
+/** The metric's YAML text, read-only (the Settings tab for a viewer who can't edit). */
+export async function fetchMetricText(name: string): Promise<{ text: string; file: string }> {
+  const m = encodeURIComponent(name);
+  if (platformApiBase !== null) {
+    const src = await platformGet<{ text: string; path?: string; file?: string }>(`/metrics/${m}/source`);
+    return { text: src.text, file: src.path ?? src.file ?? '' };
+  }
+  const src = await apiGet<MetricSourceResponse>(`/api/metric-source/${m}`);
+  return { text: src.text, file: src.file };
 }

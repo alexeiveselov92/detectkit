@@ -158,6 +158,10 @@ The project is always part of the path:
 | `GET /api/v1/projects/{project}/relations?derived=` | the project's metric map for the web's Relations place (no MCP tool): `families`, `unattached`, `same_source`, `shared_tables`, `learned`, `learned_links_used`, `alert_grouping`, `looks_derived` (`null` unless `derived=true`, which runs the 30-day lint), `independent` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/source` | the metric's YAML text, as written, with its `digest` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/report?window=` | the HTML report `dtk run --report` writes, plus a "Part of anomaly events with other metrics" section for the window (see [Project UI](project-ui.md#incidents-what-broke-together)) |
+| `GET /api/v1/projects/{project}/metrics/{metric}/report-payload?window=` | the same report as JSON (the metric page's Chart tab) |
+| `GET /api/v1/projects/{project}/metrics/{metric}/history` | archived YAML versions (`metrics/.history/<m>/`), labels files (`incidents/<m>/`), autotune runs and the last run (the History tab) |
+| `GET /api/v1/projects/{project}/metrics/{metric}/history-file?file=` | the text of one file from those two folders (anything else is 404) |
+| `GET /api/v1/projects/{project}/events/{event_id}/deviation?window=` | the incident page's chart: per member, the gap from its band centre over the incident plus padding, and the alert times |
 | `GET /api/v1/projects/{project}/overview?window=&since=` | every metric's `get_metric_status` row from the server's cache, or only those changed after `since` (only with `--overview-refresh`; see [Web app](#a-big-project-opens-at-once---overview-refresh)) |
 | `GET /api/v1/projects/{project}/jobs?limit=` | `list_jobs` (only with `--enable-writes`) |
 | `GET /api/v1/projects/{project}/jobs/{job_id}?tail=` | `get_job` (only with `--enable-writes`) |
@@ -219,8 +223,9 @@ report in the detail view. Every number on it comes from [`/api/v1`](#http-api-a
     written in place, as in `dtk ui`. **Delete** is offered to `admin` only.
   - `operator` and up see the audit log in **Activity**: the newest actions on this project,
     refused and failed ones included, with who, through which door, and the result.
-  - **Tune** on a row or a metric's detail opens the `dtk tune` cockpit for that
-    metric at `/tune/{project}/{metric}`, for every viewer. The knobs recompute in the
+  - **Tune** on a row opens the metric page's **Tune** tab (`/ui/{project}?metric=…&tab=tune`),
+    for every viewer; an old `/tune/{project}/{metric}` link redirects there, and
+    `/tune/{project}/{metric}?payload=1` is the cockpit's data as JSON. The knobs recompute in the
     browser over the served state, as in `dtk tune`. **Apply** is there for an `editor`
     on a server with `--config-writes`: it merges the knobs into the metric's YAML as a
     config change (**Propose change** in `pr` mode). **Save incidents** is there for

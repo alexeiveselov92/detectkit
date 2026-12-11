@@ -23,7 +23,9 @@ the handle's lock (the manager holds one connection).
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -38,7 +40,12 @@ from detectkit.control.alert_groups import (  # noqa: F401  (re-exported reads)
     groups_for_event,
     list_alert_groups,
 )
-from detectkit.control.errors import ConflictError, InvalidRequestError, NotFoundError
+from detectkit.control.describe import describe_metric
+from detectkit.control.errors import (
+    ConflictError,
+    InvalidRequestError,
+    NotFoundError,
+)
 from detectkit.control.health import summarize
 from detectkit.control.jobs import JobManager
 from detectkit.control.metric_files import text_digest
@@ -56,7 +63,7 @@ from detectkit.orchestration.task_manager._types import make_alert_config_id
 from detectkit.reporting import build_report_payload, render_report_html
 from detectkit.reporting.builder import _ms, record_from_row, replay_alert_events, resolve_window
 from detectkit.utils.datetime_utils import now_utc_naive
-from detectkit.utils.json_utils import json_loads
+from detectkit.utils.json_utils import json_dumps_sorted, json_loads
 
 _DATAPOINTS_DEFAULT_LIMIT = 1000
 _DATAPOINTS_HARD_CAP = 5000
@@ -1008,6 +1015,16 @@ def metric_entries(project: ProjectHandle) -> list[dict[str, Any]]:
                 "tags": list(config.tags) if config.tags else [],
                 "interval_seconds": config.get_interval().seconds,
                 "enabled": config.enabled,
+                "description": config.description,
+                "measure": config.lineage.measure if config.lineage is not None else None,
+                # How it is watched, in words (RFC 0004): the Overview's "Watched by"
+                # column and the metric page header read this one describer.
+                "watch": describe_metric(
+                    config,
+                    resolve_loading_delay_seconds(
+                        config.loading_delay, project.project_config.loading_delay
+                    ),
+                ),
             }
         )
     return entries
@@ -1064,6 +1081,15 @@ def report_window(window: str) -> tuple[datetime | None, datetime | None]:
 
 def metric_report_html(project: ProjectHandle, name: str, window: str) -> str:
     """The metric's self-contained HTML report — the same one ``dtk run --report`` writes."""
+    return render_report_html(metric_report_payload(project, name, window))
+
+
+def metric_report_payload(project: ProjectHandle, name: str, window: str) -> dict[str, Any]:
+    """The report's data as JSON: what the metric page's chart mounts (RFC 0004).
+
+    The same payload :func:`metric_report_html` inlines, so the page's chart and the
+    ``dtk run --report`` file are one renderer over one builder.
+    """
     _path, config = _find_or_404(project, name)
     start, end = report_window(window)
     internal = project.require_internal()
@@ -1086,7 +1112,189 @@ def metric_report_html(project: ProjectHandle, name: str, window: str) -> str:
         events = [e for e in events if e["end"] >= period["start"] and e["start"] <= period["end"]]
         if events:
             payload["events"] = events
-    return render_report_html(payload)
+    # JSON-safe for every door (NaN → null, numpy → plain): the report's own serializer
+    return json.loads(json_dumps_sorted(payload))
+
+
+def metric_history(project: ProjectHandle, name: str) -> dict[str, Any]:
+    """What happened to one metric's config and runs, newest first (the History tab).
+
+    - ``versions``: the archived files under ``metrics/.history/<metric>/`` (every
+      ``dtk tune`` Apply and ``dtk ui`` edit or delete archives the file it replaced);
+    - ``labels``: the versioned ``incidents/<metric>/`` files;
+    - ``autotune``: the recorded ``dtk autotune`` runs (empty without state);
+    - ``last_run``: when the pipeline last touched the metric (``_dtk_tasks``).
+    """
+    _path, config = _find_or_404(project, name)
+    root = project.project_root
+
+    def files(folder: Path) -> list[dict[str, Any]]:
+        if not folder.is_dir():
+            return []
+        out = []
+        for f in folder.iterdir():
+            if not f.is_file() or f.suffix not in (".yml", ".yaml"):
+                continue
+            stat = f.stat()
+            out.append(
+                {
+                    "file": f.relative_to(root).as_posix(),
+                    "name": f.name,
+                    "kind": "deleted" if f.stem.endswith("-deleted") else "version",
+                    "modified_at": to_iso(
+                        datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).replace(tzinfo=None)
+                    ),
+                    "bytes": stat.st_size,
+                }
+            )
+        return sorted(out, key=lambda e: (e["modified_at"] or "", e["name"]), reverse=True)
+
+    autotune: list[dict[str, Any]] = []
+    last_run: str | None = None
+    if project.internal is not None:
+        try:
+            autotune = get_autotune_history(project, name, limit=20)["runs"]
+        except Exception:  # noqa: BLE001 - no runs table yet reads as "no runs"
+            autotune = []
+        try:
+            with project.lock:
+                activity = project.internal.get_metric_activity()
+            last_run = to_iso(activity.get(name))
+        except Exception:  # noqa: BLE001 - a missing tasks table reads as "never ran"
+            last_run = None
+    return {
+        "metric": config.name,
+        "versions": files(root / "metrics" / ".history" / config.name),
+        "labels": files(root / "incidents" / config.name),
+        "autotune": autotune,
+        "last_run": last_run,
+    }
+
+
+def metric_history_file(project: ProjectHandle, name: str, file: str) -> dict[str, Any]:
+    """One archived version or labels file's text, for the History tab's viewer.
+
+    Only files under the metric's own ``metrics/.history/<metric>/`` or
+    ``incidents/<metric>/`` folders are served; anything else is a 404.
+    """
+    _path, config = _find_or_404(project, name)
+    root = project.project_root.resolve()
+    allowed = [
+        (root / "metrics" / ".history" / config.name).resolve(),
+        (root / "incidents" / config.name).resolve(),
+    ]
+    target = (root / file).resolve()
+    if not any(target.parent == folder for folder in allowed) or not target.is_file():
+        raise NotFoundError(f"no history file {file!r} for metric {name!r}")
+    return {"metric": config.name, "file": file, "text": target.read_text(encoding="utf-8")}
+
+
+def event_deviation(project: ProjectHandle, event_id: str, window: str = "7d") -> dict[str, Any]:
+    """How far each member of one incident moved, over time (the incident page's chart).
+
+    For every member: ``[t_ms, gap]`` points where ``gap`` is ``(value − expected) /
+    |expected|`` and *expected* is the centre of the metric's first configured band at
+    that point (``null`` where either is missing), from a little before the incident
+    to a little after it (or to now while it is open). ``alerts`` are the instants an
+    alert went out for a member, from the same replay the pipeline uses.
+    """
+    from detectkit.control.overview import (  # noqa: PLC0415
+        _configured_detector_ids,
+        _load_window_detections,
+    )
+
+    event = get_anomaly_event(project, event_id, window)
+    internal = project.require_internal()
+    start = datetime.fromisoformat(event["start"].replace("Z", ""))
+    end = datetime.fromisoformat(event["end"].replace("Z", ""))
+    configs = {c.name: c for _p, c in project.metrics}
+    intervals = [
+        configs[m["metric"]].get_interval().seconds
+        for m in event["members"]
+        if m["metric"] in configs
+    ] or [3600]
+    span = max((end - start).total_seconds(), 0.0)
+    pad = timedelta(seconds=max(3 * span, 24 * max(intervals)))
+    lo = start - pad
+    hi = (end + pad) if not event["open"] else now_utc_naive()
+    members: list[dict[str, Any]] = []
+    alerts: list[int] = []
+    for m in event["members"]:
+        config = configs.get(m["metric"])
+        if config is None:
+            continue
+        interval = config.get_interval().seconds
+        to_exclusive = hi + timedelta(seconds=interval)
+        with project.lock:
+            dp = internal.load_datapoints(config.name, lo, to_exclusive)
+            ids = _configured_detector_ids(config)
+            rows = _load_window_detections(internal, config.name, ids, lo, to_exclusive)
+        records = [record_from_row(r) for r in rows]
+        first_id = ids[0] if ids else None
+        center_at: dict[Any, float] = {}
+        for r in records:
+            if first_id is not None and getattr(r, "detector_id", None) != first_id:
+                continue
+            if r.confidence_lower is None or r.confidence_upper is None:
+                continue
+            key = np.datetime64(r.timestamp, "ms")
+            if key not in center_at:
+                center_at[key] = (float(r.confidence_lower) + float(r.confidence_upper)) / 2
+        points: list[list[Any]] = []
+        for t, v in zip(dp["timestamp"], dp["value"], strict=False):
+            key = np.datetime64(t, "ms")
+            value = num_or_none(v)
+            center = center_at.get(key)
+            gap = None
+            if value is not None and center:
+                gap = (value - center) / abs(center)
+            points.append([int(key.astype("int64")), num_or_none(gap)])
+        value_at = {
+            np.datetime64(t, "ms"): num_or_none(v)
+            for t, v in zip(dp["timestamp"], dp["value"], strict=False)
+        }
+        try:
+            replayed = replay_alert_events(
+                config,
+                internal,
+                records,
+                value_at,
+                lo,
+                hi,
+                project.project_config.name,
+                loading_delay_seconds=resolve_loading_delay_seconds(
+                    config.loading_delay, project.project_config.loading_delay
+                ),
+            )
+            floor = np.datetime64(start - timedelta(seconds=interval), "ms")
+            for _cid, ev in replayed:
+                ts = np.datetime64(ev.timestamp, "ms")
+                if ev.kind == "anomaly" and ts >= floor:
+                    alerts.append(int(ts.astype("int64")))
+        except Exception:  # noqa: BLE001 - the marker is a hint; the lines still draw
+            pass
+        members.append(
+            {
+                "metric": config.name,
+                "role": m["role"],
+                "kind": m["kind"],
+                "start": m["start"],
+                "end": m["end"],
+                "deviation": m.get("deviation"),
+                "interval_seconds": interval,
+                "points": points,
+            }
+        )
+    return {
+        "id": event["id"],
+        "from": to_iso(lo),
+        "to": to_iso(hi),
+        "start": event["start"],
+        "end": event["end"],
+        "open": event["open"],
+        "members": members,
+        "alerts": sorted(set(alerts)),
+    }
 
 
 def metric_source(project: ProjectHandle, name: str) -> dict[str, Any]:

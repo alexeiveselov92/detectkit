@@ -14,6 +14,7 @@ export function injectStyle(): void {
   --sans:'Schibsted Grotesk',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
 .dtk-tune-root{max-width:1680px;margin:0 auto;padding:12px 16px;font-family:var(--sans);color:var(--ink);
   height:100dvh;display:flex;flex-direction:column;gap:10px;overflow:hidden;}
+.dtk-tune-root.dtk-tune-embedded{max-width:none;padding:0;height:calc(100dvh - 210px);min-height:560px;}
 .dtk-tune-header{flex:0 0 auto;}
 .dtk-tune-titlerow{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;}
 .dtk-tune-title{font-size:19px;margin:0;font-weight:700;}
@@ -183,7 +184,7 @@ export function injectStyle(): void {
 .dtk-labels-btn:hover{background:var(--paper);border-color:var(--c);color:var(--c7);}
 /* Narrow viewports: drop the cockpit to a scrolling stack (chart over rail). */
 @media (max-width:900px){
-  .dtk-tune-root{height:auto;overflow:visible;}
+  .dtk-tune-root,.dtk-tune-root.dtk-tune-embedded{height:auto;min-height:0;overflow:visible;}
   .dtk-tune-cockpit{flex-direction:column;}
   .dtk-tune-rail{flex:0 0 auto;width:100%;}
   .dtk-tune-controls{overflow:visible;}

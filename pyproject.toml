@@ -147,7 +147,7 @@ exclude = ["tests*", "docs*"]
 # inlined into the self-contained tuning page by `dtk tune`.
 "detectkit.tuning" = ["assets/*.js"]
 # Pre-built project-cockpit renderer bundle, inlined into the page served by `dtk ui`.
-"detectkit.ui" = ["assets/*.js"]
+"detectkit.ui" = ["assets/*.js", "assets/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

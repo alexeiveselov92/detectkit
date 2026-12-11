@@ -11,8 +11,10 @@ tune pages, no URLs are baked in here — the client reads ``token`` from
 
 from __future__ import annotations
 
+import json
 from html import escape
 from importlib.resources import files
+from urllib.parse import quote
 
 from detectkit.reporting.theme import theme_head
 from detectkit.utils.json_utils import json_dumps_sorted
@@ -29,9 +31,15 @@ _TEMPLATE = """<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>detectkit ui — __PROJECT__</title>
 <link rel="icon" href="__FAVICON__" />
+<link rel="manifest" href="__MANIFEST__" />
+<link rel="apple-touch-icon" href="__ICON_BASE__icon-192.png" />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f1e8" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1815" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" />
@@ -58,7 +66,47 @@ def _ui_js() -> str:
     return (files("detectkit.ui") / "assets" / "ui.js").read_text(encoding="utf-8")
 
 
-def render_ui_html(payload: dict) -> str:
+def manifest_json(project: str, token: str = "", start_url: str = "./") -> str:
+    """The web app manifest (RFC 0004): installable, standalone, no service worker.
+
+    ``dtk ui`` keeps its token in the start URL so the installed app opens signed
+    in; ``dtk serve`` passes its ``/ui/<project>`` path (the gateway signs people in).
+    """
+    start = start_url
+    if token:
+        start = f"{start_url}?token={quote(token, safe='')}"
+    icon_query = f"?token={quote(token, safe='')}" if token else ""
+    return json.dumps(
+        {
+            "name": f"detectkit — {project}",
+            "short_name": "detectkit",
+            "start_url": start,
+            "scope": "./",
+            "display": "standalone",
+            "background_color": "#f5f1e8",
+            "theme_color": "#d15b36",
+            "icons": [
+                {
+                    "src": f"icon-{size}.png{icon_query}",
+                    "sizes": f"{size}x{size}",
+                    "type": "image/png",
+                    "purpose": "any",
+                }
+                for size in (192, 512)
+            ],
+        },
+        ensure_ascii=False,
+    )
+
+
+def icon_bytes(name: str) -> bytes:
+    """``icon-192.png`` / ``icon-512.png``: the install icons shipped in the wheel."""
+    if name not in ("icon-192.png", "icon-512.png"):
+        raise FileNotFoundError(name)
+    return (files("detectkit.ui") / "assets" / name).read_bytes()
+
+
+def render_ui_html(payload: dict, manifest_href: str = "", icon_base: str = "") -> str:
     """Build the self-contained UI shell HTML document for *payload*.
 
     Pure: no DB, no filesystem writes beyond reading the committed bundle. The
@@ -68,6 +116,10 @@ def render_ui_html(payload: dict) -> str:
     html = _TEMPLATE
     html = html.replace("__PROJECT__", project)
     html = html.replace("__FAVICON__", _FAVICON)
+    # The manifest and icons ride the page's own auth: dtk ui appends its token,
+    # dtk serve its gateway path. Without a href the link points nowhere harmful.
+    html = html.replace("__MANIFEST__", escape(manifest_href or "manifest.webmanifest"))
+    html = html.replace("__ICON_BASE__", escape(icon_base))
     html = html.replace("__THEME_HEAD__", theme_head())
     # "</" -> "<\/" keeps a name holding "</script>" from closing the inline script
     # (the same JSON value; the page is served to many people under `dtk serve`).

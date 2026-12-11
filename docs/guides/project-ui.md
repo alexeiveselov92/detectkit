@@ -136,7 +136,7 @@ which are noisy, which never speak.
   older, superseded detector generations are still stored (typically after a
   retune or an autotune run changed a detector's parameters). Hidden when
   there's nothing stale. It's a preview of what **Clean stale**, in that
-  metric's detail view, would remove (see below).
+  metric page, would remove (see below).
 
 ### Quality chips (only with labels)
 
@@ -156,8 +156,8 @@ shows no chip — labeling stays entirely optional.
 
 You don't need to label anything to get value out of `dtk ui`. Sort by
 **Status** (most actionable first: alerting, noisy, stale) or by **In alert**,
-click **Open** on each one
-to eyeball its chart and confidence band in the detail overlay, and use your
+open each one's page
+to eyeball its chart and confidence band on its Chart tab, and use your
 own judgment on whether what's flagged looks real. Labeling only adds a
 second, quantified read (recall/FDR) on top of that — it's the same
 eyeball-first workflow `dtk tune` supports with no incidents marked.
@@ -248,14 +248,14 @@ many blips the alert rules judged too small, and adds them (`?blips=1` keeps it 
 3. **Unusual at the same time, but not part of it**: the metrics anomalous in the same
    window with no connection to these, each with a link to its own incident.
 
-Click any metric name to open its detail view.
+Click any metric name to open its page.
 
 **Scopes.** On a large project, set
 [`correlation.scope_tags`](configuration.md#correlation-object-optional) so same-source
 edges and "also anomalous" neighbours are only sought between metrics sharing a scope
 (for example one product); declared lineage still crosses scopes.
 
-**In a metric's detail view.** The report has a section **Part of anomaly events with
+**On a metric's page.** The Chart tab has a section **Part of anomaly events with
 other metrics (N)** above the alerts list: one row per event in the page's window that
 the metric took part in, where some member alerted and at least one other metric was
 involved (as a member or an "also anomalous" neighbour). Each row shows the span (and
@@ -302,7 +302,7 @@ in `correlation.independent`. A pair outside any family appears under **Not conn
 Every metric carries a dot with its current status and opens its detail.
 `?view=relations&tab=tables` opens the page on one tab.
 
-**In a metric's detail view**, a **Related** strip under the header lists the same
+**On a metric's page**, the **Related metrics** card lists the same
 links for that one metric: its family (its total, wider or narrower slices, sibling
 slices, ratios), the metrics on its tables, the learned links, and the pairs that
 look derived. Click a metric to open it. A metric with no relations shows no strip.
@@ -325,7 +325,7 @@ The header's jobs chip still opens the quick jobs drawer.
 The UI, the Tune cockpit and every HTML report share one theme. The button at
 the right of the header cycles **Auto → Light → Dark**. **Auto** (the default)
 follows your system setting and changes with it. Your choice is remembered in the
-browser and applies to all three pages; the report in the detail overlay follows
+browser and applies to all three pages; the metric page's chart follows
 the page it opens from. Logs and the YAML/SQL editors stay dark in both themes,
 like code blocks.
 
@@ -337,14 +337,57 @@ useful once metrics are organized by team or domain. A tag strip above the
 table lets you filter to one tag at a time (or reset to **All**); untagged
 metrics group under `untagged`.
 
-## The detail view
+## The metric page
 
-Click **Open** on any row to open that metric's **existing self-contained
-HTML report** — the same one `dtk run --report` writes — in a full-screen
-overlay: values, each detector's confidence band, flagged anomalies, and the
-alerts that fired, with its own period selector. Nothing is regenerated for
-the overlay; it reads the same persisted `_dtk_*` rows the overview did.
-Close it with **Esc** or a click outside it.
+Click a metric's name to open its page. The address is `?metric=<name>` (plus
+`&tab=…`), so a reload or a shared link opens the same page, and an alert's
+`web_url` lands here. The page has five tabs:
+
+| Tab | What it holds |
+|---|---|
+| **Chart** | Now / Alerts / Time in alert / Watched by tiles, then the metric's report — values, each detector's band, the anomalies and the alerts — drawn in the page. Zooming or panning the chart moves the time range control; three times the range is loaded, so zooming out is instant. Below it: *How it is watched*, *Related metrics* and **Clean stale**. |
+| **Tune** | The `dtk tune` cockpit, in the page. Apply rewrites the metric's YAML (the previous file is archived under `metrics/.history/`), and the page re-reads it. Save incidents and Run autotune work as in the [Tuning guide](tuning.md). |
+| **Settings** | The describer's sentences, then the Builder + YAML editor (see [Managing metrics](#managing-metrics)). Viewers who can't edit see the YAML read-only. |
+| **Incidents** | The Incidents table, filtered to this metric. |
+| **History** | Archived versions of the YAML, saved incident labels, autotune runs and the last run; **View** opens any archived file. |
+
+The time range shows on Chart and Incidents; the other tabs don't read it.
+
+### Watched by
+
+The Overview's **Watched by** column says how each metric is checked in a few words
+(`mad + bounds · by hour of day`, `every 10min`). The chevron at the start of a row opens
+the same thing as sentences, one per part of the config, each with the knobs it came from:
+
+- *Expected value* — e.g. "The median of the same hour of day over the last 30 days,
+  ± 3 typical deviations."
+- *Hard limits* — `manual_bounds`, e.g. "Never below 0."
+- *Alerts when* — the first enabled alerting block, e.g. "Any detector flags it, for 2
+  points in a row."
+- *Data and delivery* — the interval, the loading delay, the channels and the cooldown.
+
+## The incident page
+
+A row in Incidents opens the incident's own page (`?incident=<id>`):
+
+1. **How far each metric fell** (or *moved*) — one line per member, as the gap from
+   that metric's own expected value (the middle of its band), so metrics on different
+   scales share one axis. The incident is shaded and the alerts that went out are marked.
+   Below it, why these metrics are in one incident.
+2. **What happened, in order** — each step with the reason it happened.
+3. **Unusual at the same time, but not part of it** — metrics that broke in the same
+   window with nothing joining them to this incident. When the incident has a family and
+   the neighbour declares no lineage, **Add to the … family** opens that metric's Settings
+   with `lineage: measure: …` already filled in; review it and save (on `dtk serve`, a
+   save opens a pull request when config changes go through one).
+
+## On a phone
+
+Under 720 px the four places move to a bottom dock, the table rows become cards, the tag
+filters scroll in one row, and every target is at least 44 px. The page respects the
+notch and the home bar (safe areas). It is installable: the page links a web manifest
+and icons, and sets `theme-color` for light and dark. On `dtk ui` the manifest and the
+start URL carry the session token; the icons need none.
 
 ## Running the pipeline from the UI
 
@@ -367,13 +410,10 @@ own; it only spawns and streams these commands.
 
 ## Launching Tune
 
-Every row has a **Tune** button that spawns `dtk tune --select <metric>
---no-open` in the background and opens its cockpit in a **new tab** once it's
-ready — you get the full interactive tuning experience described in the
-[Tuning guide](tuning.md), just launched from the overview instead of a
-terminal. Unlike `run` / `autotune` / `unlock`, **tune jobs are not mutually
-exclusive** — you can tune several metrics side by side, since each opens its
-own isolated tuning server and none of them touch the pipeline lock.
+A row's **Tune** opens the metric page on its **Tune** tab: the cockpit runs in the
+page, on the series `dtk ui` already reads, with no extra process. Apply writes the
+metric's YAML in place, exactly like `dtk tune`'s Apply. Running `dtk tune` from a
+terminal still works and is unchanged.
 
 ## Cleaning stale detector data
 
@@ -382,7 +422,7 @@ detector's parameters here) changes that detector's identity, so its old
 detections keep accumulating in the internal tables under the superseded
 `detector_id` — the same drift `dtk clean --select <metric>` is for. The
 overview's **stale chip** flags it; to act on it, open the metric and use the
-**Clean stale** button next to **Tune** in the detail overlay's header:
+**Clean stale** card on the metric page's Chart tab:
 
 1. It fetches a read-only preview — the same dry-run `dtk clean --select
    <metric>` prints — listing the superseded detector generations (with row
@@ -563,8 +603,8 @@ minted each time you start `dtk ui`.
   from melting the browser or the database, the overview's `all` preset loads
   at most ~20,000 points per metric (bounded from the most recent datapoint
   backward). Metrics with less history than that are unaffected.
-- **The detail overlay's `all` differs from the overview's.** The embedded
-  report iframe is the same one `dtk run --report` produces, so its own `all`
+- **The metric page's `all` differs from the overview's.** The Chart tab draws
+  the same report `dtk run --report` produces, so its own `all`
   period follows the report's convention — the most recent 1,500 points —
   which is a tighter cap than the overview's ~20,000-point limit used for the
   table's stats and sparkline.
@@ -572,7 +612,7 @@ minted each time you start `dtk ui`.
 ## See also
 
 - [Visualizing Results](visualizing-results.md) — the per-metric HTML report
-  and BI recipes `dtk ui`'s detail view and replay logic build on.
+  and BI recipes `dtk ui`'s metric page and replay logic build on.
 - [Tuning a Detector by Hand](tuning.md) — the cockpit `dtk ui`'s **Tune**
   button opens.
 - [Auto-tuning a Detector](autotuning.md) — the engine behind the pipeline

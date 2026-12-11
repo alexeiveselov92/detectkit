@@ -1,6 +1,6 @@
 # RFC 0004 · Web redesign: four places, one metric page, light and dark
 
-**Status:** In progress (phase 2) · **Epic:** #226 (themes) · **Cases:** —
+**Status:** Shipped v0.99.0 · **Epic:** #226 (themes) · **Cases:** —
 
 ## Problem
 
@@ -328,7 +328,7 @@ Each phase is a separate PR and release. The bundles are regenerated, and the
 
 - [x] Phase 1 — **one token source + the theme toggle** (closes #226) ✅ 2026-12-11, v0.95.0. Covers the
   report, tune and UI bundles; charts read the tokens; `design.md` is updated.
-- [ ] Phase 2 — **the four places**, in three PRs:
+- [x] Phase 2 — **the four places**, in three PRs:
   - [x] 2a — Overview, Incidents (Events + Groups merged; a row opens in place into
     the three numbered sections), Relations (rebuilt Families, as tabs with the
     effect chips; a finding sits in its family), Activity (Audit + job history); a
@@ -342,12 +342,19 @@ Each phase is a separate PR and release. The bundles are regenerated, and the
     or `<from>..<to|now>`), so a range in the past is respected at its end. The
     chart half of "one state" (dragging the chart moves the control) waits for the
     metric page in phase 3, where the chart and the control share a page.
-  - [ ] 2c — the incident page `/incidents/<id>` with the "how far each metric
-    fell" chart, the Overview "Watched by" column and its describer, and *Add to
-    this family* as a config proposal.
-- [ ] Phase 3 — **the metric page** `/m/<name>`:
-  - the report and tune renderers mounted in the page (no iframe), Settings =
-    the Builder, and History;
-  - `/tune/...` redirects, and alert `web_url` links land here.
-- [ ] Phase 4 — **phone + PWA**: the bottom dock, the filters sheet, 44 px
-  targets, safe areas, the manifest and icons, and `theme-color`.
+  - [x] 2c — the incident page with the "how far each metric fell" chart, the
+    Overview "Watched by" column and its describer, and *Add to this family*. ✅
+    2026-12-11, v0.99.0 (shipped with phases 3 and 4 in one release). The page is
+    `?incident=<id>`, not a path, for the reason in 2a. *Add to this family* opens the
+    neighbour's Settings with `lineage: measure:` prefilled; on `dtk serve` the save is
+    the editor's usual proposal.
+- [x] Phase 3 — **the metric page** ✅ 2026-12-11, v0.99.0. `?metric=<name>&tab=…`
+  (alert `web_url` links already point at `/ui/<project>?metric=<name>`). The report
+  and tune renderers are mounted in the page (no iframe); Settings = the Builder
+  inline; History = archived versions, labels, autotune runs. `/tune/{p}/{m}` 307s to
+  the Tune tab (`?payload=1` = the JSON). Zooming the chart moves the range control,
+  which closes 2b's "one state".
+- [x] Phase 4 — **phone + PWA** ✅ 2026-12-11, v0.99.0: the bottom dock, card rows,
+  44 px targets, safe areas, the manifest and icons, and `theme-color`. The filters
+  sheet became one horizontally scrolling tag row: the only filter is the tag, and a
+  sheet for one control was heavier than the row.

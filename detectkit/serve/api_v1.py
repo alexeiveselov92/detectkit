@@ -24,6 +24,10 @@ the web is multi-project — and ``GET /api/v1/projects`` lists them.
     GET /api/v1/projects/{p}/metrics/{m}/related           get_related_metrics
     GET /api/v1/projects/{p}/events                        list_anomaly_events
     GET /api/v1/projects/{p}/events/{id}                   get_anomaly_event
+    GET /api/v1/projects/{p}/events/{id}/deviation         event_deviation (the incident chart)
+    GET /api/v1/projects/{p}/metrics/{m}/report-payload    the report's data (the metric page chart)
+    GET /api/v1/projects/{p}/metrics/{m}/history           archived versions, labels, autotune runs
+    GET /api/v1/projects/{p}/metrics/{m}/history-file      one archived file's text (?file=)
     GET /api/v1/projects/{p}/alert-groups                  list_alert_groups
     GET /api/v1/projects/{p}/alert-groups/{id}             get_alert_group
     GET /api/v1/projects/{p}/relations?derived=            the metric map (web Families view)
@@ -149,6 +153,18 @@ def _metric_routes() -> list[_Route]:
             lambda h, a, p: q.metric_report_html(h, a["metric"], p["window"]),
             html=True,
         ),
+        # The metric page (RFC 0004): the report's data for the mounted chart, and History.
+        _Route(
+            (*base, "report-payload"),
+            (("window", "str", "7d"),),
+            lambda h, a, p: q.metric_report_payload(h, a["metric"], p["window"]),
+        ),
+        _Route((*base, "history"), (), lambda h, a, p: q.metric_history(h, a["metric"])),
+        _Route(
+            (*base, "history-file"),
+            (("file", "str", ""),),
+            lambda h, a, p: q.metric_history_file(h, a["metric"], p["file"]),
+        ),
     ]
 
 
@@ -245,6 +261,11 @@ def build_routes(platform: Platform | None, overview: OverviewCache | None = Non
             (*proj, "events", "{event}"),
             (("window", "str", "7d"),),
             lambda h, a, p: q.get_anomaly_event(h, a["event"], p["window"]),
+        ),
+        _Route(
+            (*proj, "events", "{event}", "deviation"),
+            (("window", "str", "7d"),),
+            lambda h, a, p: q.event_deviation(h, a["event"], p["window"]),
         ),
         _Route(
             (*proj, "alert-groups"),

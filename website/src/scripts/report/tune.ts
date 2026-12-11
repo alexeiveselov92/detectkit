@@ -68,12 +68,20 @@ declare const __DTK_WORKER_SRC__: string;
 // landing playground passes an `onState` callback (to preserve the tuned knobs
 // across a data-generator re-mount) and calls the returned `destroy()` before each
 // re-mount (to release the worker + global listeners rather than leak one per run).
-interface TuneHooks {
+export interface TuneHooks {
   onState?: (s: {
     params: DetectorParams;
     windowPoints: number | null;
     share: number | null;
   }) => void;
+  /**
+   * Mounted inside the `dtk ui` metric page's Tune tab (RFC 0004): the page owns
+   * the title and the theme toggle, so the cockpit drops its header and fills the
+   * tab instead of the whole viewport.
+   */
+  embedded?: boolean;
+  /** Called after a successful Apply wrote the file (not for a proposal). */
+  onApplied?: () => void;
 }
 
 /** The platform's answer to Run autotune: a job to poll (RFC 0001 4d). */
@@ -437,6 +445,10 @@ function render(
   );
   if (payload.description) header.appendChild(el('div', 'dtk-tune-desc', payload.description));
   root.appendChild(header);
+  if (hooks?.embedded) {
+    header.style.display = 'none';
+    root.classList.add('dtk-tune-embedded');
+  }
 
   // ---- alert-quality metrics bar (the "speedometer") -----------------------
   // Operator-facing numbers, recomputed live (real incidents / caught / alerts /
@@ -1900,6 +1912,9 @@ function render(
           }
           if (payload.apply_mode) {
             msg.textContent = 'Applied to the metric file (previous version archived). The next run uses it.';
+            // the cockpit stays open in the page: Apply again after more tuning
+            btn.disabled = false;
+            hooks?.onApplied?.();
             return;
           }
           const kept =
@@ -2249,3 +2264,6 @@ function render(
 
 // Expose the global the inlined HTML bootstrap calls (mirrors __DTK_REPORT__).
 (window as unknown as { __DTK_TUNE__: { render: typeof render } }).__DTK_TUNE__ = { render };
+
+// The `dtk ui` metric page imports the cockpit directly (its bundle defines the worker too).
+export { render as renderTune };

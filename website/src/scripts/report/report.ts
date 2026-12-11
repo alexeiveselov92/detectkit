@@ -100,8 +100,27 @@ const BAND_PALETTE = ['--clay', '--st-error', '--st-recovery', '--st-nodata'];
 // Renderer
 // ----------------------------------------------------------------------------
 
-function render(payload: ReportPayload, mount: HTMLElement): void {
+/**
+ * How the `dtk ui` metric page mounts the chart (RFC 0004). The `dtk run --report`
+ * file calls `render(payload, mount)` with none of it and is unchanged.
+ */
+export interface ReportOptions {
+  /** The page shows the title and the range: drop the header and the preset buttons. */
+  embedded?: boolean;
+  /** The view to open on, `[start, end]` ms (the page's range inside the loaded history). */
+  view?: [number, number] | null;
+  /** A zoom, pan or reset by the user settled on `[start, end]`. */
+  onView?: (start: number, end: number) => void;
+}
+
+export interface ReportHandle {
+  setView(start: number, end: number): void;
+  destroy(): void;
+}
+
+function render(payload: ReportPayload, mount: HTMLElement, opts: ReportOptions = {}): ReportHandle {
   injectStyle();
+  const abort = new AbortController();
 
   mount.classList.add(ROOT_CLASS);
   mount.innerHTML = '';
@@ -143,7 +162,7 @@ function render(payload: ReportPayload, mount: HTMLElement): void {
   if (views.length === 1) views[0].shown = true;
 
   // --- header ----------------------------------------------------------------
-  root.appendChild(buildHeader(payload));
+  if (!opts.embedded) root.appendChild(buildHeader(payload));
 
   // --- legend (only when >1 detector) ----------------------------------------
   let legendEl: HTMLElement | null = null;
@@ -173,9 +192,17 @@ function render(payload: ReportPayload, mount: HTMLElement): void {
   chartWrap.appendChild(canvas);
   root.appendChild(chartWrap);
 
-  const chart = createReportChart(canvas, payload, views, valueAt, (html) => {
-    readout.innerHTML = html;
-  });
+  const chart = createReportChart(
+    canvas,
+    payload,
+    views,
+    valueAt,
+    (html) => {
+      readout.innerHTML = html;
+    },
+    abort.signal,
+    opts.onView,
+  );
 
   // preset buttons
   const PRESETS: { label: string; ms: number | null }[] = [
@@ -184,7 +211,7 @@ function render(payload: ReportPayload, mount: HTMLElement): void {
     { label: '30d', ms: 30 * 86400 * 1000 },
     { label: 'All', ms: null },
   ];
-  for (const pr of PRESETS) {
+  for (const pr of opts.embedded ? [] : PRESETS) {
     const b = document.createElement('button');
     b.className = 'dtk-preset';
     b.textContent = pr.label;
@@ -223,6 +250,7 @@ function render(payload: ReportPayload, mount: HTMLElement): void {
 
   // --- size + resize ---------------------------------------------------------
   chart.resize();
+  if (opts.view) chart.setView(opts.view[0], opts.view[1]);
   let raf = 0;
   const onResize = (): void => {
     if (raf) return;
@@ -231,9 +259,17 @@ function render(payload: ReportPayload, mount: HTMLElement): void {
       chart.resize();
     });
   };
-  window.addEventListener('resize', onResize);
+  window.addEventListener('resize', onResize, { signal: abort.signal });
   // The canvas reads its colours off :root at paint time: repaint on a theme switch.
-  onThemeChange(() => chart.repaint());
+  const offTheme = onThemeChange(() => chart.repaint());
+  return {
+    setView: (a, b) => chart.setView(a, b),
+    destroy: (): void => {
+      abort.abort();
+      offTheme();
+      if (raf) cancelAnimationFrame(raf);
+    },
+  };
 }
 
 // ----------------------------------------------------------------------------
@@ -457,6 +493,8 @@ function createReportChart(
   views: DetectorView[],
   valueAt: Map<number, number>,
   setReadout: (html: string) => void,
+  signal?: AbortSignal,
+  onUserView?: (start: number, end: number) => void,
 ): ReportChart {
   const ctxOrNull = canvas.getContext('2d');
   if (!ctxOrNull) throw new Error('report: 2D context unavailable');
@@ -771,6 +809,14 @@ function createReportChart(
     return viewMin + clamp(fr, 0, 1) * (viewMax - viewMin);
   }
 
+  // The page hears about a user's zoom or pan once it settles, not on every frame.
+  let settle = 0;
+  function userMoved(): void {
+    if (!onUserView) return;
+    window.clearTimeout(settle);
+    settle = window.setTimeout(() => onUserView(viewMin, viewMax), 350);
+  }
+
   canvas.addEventListener(
     'wheel',
     (e) => {
@@ -780,6 +826,7 @@ function createReportChart(
       const s = clamp(cur * Math.pow(1.0015, e.deltaY), minSpan, fullSpan);
       const f = (t - viewMin) / (cur || 1);
       setView(t - f * s, t - f * s + s);
+      userMoved();
     },
     { passive: false },
   );
@@ -795,13 +842,15 @@ function createReportChart(
     const perPx = (drag.vMax - drag.vMin) / (r.width - (MARGINS.l + MARGINS.r) || 1);
     const d = (e.clientX - drag.x) * perPx;
     setView(drag.vMin - d, drag.vMax - d);
-  });
+  }, { signal });
   window.addEventListener('mouseup', () => {
     if (drag) {
+      const moved = drag.vMin !== viewMin;
       drag = null;
       canvas.style.cursor = 'crosshair';
+      if (moved) userMoved();
     }
-  });
+  }, { signal });
   canvas.addEventListener('mousemove', (e) => {
     if (drag) return;
     hoverTs = tsAtClientX(e.clientX);
@@ -814,7 +863,10 @@ function createReportChart(
       schedule();
     }
   });
-  canvas.addEventListener('dblclick', () => resetView());
+  canvas.addEventListener('dblclick', () => {
+    resetView();
+    userMoved();
+  });
   canvas.style.cursor = 'crosshair';
 
   // ---- public --------------------------------------------------------------
@@ -933,3 +985,6 @@ function injectStyle(): void {
 // ----------------------------------------------------------------------------
 
 (window as unknown as { __DTK_REPORT__: { render: typeof render } }).__DTK_REPORT__ = { render };
+
+// The `dtk ui` metric page imports the renderer directly.
+export { render as renderReport };

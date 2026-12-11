@@ -9,6 +9,9 @@
  * The geometry is the brand mark (src/assets/logo.svg) on a full-bleed clay
  * tile so it reads well when chat clients crop the avatar to a circle.
  *
+ * It also writes the web app's install icons (RFC 0004: `dtk ui` / `dtk serve`
+ * are installable as a PWA): detectkit/ui/assets/icon-{192,512}.png.
+ *
  * Run after changing the logo/brand:  node scripts/make-bot-icon.mjs
  */
 import { promises as fs } from 'node:fs';
@@ -35,3 +38,13 @@ await sharp(Buffer.from(svg), { density: 384 })
   .toFile(OUT);
 
 console.log(`wrote ${path.relative(path.resolve(here, '..'), OUT)} (${SIZE}x${SIZE})`);
+
+const ASSETS = path.resolve(here, '..', '..', 'detectkit', 'ui', 'assets');
+for (const size of [192, 512]) {
+  const out = path.join(ASSETS, `icon-${size}.png`);
+  await sharp(Buffer.from(svg), { density: 384 })
+    .resize(size, size)
+    .png({ compressionLevel: 9 })
+    .toFile(out);
+  console.log(`wrote ${path.relative(path.resolve(here, '..', '..'), out)} (${size}x${size})`);
+}

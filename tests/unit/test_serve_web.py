@@ -51,7 +51,18 @@ def test_project_page_boots_platform_mode(api) -> None:
     assert boot["project"] == "alpha"
     assert boot["initial_window"] == "30d"
     assert [m["name"] for m in boot["metrics"]] == ["orders", "signups"]
-    assert set(boot["metrics"][0]) == {"name", "dir", "file", "tags", "interval_seconds", "enabled"}
+    assert set(boot["metrics"][0]) == {
+        "name",
+        "dir",
+        "file",
+        "tags",
+        "interval_seconds",
+        "enabled",
+        "description",
+        "measure",
+        "watch",
+    }
+    assert boot["metrics"][0]["watch"]["short"]
     assert boot["platform"] == {
         "projects": ["alpha", "beta"],
         "api_base": "/api/v1/projects/alpha",

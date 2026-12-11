@@ -261,9 +261,14 @@ dtk ui [-s/--select "*"] [--window 24h|7d|30d|90d|all|<duration>|<from>..<to>] [
   the pipeline panel spawns.
 - `--no-open` — print the URL instead of opening a browser tab.
 
-Clicking a metric's **Open** shows the existing self-contained HTML report
-(the same one `--report` writes) in an overlay, whose header also has a
-**Clean stale** button next to **Tune**: it previews a `dtk clean --select
+Clicking a metric's name opens its page (`?metric=<name>`, also where an alert's
+`web_url` lands) with five tabs: **Chart** (the same report `--report` writes,
+drawn in the page; zooming it moves the time range), **Tune** (the `dtk tune`
+cockpit in the page; Apply rewrites the YAML in place), **Settings** (the
+editor below), **Incidents** and **History** (archived versions, labels,
+autotune runs). The Overview's **Watched by** column describes each metric's
+checks in words, and an incident opens its own page (`?incident=<id>`) with a
+chart of how far each member fell. The Chart tab has a **Clean stale** card: it previews a `dtk clean --select
 <metric>` dry-run (superseded detector generations + row counts, stale
 alert-state ids), and — if anything is stale — an amber confirm strip offers
 **Delete stale data**, which spawns the real `dtk clean --select <metric>
@@ -284,7 +289,7 @@ exactly as if typed into a terminal.
 ### Managing metrics from the UI
 
 The cockpit header has a **New metric** button, and every metric row an
-**Edit** action; both open an editor overlay with **two tabs sharing one
+**Edit** action (it opens the metric page's Settings tab); both open the editor with **two tabs sharing one
 draft**: **Builder** — a structured form over the whole config (basics —
 including both `profile` and the hybrid-mode `source_profile` as pickers —,
 schedule/loading, seasonality, minimal detector rows with type + 1-2 key
@@ -354,7 +359,7 @@ the next normal run recovers on its own.)
 Editing metrics over time leaves stale rows in the internal tables. `dtk clean`
 removes that drift. **Both modes dry-run by default** — pass `--execute` to
 actually delete. Drift mode is also one click away, per metric, from `dtk
-ui`'s detail overlay (**Clean stale**, next to Tune); `--orphaned-metrics`
+ui`'s metric page (**Clean stale**, on the Chart tab); `--orphaned-metrics`
 stays CLI-only.
 
 - **Drift mode** — `dtk clean --select <sel>`: for each still-existing metric,
@@ -493,8 +498,8 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
   viewer's role and offers what that role may do: run and stop your own job (editor),
   unlock, the alert step and the audit log in Activity (operator), clean (admin). With
   `--config-writes` an editor also gets the metric editor, whose Save opens a pull
-  request in `pr` mode; delete is admin-only. **Tune** opens the `dtk tune` cockpit
-  at `/tune/{project}/{metric}`: Apply proposes the knobs (editor), Save incidents
+  request in `pr` mode; delete is admin-only. **Tune** opens the metric page's Tune tab
+  (an old `/tune/{project}/{metric}` link redirects there): Apply proposes the knobs (editor), Save incidents
   adds a labels file, Run autotune runs the advisory autotune as a job and re-seeds
   the knobs; without the role it is a preview. Without the flag it is read-only. On a big project, add
   `--overview-refresh 30`: the server keeps every row cached and rebuilds only the

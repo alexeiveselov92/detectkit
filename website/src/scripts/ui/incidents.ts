@@ -16,6 +16,8 @@ import type { AlertGroup, AlertGroupsResponse, EventDetail, EventMember, EventSu
 
 export interface IncidentsCallbacks {
   onOpenMetric(name: string): void;
+  /** Open the incident page (RFC 0004); without it a row opens in place, as before. */
+  onOpenIncident?(id: string): void;
   onToggleBlips(): void;
   /** Load one incident's detail; resolves null after a failure the caller already toasted. */
   loadDetail(id: string): Promise<EventDetail | null>;
@@ -46,7 +48,7 @@ export function newIncidentsState(): IncidentsViewState {
 }
 
 /** How a member relates to the incident's headline, in words. */
-const ROLE_LABEL: Record<string, string> = {
+export const ROLE_LABEL: Record<string, string> = {
   headline: 'broke first',
   total: 'the total',
   parent: 'a coarser slice',
@@ -120,13 +122,13 @@ function memberChip(m: { metric: string; role: string; kind: string; alerted: bo
 }
 
 /** How long it lasted: to its newest point, "so far" while it is still going. */
-function lasted(ev: EventSummary): string {
+export function lasted(ev: EventSummary): string {
   if (ev.end === ev.start) return ev.open ? 'one point so far' : 'one point';
   const d = esc(fmtDuration(ms(ev.start), ms(ev.end) + 1));
   return ev.open ? `${d} <span class="dtk-inc-muted">so far</span>` : d;
 }
 
-function statusChip(ev: EventSummary): string {
+export function statusChip(ev: EventSummary): string {
   if (!ev.alerted) return '<span class="dtk-inc-st blip">No alert</span>';
   return ev.open
     ? '<span class="dtk-inc-st live">Still going</span>'
@@ -159,7 +161,7 @@ function memberLine(m: EventMember, headline: string): string {
   );
 }
 
-function edgeReason(e: EventDetail['edges'][number]): string {
+export function edgeReason(e: EventDetail['edges'][number]): string {
   if (e.reason === 'lineage') return `one family${e.measure ? ` (measure ${esc(e.measure)})` : ''}`;
   if (e.reason === 'same_source') {
     return `they read the same table${e.tables && e.tables.length ? ` ${esc(e.tables.join(', '))}` : ''}`;
@@ -171,14 +173,14 @@ function edgeReason(e: EventDetail['edges'][number]): string {
   return esc(e.reason);
 }
 
-interface Step {
+export interface Step {
   at: number;
   what: string;
   why: string;
 }
 
 /** What happened, in order: one line per step, and a second line that says why. */
-function steps(d: EventDetail, groups: AlertGroup[]): Step[] {
+export function steps(d: EventDetail, groups: AlertGroup[]): Step[] {
   const out: Step[] = [];
   const reasonFor = new Map<string, string>();
   for (const e of d.edges) {
@@ -357,7 +359,7 @@ export function buildIncidentsView(st: IncidentsViewState, cb: IncidentsCallback
     const others = ev.members.filter((m) => m !== head);
     tr.innerHTML =
       `<td>${statusChip(ev)}</td>` +
-      `<td class="dtk-inc-what"><div class="dtk-inc-title"><span class="dtk-inc-chev">${open ? '▾' : '▸'}</span>${titleHtml(ev)}</div>` +
+      `<td class="dtk-inc-what"><div class="dtk-inc-title"><span class="dtk-inc-chev">${cb.onOpenIncident ? '›' : open ? '▾' : '▸'}</span>${titleHtml(ev)}</div>` +
       `<div class="dtk-inc-members">${[head, ...others].filter(Boolean).map(memberChip).join('')}</div></td>` +
       `<td class="mono">${esc(hm(ev.start))}</td>` +
       `<td class="mono">${lasted(ev)}</td>` +
@@ -377,6 +379,10 @@ export function buildIncidentsView(st: IncidentsViewState, cb: IncidentsCallback
       const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-metric]');
       if (chip) {
         cb.onOpenMetric(chip.dataset.metric as string);
+        return;
+      }
+      if (cb.onOpenIncident) {
+        cb.onOpenIncident(ev.id);
         return;
       }
       void toggle(ev.id, tr, detailRow, cell);

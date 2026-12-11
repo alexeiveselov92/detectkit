@@ -235,7 +235,7 @@ deleting orphans every `_dtk_*` row under that name.
   `detector_id` and recomputes that detector's detections; the old rows are
   orphaned in `_dtk_detections`. **Changing/removing an alerting block** orphans
   its `_dtk_alert_states` row. Prune both with `dtk clean --select <m>`
-  (preview, then `--execute`) — or, from `dtk ui`, the metric's detail view's
+  (preview, then `--execute`) — or, from `dtk ui`, the metric page's
   **Clean stale** button.
 - **Renaming/deleting a metric** orphans all its rows under the old name; purge
   with `dtk clean --orphaned-metrics`.

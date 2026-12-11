@@ -7,7 +7,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.93.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.93.0`.
+- **Released: v0.93.1** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.93.1` (fix: a hybrid source connects without DDL, so a read-only user works).
   Each tag went on a green `main` (scripted: merge → main CI green → tag → publish → PyPI).
 - **RFC 0002 (anomaly correlation) is fully shipped**: lineage, events, learned links,
   the lint, and alert grouping within a run, across runs, and its reads.
@@ -15,7 +15,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   fields behave as before. No `detector_id` changed, and no existing `alert_config_id`
   changed.
 
-## What shipped this session (v0.77.1 – v0.93.0)
+## What shipped this session (v0.77.1 – v0.93.1)
 
 - **v0.77.1 · #200.** A run that sees no fresh detection since the last alert is no
   longer a recovery. Before, it reset the cooldown and re-alerted, or sent a false

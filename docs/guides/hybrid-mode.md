@@ -58,7 +58,7 @@ profiles:
     port: 9000
     user: readonly
     password: "{{ env_var('CLICKHOUSE_PASSWORD') }}"
-    internal_database: detectkit   # required by the profile schema, but unused
+    internal_database: detectkit   # required by the profile schema, never touched
     data_database: analytics       # in hybrid mode — see the note below
 ```
 
@@ -315,19 +315,14 @@ table.
 - **detect/alert-only runs never touch the source.** `dtk run --steps
   detect,alert` (skipping `load`) never resolves or connects a
   `source_profile` at all — hybrid mode is purely a load-step concern.
-- **Connecting a full-type (state-capable) profile issues `CREATE
-  DATABASE`/`CREATE SCHEMA IF NOT EXISTS` for both its locations** — that is
-  how every state backend manager connects, hybrid or not. So a
-  clickhouse/postgres/mysql/duckdb profile used as a source still needs its
-  `internal_database` / `internal_schema` field set to something the
-  connecting credentials can touch, even though hybrid mode never writes a
-  `_dtk_*` row there. Point it at an existing schema/database the source
-  credentials are allowed to reach, or grant `CREATE`. On DuckDB, setting
-  `read_only: true` on the source profile skips this DDL entirely — the
-  cleanest choice for a source you only ever read from. **Source-only types
-  (Snowflake, BigQuery, Trino) run no DDL at all**: they connect and read, need no
-  `internal_*`/`data_*` locations, and never create anything on the
-  warehouse.
+- **A source runs no DDL** (since v0.93.1). A full-type (state-capable) profile
+  used as a source connects without the `CREATE DATABASE` / `CREATE SCHEMA IF NOT
+  EXISTS` it issues as a state database, so a **read-only** warehouse user works
+  (ClickHouse `readonly` users refuse even an `IF NOT EXISTS` create). Its
+  `internal_*` / `data_*` fields are still required by the profile schema but are
+  never touched; a local DuckDB or SQLite source file is opened read-only.
+  **Source-only types (Snowflake, BigQuery, Trino)** need no `internal_*`/`data_*`
+  locations at all.
 - **A DuckDB source is still subject to the single-writer rule.** If the
   source profile is itself a DuckDB file, the [single-writer
   caveat](databases-duckdb.md#single-writer-one-process-at-a-time) applies to

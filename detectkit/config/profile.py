@@ -543,8 +543,9 @@ class ProfileConfig(BaseModel):
         Create a manager for use as a hybrid-mode SOURCE (read-only load queries).
 
         Source-only types build their lightweight query-only manager here;
-        full backends route through :meth:`create_manager` unchanged, so any
-        state-capable profile keeps working as a source exactly as before.
+        full backends route through :meth:`create_manager` with
+        ``ensure_locations=False`` — a source runs no DDL, so a read-only user
+        works (a local DuckDB/SQLite source file is opened read-only).
 
         Returns:
             A manager satisfying the minimal execute_query + close contract
@@ -598,7 +599,10 @@ class ProfileConfig(BaseModel):
                 verify=self.verify,
                 settings=self.settings,
             )
-        return self.create_manager()
+        # A source only runs load SELECTs, so it never creates its databases /
+        # schemas: a read-only warehouse user would otherwise fail the connect
+        # on `CREATE DATABASE IF NOT EXISTS` before a single query ran.
+        return self.create_manager(ensure_locations=False)
 
 
 class ProfilesConfig(BaseModel):
@@ -715,8 +719,8 @@ class ProfilesConfig(BaseModel):
         Create a manager for a profile used as a hybrid-mode SOURCE.
 
         Unlike :meth:`create_manager`, source-only profile types (e.g.
-        Snowflake) are valid here; full backends behave exactly as with
-        :meth:`create_manager`.
+        Snowflake) are valid here; full backends connect without creating
+        their databases / schemas (a source runs no DDL).
 
         Args:
             profile_name: Profile name (if None, use default)

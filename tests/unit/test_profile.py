@@ -912,3 +912,57 @@ class TestTrinoSourceOnlyProfile:
             }
         )
         assert isinstance(config.create_source_manager("lake"), FakeTrinoSourceManager)
+
+
+class TestSourceManagerRunsNoDDL:
+    """A full backend used as a hybrid source connects without creating its
+    databases/schemas, so a read-only warehouse user works."""
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"type": "clickhouse", "host": "h", "port": 9000, "user": "ro", "password": "p"},
+            {
+                "type": "postgres",
+                "host": "h",
+                "port": 5432,
+                "user": "ro",
+                "password": "p",
+                "database": "db",
+            },
+            {"type": "mysql", "host": "h", "port": 3306, "user": "ro", "password": "p"},
+        ],
+    )
+    def test_full_backend_source_skips_locations(self, monkeypatch, kwargs):
+        calls: list = []
+        monkeypatch.setattr(
+            ProfileConfig,
+            "create_manager",
+            lambda self, ensure_locations=True: calls.append(ensure_locations) or "mgr",
+        )
+        assert ProfileConfig(**kwargs).create_source_manager() == "mgr"
+        assert calls == [False]
+
+    def test_state_manager_still_creates_locations(self, monkeypatch):
+        import detectkit.config.profile as profile_mod
+
+        seen: dict = {}
+
+        class FakeClickHouse:
+            def __init__(self, **kw):
+                seen.update(kw)
+
+        monkeypatch.setattr(profile_mod, "ClickHouseDatabaseManager", FakeClickHouse)
+        profile = ProfileConfig(
+            type="clickhouse",
+            host="h",
+            port=9000,
+            user="u",
+            password="p",
+            internal_database="tech",
+            data_database="tech",
+        )
+        profile.create_manager()
+        assert seen["ensure_locations"] is True
+        profile.create_source_manager()
+        assert seen["ensure_locations"] is False

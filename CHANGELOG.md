@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.93.1] - 2026-12-11
+
+### Fixed
+- **A hybrid-mode source with a read-only user no longer fails to connect.** A
+  ClickHouse, PostgreSQL or MySQL profile used as a `source_profile` ran
+  `CREATE DATABASE` / `CREATE SCHEMA IF NOT EXISTS` on connect, as a state
+  database does, so a read-only warehouse user (the docs' own example) failed the
+  load before any query ran. A source now connects without DDL; a local DuckDB or
+  SQLite source file is opened read-only. State databases are unchanged.
+
 ## [0.93.0] - 2026-12-11
 
 ### Changed

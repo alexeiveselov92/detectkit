@@ -60,7 +60,7 @@ profile whose database runs metric SQL, while *every* `_dtk_*` table
 else. A per-metric `source_profile` overrides it (`metrics.md`); resolves
 **metric → project → unset**, same precedence as `loading_delay`. Unset on
 both = today's behavior (one profile does everything). The source profile can
-be a full backend **or** a **source-only** type (`snowflake`, `bigquery`) —
+be a full backend **or** a **source-only** type (`snowflake`, `bigquery`, `trino`) —
 valid only here, never as the state profile. Only the LOAD step's
 metric-SQL query is affected — detect/alert and every other command
 (`dtk autotune`/`tune`/`ui`/`clean`/`unlock`) only ever touch the state
@@ -151,13 +151,13 @@ alert_channels:
 
 > ClickHouse, PostgreSQL, MySQL, MariaDB and DuckDB are all supported as
 > **state** backends (they hold the `_dtk_*` tables); **Snowflake** and
-> **BigQuery** are **source-only** — see their blocks below.
+> **BigQuery** and **Trino** are **source-only** — see their blocks below.
 > ClickHouse/MySQL/MariaDB use two *databases*; PostgreSQL connects to one
 > `database` and uses two *schemas*; DuckDB is a single *file* (or `:memory:`
 > for tests) holding two *schemas*.
 > `dtk init --db-type {clickhouse,postgres,mysql,mariadb,duckdb}` scaffolds the
 > right shape (with `duckdb` the example metric is self-contained and runs as is);
-> Snowflake and BigQuery profiles are written by hand (source-only, not a
+> Snowflake, BigQuery and Trino profiles are written by hand (source-only, not a
 > `--db-type` choice).
 
 **ClickHouse**:
@@ -301,6 +301,32 @@ profiles:
 > monitoring queries are disproportionately expensive — load from BigQuery,
 > keep cheap local state; `settings: {maximum_bytes_billed: ...}` caps what a
 > single query may scan. `pip install 'detectkit[bigquery]'`.
+
+**Trino** (**source-only** — hybrid mode; the lakehouse engine over Iceberg/Delta/
+Hive; runs a metric's load SQL, never holds `_dtk_*` state):
+```yaml
+profiles:
+  lake:
+    type: trino
+    host: trino.example.com   # required
+    user: detectkit           # required — set explicitly
+    port: 8443                # optional — default 8080
+    jwt_token: ${TRINO_JWT}   # optional — or `password`; omit both for no auth
+    #                         # (credentials require https; the scheme defaults to
+    #                         # https when auth is set, else http)
+    http_scheme: https        # optional — http | https
+    verify: true              # optional — true | false | CA bundle path
+    catalog: iceberg          # optional — session default catalog
+    schema: web               # optional — session default schema
+    settings:                 # optional — Trino session properties
+      query_max_run_time: 5m
+```
+> **Source-only**: valid **only** as a `source_profile` (hybrid mode); `dtk run`
+> refuses it as the state profile. A `SELECT 1` probe runs at connect, so a bad
+> host/credentials fails fast. `timestamp` columns come back naive (taken as UTC),
+> `timestamp with time zone` tz-aware (the loader converts). Bare identifiers are
+> lowercased by Trino, aliases keep their case — alias to lowercase `timestamp`/
+> `value`. `pip install 'detectkit[trino]'`.
 
 ### Alert channels
 

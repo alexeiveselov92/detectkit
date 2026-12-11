@@ -383,7 +383,7 @@ measures. A lineage block of another shape stays a preserved field.
   `_dtk_*` state lives; `source_profile` (right below it) is
   [hybrid mode](hybrid-mode.md) — run this metric's load SQL against a
   different profile's database while state stays put. Source-only backends
-  (Snowflake, BigQuery) are valid *only* there, so a hybrid metric can be
+  (Snowflake, BigQuery, Trino) are valid *only* there, so a hybrid metric can be
   created start to finish in the browser.
 - **Alerting is form-first too**: channels come as a multi-select seeded from
   the channel names in your `profiles.yml` (names and types only — channel

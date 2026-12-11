@@ -115,7 +115,7 @@ so every full backend doubles as a source. This lets a **source-only** backend
 that can *never* hold `_dtk_*` state (no DDL / upsert / lock methods) still be a
 metric's `source_profile`. `ProfileConfig` splits the types into
 `STATE_TYPES = {clickhouse, postgres, mysql, mariadb, duckdb}` and
-`SOURCE_ONLY_TYPES = {snowflake, bigquery}` (allowed `type` = the union): `create_manager()`
+`SOURCE_ONLY_TYPES = {snowflake, bigquery, trino}` (allowed `type` = the union): `create_manager()`
 **refuses** a source-only type (`"Profile type 'snowflake' is source-only: …"`),
 while the new `create_source_manager()` (on both `ProfileConfig` and
 `ProfilesConfig`, keyed by profile name) is the pool's construction seam
@@ -170,6 +170,25 @@ while the new `create_source_manager()` (on both `ProfileConfig` and
   expensive — the reason hybrid mode loads from BigQuery and keeps state in a
   cheap local DB; a `settings: {maximum_bytes_billed: …}` guardrail caps a single
   query).
+- `trino_manager.py` (`TrinoSourceManager`, extra `[trino]` → `trino`, DB-API) —
+  the third source-only backend (lakehouse: Iceberg/Delta/Hive; Athena-like
+  dialect). `trino.dbapi.connect` does no I/O, so construction runs a
+  `SELECT 1` **probe** (a failure closes the connection). Profile: `host`,
+  `port` (validator defaults it to 8080 — `trino` is in `_PORTLESS_TYPES` so the
+  generic port-required check skips it), `user` (required explicitly), optional
+  `catalog` / `schema` (the shared `schema_name` field) / `settings` (→ session
+  properties) / `verify` (bool or CA path) / `http_scheme`. Auth: none,
+  `password` (`BasicAuthentication`) or `jwt_token` (`JWTAuthentication`),
+  mutually exclusive; credentials need TLS, so `http_scheme` defaults to `https`
+  when auth is set and the validator rejects auth + explicit `http`. `timestamp`
+  → naive (taken as UTC), `timestamp with time zone` → tz-aware (loader
+  converts; both covered by a unit test and the integration test). **No**
+  column folding: Trino lowercases bare identifiers but an explicit alias keeps
+  its case (verified on a real engine). Query params rejected (the loader
+  renders SQL param-less). `tests/integration/test_trino.py` runs a real
+  `trinodb/trino` container (built-in `memory` catalog) into a DuckDB state
+  file; integration tests are not part of the CI job (which runs
+  `-m "not integration"`), run it locally with Docker.
 
 The `TableModel` carries a `version_column` (the last-writer-wins key encoded as
 `ReplacingMergeTree(<col>)` on ClickHouse and driving the version-aware upsert on

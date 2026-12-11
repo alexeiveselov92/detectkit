@@ -95,6 +95,7 @@ export default defineConfig({
                 { label: 'DuckDB', link: '/guides/databases-duckdb/' },
                 { label: 'Snowflake', link: '/guides/databases-snowflake/' },
                 { label: 'BigQuery', link: '/guides/databases-bigquery/' },
+                { label: 'Trino', link: '/guides/databases-trino/' },
                 { label: 'Hybrid mode', link: '/guides/hybrid-mode/' },
               ],
             },

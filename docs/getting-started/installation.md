@@ -6,7 +6,7 @@ This guide covers installing detectkit and its dependencies.
 
 - **Python**: 3.10 or higher
 - **pip**: Latest version recommended
-- **Database**: ClickHouse (20.3+), PostgreSQL (12+), MySQL (8.0+), MariaDB (10.4+), or DuckDB (1.1+) — all fully supported as state backends (DuckDB needs no server at all). Snowflake and BigQuery are additionally supported as source-only [hybrid-mode](../guides/hybrid-mode.md) sources.
+- **Database**: ClickHouse (20.3+), PostgreSQL (12+), MySQL (8.0+), MariaDB (10.4+), or DuckDB (1.1+) — all fully supported as state backends (DuckDB needs no server at all). Snowflake, BigQuery and Trino are additionally supported as source-only [hybrid-mode](../guides/hybrid-mode.md) sources.
 
 ## Basic Installation
 
@@ -155,13 +155,32 @@ pip install google-cloud-bigquery
 service-account key file or Application Default Credentials), the hybrid-mode
 setup it requires, and the operational notes.
 
+### Trino (source-only)
+
+Trino is a **source-only** backend — a `type: trino` profile works only as a
+hybrid-mode `source_profile`, never as a place to store detectkit state:
+
+```bash
+pip install detectkit[trino]
+```
+
+Or install the driver manually:
+
+```bash
+pip install trino
+```
+
+**Supported versions**: `trino` 0.330+. See the
+[Trino guide](../guides/databases-trino.md) for authentication (none, password
+or JWT), TLS and the hybrid-mode setup it requires.
+
 ### Multiple Databases
 
 Install drivers for all databases you'll use:
 
 ```bash
-pip install detectkit[clickhouse,postgres,mysql,mariadb,duckdb,snowflake,bigquery]
-# or the shorthand (all five state backends + the Snowflake and BigQuery sources):
+pip install detectkit[clickhouse,postgres,mysql,mariadb,duckdb,snowflake,bigquery,trino]
+# or the shorthand (all five state backends + the Snowflake, BigQuery and Trino sources):
 pip install detectkit[all-db]
 ```
 
@@ -231,7 +250,7 @@ gateway, across several projects. It is also published as a container image
 ### Everything
 
 The `[all]` extra installs **everything** — all five state-backend drivers
-(including DuckDB) plus the Snowflake and BigQuery source drivers, Prophet and
+(including DuckDB) plus the Snowflake, BigQuery and Trino source drivers, Prophet and
 TimesFM, the [OSI interop](../guides/osi.md) dependency (`sqlglot`), and the
 [MCP server](../guides/mcp.md) SDK:
 

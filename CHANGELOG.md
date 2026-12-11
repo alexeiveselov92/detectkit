@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.91.0] - 2026-12-11
+
+### Added
+- **Trino as a source-only hybrid backend** (`type: trino`, extra
+  `detectkit[trino]`, issue #144). A metric's load SQL can run on Trino (the
+  lakehouse engine over Iceberg/Delta/Hive) while `_dtk_*` state stays in a full
+  backend; `trino` joins `snowflake` and `bigquery` in `SOURCE_ONLY_TYPES` and is
+  refused as a state profile. Profile fields: `host`, `port` (default 8080),
+  `user`, optional `catalog`, `schema`, `http_scheme`, `verify`, `settings`
+  (session properties) and auth by `password` (basic) or `jwt_token`; credentials
+  require https. A `SELECT 1` probe fails fast on a bad endpoint. Naive and
+  tz-aware timestamps both load; result aliases keep their case. New guide
+  `docs/guides/databases-trino.md`; an integration test runs a real
+  `trinodb/trino` container.
+
 ## [0.90.0] - 2026-12-11
 
 ### Added

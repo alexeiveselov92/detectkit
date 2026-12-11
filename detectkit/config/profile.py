@@ -29,14 +29,14 @@ class ProfileConfig(BaseModel):
       duckdb) can hold detectkit state (the ``_dtk_*`` tables) — and, since
       state managers also expose ``execute_query``, double as hybrid-mode
       sources.
-    - **Source-only backends** (``SOURCE_ONLY_TYPES``: snowflake, bigquery)
+    - **Source-only backends** (``SOURCE_ONLY_TYPES``: snowflake, bigquery, trino)
       implement only connect + read query. They are valid **only** as a
       metric/project ``source_profile``; :meth:`create_manager` refuses them
       as a state profile with a clear error.
 
     Attributes:
         type: Database type ("clickhouse", "postgres", "mysql", "mariadb",
-            "duckdb"; source-only: "snowflake", "bigquery")
+            "duckdb"; source-only: "snowflake", "bigquery", "trino")
         host: Database host (unused for DuckDB — it is an in-process, file-backed
             database with no network endpoint — and for Snowflake/BigQuery,
             which connect by `account` / `project`)
@@ -70,6 +70,11 @@ class ProfileConfig(BaseModel):
             (BigQuery only)
         api_endpoint: API endpoint override — the BigQuery emulator or a
             private endpoint (BigQuery only)
+        catalog: Session default catalog (Trino only)
+        http_scheme: "http" or "https" (Trino only; default https when
+            `password`/`jwt_token` is set, else http)
+        jwt_token: JWT bearer token (Trino only; alternative to `password`)
+        verify: TLS verification, a bool or a CA bundle path (Trino only)
         internal_database: Database/schema for internal tables
         internal_schema: Schema for internal tables (PostgreSQL/DuckDB only)
         data_database: Database for user data tables
@@ -89,10 +94,13 @@ class ProfileConfig(BaseModel):
     )
     # Source-only backends: connect + execute_query only (no DDL/upserts/
     # locks); valid ONLY as a metric/project `source_profile` (hybrid mode).
-    SOURCE_ONLY_TYPES: ClassVar[frozenset[str]] = frozenset({"snowflake", "bigquery"})
+    SOURCE_ONLY_TYPES: ClassVar[frozenset[str]] = frozenset({"snowflake", "bigquery", "trino"})
     # Backends with no network port to validate (in-process file DB;
-    # account/project-resolved cloud drivers).
-    _PORTLESS_TYPES: ClassVar[frozenset[str]] = frozenset({"duckdb", "snowflake", "bigquery"})
+    # account/project-resolved cloud drivers). Trino has a port, but it
+    # defaults to 8080 (see `_validate_trino_fields`) instead of being required.
+    _PORTLESS_TYPES: ClassVar[frozenset[str]] = frozenset(
+        {"duckdb", "snowflake", "bigquery", "trino"}
+    )
 
     type: str = Field(..., description="Database type")
     host: str = Field(default="localhost", description="Database host (unused for DuckDB)")
@@ -191,6 +199,23 @@ class ProfileConfig(BaseModel):
         "set; https endpoints (regional/private) authenticate normally",
     )
 
+    # Trino-only (source-only backend). Connects by host/port (port defaults
+    # to 8080); `user`/`password`/`schema` are the shared fields above.
+    catalog: str | None = Field(default=None, description="Session default catalog (Trino only)")
+    http_scheme: str | None = Field(
+        default=None,
+        description="'http' or 'https' (Trino only; default https when "
+        "password/jwt_token is set, else http)",
+    )
+    jwt_token: str | None = Field(
+        default=None,
+        description="JWT bearer token (Trino only; env-interpolated; alternative to 'password')",
+    )
+    verify: bool | str = Field(
+        default=True,
+        description="TLS verification: a bool or a path to a CA bundle (Trino only)",
+    )
+
     # Internal location for _dtk_* tables
     internal_database: str | None = Field(
         default=None, description="Database for internal tables (ClickHouse/MySQL/MariaDB)"
@@ -279,6 +304,28 @@ class ProfileConfig(BaseModel):
             raise ValueError(
                 "bigquery profiles must set 'project' (the GCP project id billed "
                 "for the queries, e.g. 'my-project')"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_trino_fields(self) -> "ProfileConfig":
+        """Trino: default the port, require an explicit user, sanity-check auth/scheme."""
+        if self.type != "trino":
+            return self
+        if self.port is None:
+            self.port = 8080
+        if "user" not in self.model_fields_set:
+            raise ValueError("trino profiles must set 'user' explicitly")
+        if self.http_scheme is not None and self.http_scheme not in ("http", "https"):
+            raise ValueError(
+                f"trino 'http_scheme' must be 'http' or 'https', got '{self.http_scheme}'"
+            )
+        if self.password and self.jwt_token:
+            raise ValueError("trino profiles must set only one of 'password' or 'jwt_token'")
+        if (self.password or self.jwt_token) and self.http_scheme == "http":
+            raise ValueError(
+                "trino 'password'/'jwt_token' authentication requires "
+                "'http_scheme: https' (Trino refuses credentials over plain http)"
             )
         return self
 
@@ -489,6 +536,21 @@ class ProfileConfig(BaseModel):
                 location=self.location,
                 dataset=self.dataset,
                 api_endpoint=self.api_endpoint,
+                settings=self.settings,
+            )
+        if self.type == "trino":
+            from detectkit.database.trino_manager import TrinoSourceManager
+
+            return TrinoSourceManager(
+                host=self.host,
+                port=self.port,
+                user=self.user,
+                password=self.password or None,
+                jwt_token=self.jwt_token,
+                catalog=self.catalog,
+                schema=self.schema_name,
+                http_scheme=self.http_scheme,
+                verify=self.verify,
                 settings=self.settings,
             )
         return self.create_manager()

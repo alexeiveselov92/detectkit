@@ -36,6 +36,7 @@ const PAGES = [
   { src: 'docs/guides/databases-duckdb.md', dest: 'guides/databases-duckdb.md' },
   { src: 'docs/guides/databases-snowflake.md', dest: 'guides/databases-snowflake.md' },
   { src: 'docs/guides/databases-bigquery.md', dest: 'guides/databases-bigquery.md' },
+  { src: 'docs/guides/databases-trino.md', dest: 'guides/databases-trino.md' },
   { src: 'docs/guides/hybrid-mode.md', dest: 'guides/hybrid-mode.md' },
   { src: 'docs/guides/detectors.md', dest: 'guides/detectors.md' },
   { src: 'docs/guides/autotuning.md', dest: 'guides/autotuning.md' },

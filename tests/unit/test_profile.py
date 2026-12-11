@@ -816,3 +816,99 @@ class TestBigQuerySourceOnlyProfile:
         manager = config.create_source_manager("warehouse")
         assert isinstance(manager, FakeBigQuerySourceManager)
         assert captured["project"] == "my-proj"
+
+
+class TestTrinoSourceOnlyProfile:
+    """Trino — a source-only profile type (valid as a hybrid source, refused as state)."""
+
+    def test_trino_type_accepted_port_defaults(self):
+        profile = ProfileConfig(type="trino", host="trino.example", user="dtk")
+        assert profile.type == "trino"
+        assert profile.port == 8080
+        assert profile.is_source_only
+
+    def test_explicit_port_kept(self):
+        assert ProfileConfig(type="trino", user="dtk", port=8443).port == 8443
+
+    def test_invalid_type_message_lists_trino(self):
+        with pytest.raises(ValueError, match="trino"):
+            ProfileConfig(type="invalid", host="localhost", port=9000)
+
+    def test_user_required_explicitly(self):
+        with pytest.raises(ValueError, match="user"):
+            ProfileConfig(type="trino", host="h")
+
+    def test_bad_scheme_rejected(self):
+        with pytest.raises(ValueError, match="http_scheme"):
+            ProfileConfig(type="trino", user="u", http_scheme="ftp")
+
+    def test_password_and_jwt_exclusive(self):
+        with pytest.raises(ValueError, match="only one"):
+            ProfileConfig(type="trino", user="u", password="p", jwt_token="t")
+
+    def test_auth_over_http_rejected(self):
+        with pytest.raises(ValueError, match="https"):
+            ProfileConfig(type="trino", user="u", password="p", http_scheme="http")
+        with pytest.raises(ValueError, match="https"):
+            ProfileConfig(type="trino", user="u", jwt_token="t", http_scheme="http")
+
+    def test_create_manager_refuses_source_only(self):
+        profile = ProfileConfig(type="trino", user="u")
+        with pytest.raises(ValueError, match="source-only") as exc:
+            profile.create_manager()
+        assert "duckdb" in str(exc.value)
+
+    def test_create_source_manager_dispatch_is_mocked(self, monkeypatch):
+        import detectkit.database.trino_manager as trino_mod
+
+        captured: dict = {}
+
+        class FakeTrinoSourceManager:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+        monkeypatch.setattr(trino_mod, "TrinoSourceManager", FakeTrinoSourceManager)
+
+        profile = ProfileConfig.model_validate(
+            {
+                "type": "trino",
+                "host": "trino.example",
+                "user": "dtk",
+                "jwt_token": "tok",
+                "catalog": "iceberg",
+                "schema": "web",
+                "verify": "/ca.pem",
+                "settings": {"query_max_run_time": "5m"},
+            }
+        )
+        manager = profile.create_source_manager()
+
+        assert isinstance(manager, FakeTrinoSourceManager)
+        assert captured == {
+            "host": "trino.example",
+            "port": 8080,
+            "user": "dtk",
+            "password": None,
+            "jwt_token": "tok",
+            "catalog": "iceberg",
+            "schema": "web",
+            "http_scheme": None,
+            "verify": "/ca.pem",
+            "settings": {"query_max_run_time": "5m"},
+        }
+
+    def test_profiles_config_create_source_manager_resolves_by_name(self, monkeypatch):
+        import detectkit.database.trino_manager as trino_mod
+
+        class FakeTrinoSourceManager:
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+
+        monkeypatch.setattr(trino_mod, "TrinoSourceManager", FakeTrinoSourceManager)
+        config = ProfilesConfig(
+            profiles={
+                "state": ProfileConfig(type="duckdb", path="./s.duckdb"),
+                "lake": ProfileConfig(type="trino", user="dtk"),
+            }
+        )
+        assert isinstance(config.create_source_manager("lake"), FakeTrinoSourceManager)

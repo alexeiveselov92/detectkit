@@ -1,23 +1,32 @@
 # MCP server
 
-detectkit ships a **read-only** [Model Context Protocol](https://modelcontextprotocol.io)
-(MCP) server (`dtk mcp`) — a window an AI assistant (Claude Code, Claude
-Desktop, an IDE extension, any MCP-capable client) can open onto a project's
-**already-monitored** state: metric configs, loaded datapoints, detector
-results, replayed alert history, autotune runs, and labeled incidents. It
-turns "which metrics fired this week, and why?" or "what does the
-`checkout_errors` config actually detect?" into a question the assistant can
-answer directly, instead of you copy-pasting query results or opening
-`dtk ui` yourself.
+`dtk mcp` connects **any AI agent** (Claude Code, Codex, Cursor, VS Code / Copilot,
+Gemini CLI, Claude Desktop, any [MCP](https://modelcontextprotocol.io) client) to
+detectkit. It gives the agent two things:
 
-It is **isolated and additive**, the same design as `dtk osi`: nothing in the
-load → detect → alert pipeline imports it, so it can never affect a running
-project. `dtk mcp` never writes to the database and never writes to the
-filesystem — see [Read-only guarantees](#read-only-guarantees) below. To
-change a metric's config, tune a detector, or run the pipeline, an assistant
-still uses `dtk tune` / `dtk run` / `dtk ui` directly (or the CLAUDE.md
-context `dtk init-claude` sets up, which points to those tools for anything
-that mutates state).
+- **The detectkit guides, for the installed version.** References (config fields,
+  detectors, alerting, every `dtk` command) and step-by-step workflows (set up a
+  project, write a metric, tune it, autotune it, report a bug), read on demand with
+  `list_guides` / `get_guide` / `search_guides`, plus `validate_metric` to check a
+  metric YAML before writing it. They need no project, so the server also starts
+  outside one. Because they come from the installed package, they never go stale:
+  upgrade detectkit and the agent reads the new text.
+- **The project's state**, when it runs inside a project: metric configs, loaded
+  datapoints, detector results, replayed alert history, anomaly events, autotune
+  runs and labeled incidents. "Which metrics fired this week, and why?" becomes a
+  question the agent answers directly.
+
+It is **read-only and isolated**, the same design as `dtk osi`: nothing in the
+load → detect → alert pipeline imports it, and it never writes to the database or the
+filesystem — see [Read-only guarantees](#read-only-guarantees). To change a metric,
+tune a detector or run the pipeline, the agent edits files with its own tools and runs
+`dtk tune` / `dtk run` / `dtk ui`, as the workflow guides explain.
+
+This replaces `dtk init-claude`, which copied the same guides into your repository as
+Claude Code files (they went stale after an upgrade and only Claude Code read them).
+`dtk init-claude` still works but is deprecated; once your agent is connected, you can
+delete `.claude/rules/detectkit/`, the `.claude/skills/dtk-*` folders and the block
+between the `BEGIN detectkit` / `END detectkit` markers in `CLAUDE.md`.
 
 > **Not the same thing as a database MCP.** A generic database MCP (if you
 > already use one) gives an assistant raw SQL access to your warehouse —
@@ -53,63 +62,38 @@ the protocol itself once the server starts.
 
 ## Setting it up
 
-An MCP client generally launches `dtk mcp` with **no working-directory
-guarantee** — its config passes an absolute command + args, not a `cwd`. So
-point it at your project explicitly with `--project-dir` (or the
-`DETECTKIT_PROJECT_DIR` environment variable) rather than relying on the
-current-directory fallback — see [Project directory
-resolution](#project-directory-resolution).
+The command is the same in every client: `dtk mcp`. An MCP client generally launches
+it with **no working-directory guarantee**, so point it at your project with
+`--project-dir` (or the `DETECTKIT_PROJECT_DIR` environment variable) — see
+[Project directory resolution](#project-directory-resolution). Without a project it
+serves the guides only, which is what you want for a first-time setup.
 
-### Claude Code
-
-Register it once, from anywhere:
+The quickest way to get the exact entry for your machine:
 
 ```bash
-claude mcp add dtk -- dtk mcp --project-dir /abs/path/to/my_monitoring
+dtk mcp --print-config        # run inside the project; add --select / --profile as needed
 ```
 
-Or check in a project-scoped `.mcp.json` (so everyone on the repo gets it
-automatically) at the repo root:
+It prints the `mcpServers` JSON with the absolute path to the `dtk` you're running
+(the one inside your virtualenv, if any) and the resolved project directory.
+
+### Clients with an `mcp add` command
+
+```bash
+claude mcp add detectkit -- dtk mcp --project-dir /abs/path/to/my_monitoring   # Claude Code
+codex mcp add detectkit -- dtk mcp --project-dir /abs/path/to/my_monitoring    # Codex CLI
+```
+
+### Clients configured by a file
+
+Most clients read the same `mcpServers` shape — Claude Code's project `.mcp.json`,
+Cursor's `.cursor/mcp.json`, Gemini CLI's `.gemini/settings.json`, Claude Desktop's
+`claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
-    "dtk": {
-      "command": "dtk",
-      "args": ["mcp"],
-      "env": {
-        "DETECTKIT_PROJECT_DIR": "/abs/path/to/my_monitoring"
-      }
-    }
-  }
-}
-```
-
-Both forms are equivalent — `--project-dir` and `$DETECTKIT_PROJECT_DIR` are
-just two ways to pass the same path (see resolution order below). Narrow what
-the assistant can see by adding `--select`:
-
-```json
-{
-  "mcpServers": {
-    "dtk": {
-      "command": "dtk",
-      "args": ["mcp", "--project-dir", "/abs/path/to/my_monitoring", "--select", "tag:critical"]
-    }
-  }
-}
-```
-
-### Claude Desktop
-
-Add a `dtk` entry to `claude_desktop_config.json`
-(`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS,
-`%APPDATA%\Claude\claude_desktop_config.json` on Windows):
-
-```json
-{
-  "mcpServers": {
-    "dtk": {
+    "detectkit": {
       "command": "dtk",
       "args": ["mcp", "--project-dir", "/abs/path/to/my_monitoring"]
     }
@@ -117,16 +101,36 @@ Add a `dtk` entry to `claude_desktop_config.json`
 }
 ```
 
-Restart Claude Desktop after editing the file. If `dtk` isn't on the `PATH`
-Claude Desktop launches with, use the full path to the executable (e.g. the
-one inside your virtualenv, `which dtk` to find it) as `command`.
+VS Code (`.vscode/mcp.json`) names the key `servers` and the transport:
 
-### Any other MCP client
+```json
+{
+  "servers": {
+    "detectkit": {
+      "type": "stdio",
+      "command": "dtk",
+      "args": ["mcp", "--project-dir", "/abs/path/to/my_monitoring"]
+    }
+  }
+}
+```
 
-`dtk mcp` is a standard stdio MCP server, so any client that can launch a
-subprocess and speak the protocol over stdin/stdout works — point its
-"command" at `dtk`, its "args" at `["mcp", "--project-dir", "<path>"]` (or set
-`DETECTKIT_PROJECT_DIR` in the process environment it launches with).
+Narrow what the agent can see by adding `"--select", "tag:critical"` to `args`. If
+`dtk` isn't on the `PATH` the client launches with, use the absolute path that
+`dtk mcp --print-config` prints. Client config locations change between releases;
+check your client's docs if one of these doesn't load.
+
+### Using the guides
+
+Clients differ in what they show. Every client sees the **tools**, so the guides work
+everywhere: the server's instructions tell the agent to call `list_guides` before
+answering anything detailed. Clients that support more also get:
+
+- **Prompts**: `setup_project`, `new_metric`, `tune_metric`, `autotune_metric`,
+  `feedback` — each starts the matching workflow (in Claude Code and VS Code they
+  appear as slash commands);
+- **Resources**: every guide as `detectkit://guides/<topic>`
+  (`detectkit://guides/workflow/new-metric`), to attach to a conversation.
 
 ## Project directory resolution
 
@@ -142,13 +146,26 @@ order:
    inside the project to test it); most MCP clients don't guarantee one, so
    don't rely on this in a client config.
 
-If none resolves, the server refuses to start with an error naming all three
-mechanisms it tried.
+If none resolves, the server still starts and serves the guides only: every data
+tool answers an error naming the three mechanisms it tried and how to create a
+project (`dtk init <name>`). The same happens when the project's state database
+can't be reached, so an agent can still help you fix `profiles.yml`.
 
 ## Tools
 
 Every tool call is read-only and answers within the server's session scope
 (see [Session scope](#session-scope-select) below).
+
+### The guides (no project needed)
+
+| Tool | Parameters | Returns |
+|---|---|---|
+| `list_guides` | — | Every guide with its kind (`guide` or `workflow`), a one-line summary, its size and section headings. References: `overview`, `cli`, `project`, `metrics`, `detectors`, `alerting`, `autotune`. Workflows: `workflow/setup-project`, `workflow/new-metric`, `workflow/tune`, `workflow/autotune`, `workflow/feedback`. |
+| `get_guide` | `topic`, `section=None` | One guide as markdown. `section` returns one heading's part (case and punctuation ignored, a unique prefix is enough); a workflow may drop the `workflow/` prefix. |
+| `search_guides` | `query`, `limit=8` | The sections where every word of `query` appears, best first, with a snippet; read one with `get_guide(topic, section)`. `limit` at most 30. |
+| `validate_metric` | `yaml_text` | Checks a metric YAML the way `dtk ui`'s editor does (the full config plus building every detector): `valid` with the name, interval, detector types and alerting blocks, or `valid: false` with the reason. Writes nothing; channel and profile names are not checked against `profiles.yml`. |
+
+### The project's state
 
 | Tool | Parameters | Returns |
 |---|---|---|
@@ -166,7 +183,7 @@ Every tool call is read-only and answers within the server's session scope
 | `get_anomaly_event` | `event_id`, `window="7d"` | One event in full: each member's episode (start, end, points, direction, `deviation` from the band center, `alerted`, `open`), a slice's `share_of_headline_deviation` (which slice the event lives in), the `edges` that joined them (`lineage` / `same_source`), and the `also_anomalous` neighbours with their own event ids. Use the same `window` as the listing: an id hashes the event's start and members. |
 | `list_alert_groups` | `window="7d"`, `status=None`, `family=None`, `limit=50` | With [alert grouping](alerting.md#incidents-across-runs) on: what reached a channel as **one incident** across runs. Each group has `group_id`, `family`, `channel`, `lead_metric`, `status` (`open` / `resolved` / `expired`), `opened_at` / `last_activity_at` / `closed_at`, `duration_seconds`, `still_anomalous` and `members` (`first_alert`, `last_alert`, `recovered_at`). Newest opened first, active within `window`; `limit` hard cap 500. Empty when the project doesn't group alerts. Not the `dtk tune` labels (`get_incidents`). An anomaly event delivered as a group carries its ids in `alert_groups`. |
 | `get_alert_group` | `group_id` | One alert group in full (same shape). The id comes from `list_alert_groups`, an event's `alert_groups`, or `dtk run --json` (`alert_groups[].incident_id`). |
-| `get_server_info` | — | This server's identity: detectkit version, project name/root, profile/backend type, the session's `selector`, metric count, `tables_ready`, and `read_only: true`. A good first call to confirm which project/scope you're talking to. |
+| `get_server_info` | — | This server's identity: detectkit version, project name/root, profile/backend type, the session's `selector`, metric count, `tables_ready`, `project_open`, and `read_only: true`. A good first call to confirm which project/scope you're talking to. Without a project it answers `project_open: false` and the reason. |
 
 Every timestamp crossing the tool boundary is an ISO-8601 UTC string
 (`2026-07-01T00:00:00Z`); every number is a plain JSON `float`/`int`/`null`

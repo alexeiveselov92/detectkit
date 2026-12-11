@@ -1,3 +1,7 @@
+---
+summary: "Every dtk command and flag: run, autotune, tune, ui, mcp, serve, clean, unlock, lineage, correlate, osi; selectors, backfills, locks, exit codes."
+---
+
 # detectkit — CLI (`dtk`)
 
 Run all commands from a project directory (the one containing
@@ -8,9 +12,9 @@ Run all commands from a project directory (the one containing
 | Command | Purpose |
 |---|---|
 | `dtk init <name>` | Scaffold a new project directory |
-| `dtk init-claude` | (Re)generate this Claude context (CLAUDE.md + `.claude/rules/detectkit/` + skills) |
+| `dtk init-claude` | Deprecated: writes these guides as Claude Code files; connect `dtk mcp` instead |
 | `dtk run --select <sel>` | Run the load → detect → alert pipeline |
-| `dtk autotune --select <sel>` | Auto-configure a metric's detector (see `autotune.md`) |
+| `dtk autotune --select <sel>` | Auto-configure a metric's detector (see {{guide:autotune}}) |
 | `dtk tune --select <sel>` | Interactively tune a detector on real data, write it back in place |
 | `dtk ui` | Four places: **Overview** (every metric's live status), **Incidents** (what broke together, grouped by `lineage` family and shared source table, with what was sent), **Relations** (families, shared tables, learned links, "looks derived" pairs) and **Activity** (jobs, and the audit log on `dtk serve`) + browser pipeline control panel + create/edit/delete metric YAMLs + per-metric Clean stale |
 | `dtk test-alert <metric>` | Send a mock alert to the metric's channels |
@@ -115,7 +119,7 @@ anywhere, an unsupervised objective is used. `--dry-run` searches without writin
 `--report [PATH]` writes the same
 self-contained HTML report as `dtk run` for the tuned winner (default
 `reports/<metric>__tuned_<id>.html`; `<dir>` or a `.html` file also accepted).
-Full reference: `autotune.md`.
+Full reference: {{guide:autotune}}.
 
 ## `dtk tune --select <sel>`
 
@@ -411,8 +415,10 @@ same code path — see "Managing metrics from the UI" above.
 ## `dtk mcp`
 
 A **read-only** [Model Context Protocol](https://modelcontextprotocol.io)
-server, exposing a project to *another* AI assistant (an MCP client — Claude
-Code, Claude Desktop, an IDE extension) rather than being one itself. It is a
+server for AI agents (any MCP client: Claude Code, Codex, Cursor, VS Code /
+Copilot, Gemini CLI, …). Besides the project's data it serves these guides
+(`list_guides`, `get_guide`, `search_guides`), the workflows as prompts, and
+`validate_metric`; it starts without a project too, for setup. It is a
 separate, additive command (needs `pip install 'detectkit[mcp]'`) that
 contains **zero write paths**: no config edits, no label writes, no pipeline
 runs, no schema creation. Thirteen tools: `list_metrics`, `get_metric`,
@@ -443,13 +449,13 @@ dtk mcp --project-dir /abs/path/to/project [--select <sel>] [--profile NAME]
   refuses one outside this set (an access-control boundary, not just a
   default).
 
-This is a **different thing** from the generic database MCP CLAUDE.md
-recommends you (the assistant working in this repo) optionally connect to for
+This is a **different thing** from a generic database MCP you may also have for
 your own read access to the project's DB — `dtk mcp` answers in detectkit's
-own terms (replayed alert decisions, detector identity, labeled incidents),
-not raw SQL, and it's for exposing *this* project to a *separate* assistant
-session/client (e.g. Claude Desktop), not something you need to launch or
-connect to yourself. `dtk mcp --help` has the full flag reference.
+own terms (replayed alert decisions, detector identity, labeled incidents,
+these guides), not raw SQL. Connecting it is one line in any MCP client, e.g.
+`claude mcp add detectkit -- dtk mcp` or `codex mcp add detectkit -- dtk mcp`;
+`dtk mcp --print-config` prints the JSON for clients configured by file.
+`dtk mcp --help` has the full flag reference.
 
 ## `dtk serve`
 

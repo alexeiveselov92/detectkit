@@ -131,7 +131,8 @@ detectkit/
 ├── cli/                         # Click CLI (dtk)
 │   ├── main.py                  # entry point, command wiring
 │   ├── commands/                # run, autotune, tune, init, init_claude, test_alert, unlock, clean
-│   └── assets/claude/           # context shipped by `dtk init-claude` (rules, skills)
+│   └── assets/claude/           # the CLAUDE.md block of the deprecated `dtk init-claude`
+├── agent/                       # the agent guides + workflows `dtk mcp` serves (RFC 0005)
 ├── config/                      # pydantic config models
 │   ├── project_config.py        # ProjectConfig + paths/tables/timeouts/error_alerting
 │   ├── profile.py               # ProfileConfig / ProfilesConfig (+ create_manager)

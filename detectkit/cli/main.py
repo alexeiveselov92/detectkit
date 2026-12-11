@@ -748,12 +748,24 @@ cli.add_command(_osi_group)
     "--profile",
     help="Profile to use (default: from project config)",
 )
-def mcp(project_dir: str | None, select: str, profile: str | None) -> None:
+@click.option(
+    "--print-config",
+    is_flag=True,
+    help=(
+        "Print the mcpServers JSON that starts this server (absolute paths, so it "
+        "works from any client and virtualenv) and exit."
+    ),
+)
+def mcp(project_dir: str | None, select: str, profile: str | None, print_config: bool) -> None:
     """
     Serve a read-only Model Context Protocol (MCP) server over stdio.
 
-    Exposes a detectkit project to an MCP client (an IDE assistant, a desktop
-    app, a cloud agent): metric configs, loaded datapoints, detector results,
+    Connects any AI agent (Claude Code, Codex, Cursor, VS Code / Copilot,
+    Gemini CLI, ...) to detectkit. It serves the detectkit guides for the
+    installed version (list_guides, get_guide, search_guides), the workflows
+    as prompts, and validate_metric — these need no project, so the server
+    also starts outside one. Inside a project it adds the project's data:
+    metric configs, loaded datapoints, detector results,
     replayed alert history, autotune runs, and labeled incidents. Nothing in
     this server writes to the database or the filesystem — no config edits,
     no label writes, no pipeline runs, no schema creation. It never calls
@@ -770,9 +782,17 @@ def mcp(project_dir: str | None, select: str, profile: str | None) -> None:
 
         # Scope to one tag, from a project the client doesn't cd into
         dtk mcp --project-dir /opt/monitoring --select "tag:critical"
-    """
-    from detectkit.cli.commands.mcp import run_mcp
 
+        # Connect an agent: one line, or the JSON for clients set up by file
+        claude mcp add detectkit -- dtk mcp
+        codex mcp add detectkit -- dtk mcp
+        dtk mcp --print-config
+    """
+    from detectkit.cli.commands.mcp import print_mcp_config, run_mcp
+
+    if print_config:
+        print_mcp_config(project_dir=project_dir, select=select, profile=profile)
+        return
     run_mcp(project_dir=project_dir, select=select, profile=profile)
 
 

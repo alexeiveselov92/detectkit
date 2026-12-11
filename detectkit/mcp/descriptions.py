@@ -198,3 +198,42 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         scope this server session is bound to.
         """,
 }
+
+# The project-free tools (RFC 0005): the detectkit guides and a metric YAML check.
+# Shared verbatim by stdio ``dtk mcp`` and ``dtk serve``'s ``/mcp``.
+KNOWLEDGE_DESCRIPTIONS: dict[str, str] = {
+    "list_guides": """List the detectkit guides for the installed version: start here.
+
+        Reference guides (``overview``, ``cli``, ``project``, ``metrics``,
+        ``detectors``, ``alerting``, ``autotune``) and step-by-step workflows
+        (``workflow/setup-project``, ``workflow/new-metric``, ``workflow/tune``,
+        ``workflow/autotune``, ``workflow/feedback``), each with a one-line
+        summary, its size and its section headings. Works with no project open.
+        """,
+    "get_guide": """Read one detectkit guide, or one section of it.
+
+        ``topic`` is a name from ``list_guides`` (``metrics``,
+        ``workflow/new-metric``; a workflow may drop the ``workflow/`` prefix).
+        ``section`` picks one heading (case and punctuation ignored, a unique
+        prefix is enough), so a long guide can be read a part at a time.
+        Read the matching guide before answering about configuration, flags or
+        defaults; the text is the installed version's, so it matches the ``dtk``
+        you run.
+        """,
+    "search_guides": """Find the guide sections that mention something, best match first.
+
+        ``query`` is a few words or a field name (``loading_delay``,
+        ``cooldown recovery``); every word must appear in the section. Returns
+        the topic, the section heading and a snippet; read the section with
+        ``get_guide(topic, section)``. ``limit`` default 8, at most 30.
+        """,
+    "validate_metric": """Check a metric YAML before writing it, the way ``dtk ui``'s editor does.
+
+        ``yaml_text`` is the whole metric file. Validates the full metric config
+        and builds every detector, so a bad parameter fails here rather than at
+        the next ``dtk run``. Returns ``valid`` with the name, interval, detector
+        types and alerting blocks, or ``valid: false`` with the reason. Writes
+        nothing and needs no project or database; channel and profile names are
+        not checked against ``profiles.yml``.
+        """,
+}

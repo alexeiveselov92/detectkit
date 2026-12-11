@@ -1,6 +1,6 @@
 ---
-name: dtk-feedback
-description: >-
+name: feedback
+summary: >-
   Report a detectkit bug, request a feature, or send feedback to the maintainers
   as a GitHub issue on the upstream repo (alexeiveselov92/detectkit). Use when a
   dtk command errors or behaves unexpectedly and it looks like a detectkit defect
@@ -18,8 +18,8 @@ maintainers need and **leaking no secrets**. You are filing a *public* issue on
 the user's behalf: never submit anything without showing the exact text and
 getting an explicit "yes".
 
-This skill is the procedure; the reference for ruling out config problems lives
-under `.claude/rules/detectkit/`.
+This workflow is the procedure; the reference for ruling out config problems is in the
+detectkit guides ({{guide:overview}} lists them).
 
 ## Step 0 — Decide whether this belongs upstream
 
@@ -29,13 +29,13 @@ under `.claude/rules/detectkit/`.
 - **Feedback / question** — a comment, confusion, or rough edge worth surfacing.
 
 Do **not** open an issue for the user's own SQL, data, database, or
-configuration mistakes — those are fixed locally with the rules files, not
+configuration mistakes — those are fixed locally with the guides, not
 reported as detectkit bugs. Only genuine detectkit behavior goes upstream.
 
 ## Step 1 — Rule out config first (for "it doesn't work")
 
 Before calling something a bug, confirm it isn't a configuration or usage
-problem. Read the matching `.claude/rules/detectkit/` file and check the usual
+problem. Read the matching guide and check the usual
 gotchas:
 
 - the loading query filters on `{{ dtk_start_time }}` **and** `{{ dtk_end_time }}`;
@@ -109,7 +109,7 @@ End the body with an attribution marker so maintainers can see it came through
 the assistant funnel and on which version:
 
 ```
-_Filed via the dtk init-claude assistant (detectkit <version>)._
+_Filed via a detectkit agent guide (detectkit <version>)._
 ```
 
 ## Step 6 — Preview and confirm (no silent submits)
@@ -134,7 +134,8 @@ label (`--label bug` / `--label enhancement`) **and** `--label "via:assistant"`.
 Labels must already exist on the repo, so if `gh` reports an unknown label,
 **retry without the failing label(s)** — never fail the report over a missing
 label. (Attribution also lives in the Step 5 body marker, so maintainers can
-filter with `in:body "Filed via the dtk init-claude assistant"` even before the
+filter with `in:body "Filed via a detectkit agent guide"` (older reports say
+`Filed via the dtk init-claude assistant`) even before the
 `via:assistant` label exists.) Return the issue URL to the user.
 
 **Fallback — no `gh`, or not authenticated.** Build a prefilled "new issue" URL

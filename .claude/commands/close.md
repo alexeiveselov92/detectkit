@@ -28,7 +28,7 @@ Russian.
    - the dev rules: the area file under `.claude/rules/areas/` that covers the code
      (never the always-loaded core `architecture.md`, unless a cross-cutting contract
      changed; each file < 40 000 characters, `wc -m`), `CLAUDE.md`;
-   - the shipped assistant assets: `detectkit/cli/assets/claude/`;
+   - the agent guides `dtk mcp` serves: `detectkit/agent/`;
    - the user docs: `docs/`. A new page goes into `website/scripts/sync-docs.mjs` and
      the `website/astro.config.mjs` sidebar.
    Add the entry to `CHANGELOG.md` under the release being prepared. It stays Keep a

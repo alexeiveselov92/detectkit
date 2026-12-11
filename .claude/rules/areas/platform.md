@@ -102,6 +102,32 @@ outside it. Tools reuse the existing read seams verbatim
 `get_autotune_runs`, the labels readers); one long-lived connection behind a
 `threading.Lock`, mirroring `dtk ui`'s `db_lock`.
 
+**Agent knowledge (RFC 0005, v0.98.0).** The agent guides live in `detectkit/agent/`
+(`guides/*.md` references, `workflows/*.md` procedures, `instructions.md`), with a
+JSON-quoted `summary:` frontmatter each. They name no vendor: a cross-reference is a
+token, `{{guide:<topic>}}` / `{{workflow:<name>}}`, that `agent.render(text,
+reference)` turns into each door's wording ("the `metrics` guide" for MCP,
+`.claude/rules/detectkit/metrics.md` for the deprecated `dtk init-claude`).
+`detectkit/agent/__init__.py` loads them (`importlib.resources`, cached) and answers
+`list_guides` / `get_guide(topic, section)` (heading match: exact normalized, else a
+unique prefix; headings inside code fences skipped) / `search_guides(query, limit)`
+(every word must appear; heading hits weigh more). `mcp/knowledge.py`
+`register_knowledge(server, KNOWLEDGE_DESCRIPTIONS)` adds the four tools (with
+`validate_metric` over `control.metric_files.parse_metric_text`), one resource per
+guide (`detectkit://guides/<topic>`) and one prompt per workflow (`WORKFLOW_PROMPTS`);
+both `dtk mcp` and `dtk serve`'s `/mcp` call it (serve: read-only annotations, the
+read-verb rule widened to `search_`/`validate_`). The server's `instructions` are
+`agent.instructions()`. **Project-less start:** when `build_context` raises
+`McpError` (no project, or the state DB unreachable), `run_server` still serves
+`build_server(None, reason)`: the knowledge works, every data tool keeps its name and
+description and answers the reason plus how to open a project, and
+`get_server_info` answers `project_open: false`. `dtk mcp --print-config` prints the
+`mcpServers` entry (`cli/commands/mcp.py` `mcp_server_config`: the venv's `dtk`, else
+`PATH`, else `python -m detectkit.cli.main`). `dtk init-claude` is deprecated: it
+renders the same files into Claude Code's layout and prints a notice (removal is RFC
+0005 phase 3). Tests: `test_agent_guides.py` (topic set, references, vendor words,
+size cap, isolation) and `test_mcp_knowledge.py` (an in-memory MCP client).
+
 ## The control layer (`detectkit/control/`)
 
 Every read and every mutation the interactive tools perform goes through one

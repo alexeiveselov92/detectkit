@@ -1,9 +1,13 @@
+---
+summary: "A metric YAML: the query and its Jinja variables, interval, loading and backfill, seasonality, lineage, enabled, and the other metric fields."
+---
+
 # detectkit — Metric configuration (`metrics/*.yml`)
 
 One YAML file per metric. Files may be nested under `metrics/`. The metric is
 identified by its `name` field (unique across the project), not the filename —
-keep them in sync. Detectors are covered in `detectors.md`, alerting in
-`alerting.md`.
+keep them in sync. Detectors are covered in {{guide:detectors}}, alerting in
+{{guide:alerting}}.
 
 ## Anatomy
 
@@ -43,13 +47,13 @@ loading_delay: "10min"         # optional — data-maturity delay (see below)
 
 seasonality_columns: [hour, day_of_week]    # optional — auto-extracted features
 
-detectors:                     # required — see detectors.md
+detectors:                     # required — see the detectors guide
   - type: mad
     params:
       threshold: 3.0
       window_size: 288
 
-alerting:                      # optional — see alerting.md
+alerting:                      # optional — see the alerting guide
   enabled: true
   channels: [mattermost_ops]
   consecutive_anomalies: 3
@@ -91,7 +95,7 @@ pairs (same scope and interval) that look like a slice or move together; declare
 in `detectkit_project.yml`. `get_related_metrics` shows the same as `looks_derived`.
 Gate onboarding on `dtk lineage check`.
 Metric-level `alert_grouping: false` keeps a metric out of the project's opt-in
-`correlation.alert_grouping` message folding (see alerting.md); default true.
+`correlation.alert_grouping` message folding (see {{guide:alerting}}); default true.
 
 `false_alert_budget` is a per-metric **target false-alert rate** (a fraction in
 `(0, 1]`) the `dtk tune` cockpit gently flags when exceeded. It overrides the
@@ -102,7 +106,7 @@ affects the load/detect/alert pipeline.
 profile whose database runs *this metric's* SQL query, while `_dtk_*` state
 (datapoints, detections, task locks, alert state) stays in the active
 **state** profile — the one `dtk run` is already connected to for everything
-else. Overrides the project-wide `source_profile` (`project.md`); resolves
+else. Overrides the project-wide `source_profile` ({{guide:project}}); resolves
 **metric → project → unset** (unset on both = today's behavior — one profile
 for everything). Not the same field as `profile` above (`profile` is dead —
 not applied at runtime by `dtk run`; `source_profile` is live). Only the
@@ -111,7 +115,7 @@ command don't — though every `dtk run` fail-fast validates the resolved name
 up front regardless of `--steps` (a typo exits 1 before any pipeline work).
 The `source_profile` may point at a **source-only** warehouse profile such as
 `snowflake`, `bigquery` or `trino` (usable *only* as a source, never for `_dtk_*` state
-— see `project.md`), which is exactly the case hybrid mode is built for.
+— see {{guide:project}}), which is exactly the case hybrid mode is built for.
 See the [Hybrid Mode guide](https://dtk.pipelab.dev/guides/hybrid-mode/).
 
 `ai_context` is **OSI-compatible grounding** you can add to any metric with **no
@@ -172,9 +176,9 @@ Two ways to provide seasonality keys that detectors group by:
    `query_columns.seasonality`. These take precedence over `seasonality_columns`.
 
 A detector references these names in `seasonality_components` (see
-`detectors.md`). Built-in `seasonality_columns` only accepts the names above;
+{{guide:detectors}}). Built-in `seasonality_columns` only accepts the names above;
 custom names must come from the query. `dtk autotune` searches subsets of these
-columns and bakes the best grouping into the tuned config (see `autotune.md`).
+columns and bakes the best grouping into the tuned config (see {{guide:autotune}}).
 
 ## Initial load and batching
 
@@ -190,7 +194,7 @@ columns and bakes the best grouping into the tuned config (see `autotune.md`).
   writing *after* the interval closes (a dbt model, say) never gets a
   partial bucket persisted forever (load only resumes forward). The no-data
   alert expectation shifts back in lockstep. Resolves **metric → project →
-  0** (`project.md`); `loading_delay: 0` on the metric opts out of a
+  0** ({{guide:project}}); `loading_delay: 0` on the metric opts out of a
   project-wide default. Only affects the implicit "now" bound — an explicit
   `--to` bypasses it. Trade-off: every second of delay adds the same to
   real-outage detection time, and it reduces but doesn't eliminate the race

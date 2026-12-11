@@ -1,6 +1,6 @@
 ---
-name: dtk-autotune
-description: >-
+name: autotune
+summary: >-
   Automatically tune and optimize a detectkit metric's anomaly detector: pick
   the best detector type and hyperparameters, auto-configure seasonality, and
   build a working alert from a monitoring request and tune it on real data. Use
@@ -20,28 +20,28 @@ have them, otherwise an unsupervised objective), and writes a ready-to-run
 config named `<metric>__tuned_<id>` whose comment header explains every
 decision. Each run is recorded in the `_dtk_autotune_runs` table.
 
-**This skill is the fully-automatic, command-line path** — best for CI or when the
+**This workflow is the fully-automatic, command-line path** — best for CI or when the
 user just wants a strong config picked for them without watching. If the user wants
 to be **in the loop** — see the series, judge the alerts, turn the knobs, mark
-incidents by eye — prefer the **`dtk-tune`** skill: it opens an interactive browser
+incidents by eye — prefer {{workflow:tune}}: it opens an interactive browser
 cockpit that runs this **same engine** in its **Autotune** mode (server-side,
 re-seeding the knobs) *and* lets them hand-tune and **Apply** in one place. The two
 share the same search; pick by whether the user wants hands-on or hands-off.
 
 Work the steps in order. Do not invent SQL, incident times, or channel names —
-gather them. This skill is the procedure; for field detail read the matching
-file under `.claude/rules/detectkit/` (`autotune.md`, `detectors.md`,
-`metrics.md`, `alerting.md`).
+gather them. This workflow is the procedure; for field detail read the matching
+reference ({{guide:autotune}}, {{guide:detectors}}, {{guide:metrics}},
+{{guide:alerting}}).
 
 ## Step 0 — Confirm the metric exists (or scaffold it)
 
 A project root contains `detectkit_project.yml`. If `profiles.yml` is still the
-`dtk init` placeholder, the DB connection comes first — use **`dtk-setup-project`**.
+`dtk init` placeholder, the DB connection comes first — use {{workflow:setup-project}}.
 
 - **Metric already exists** (`metrics/<name>.yml`): use it.
 - **No metric yet** — this is the "build an alert from a request" path: hand off
-  to the **`dtk-new-metric`** skill to design the query + a starter config, then
-  return here to tune it. Keep one owner for query design (that skill), so you
+  to {{workflow:new-metric}} to design the query + a starter config, then
+  return here to tune it. Keep one owner for query design (that workflow), so you
   never fabricate SQL here.
 
 ## Step 1 — Seasonality interview
@@ -90,8 +90,7 @@ window — `consecutive_anomalies` first, then a 2-D sweep of `anomaly_window` �
 `min_anomaly_share` OR-ed with it, adopted only on a strictly better score).
 **The easiest, most reliable way to produce them
 is to mark incidents in `dtk tune` — offer this first**: open the cockpit and
-**guide the user through marking incidents on the chart** (see the **`dtk-tune`**
-skill for driving it), rather than asking them to recall timestamps:
+**guide the user through marking incidents on the chart** (see {{workflow:tune}} for driving it), rather than asking them to recall timestamps:
 
 ```bash
 dtk tune --select <name>
@@ -234,7 +233,7 @@ The `#` comment header walks the whole decision; summarize for the user:
 
 Offer alternatives: a re-run with a different `--scoring` (e.g. `f_beta` with a
 higher `beta` to favor recall, or `f1` for balance) or a nudged parameter. See
-`autotune.md` for the `_dtk_autotune_runs` audit table.
+{{guide:autotune}} for the `_dtk_autotune_runs` audit table.
 
 ## Step 5 — Show how the monitoring behaves (DB inspection query)
 

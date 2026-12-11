@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.98.0] - 2026-12-11
+
+### Added
+
+- **`dtk mcp` serves the detectkit guides to any AI agent** (RFC 0005 phase 1). The
+  references (overview, CLI, project, metrics, detectors, alerting, autotune) and the
+  workflows (set up a project, new metric, tune, autotune, feedback) now come live
+  from the installed package, so an agent always reads the text for the version it
+  runs, in any MCP client (Claude Code, Codex, Cursor, VS Code / Copilot, Gemini CLI,
+  …). New tools `list_guides`, `get_guide(topic, section)`, `search_guides(query)` and
+  `validate_metric(yaml_text)` (the `dtk ui` editor's check: the full config plus every
+  detector, nothing written); each guide is also a resource
+  (`detectkit://guides/<topic>`) and each workflow a prompt (`setup_project`,
+  `new_metric`, `tune_metric`, `autotune_metric`, `feedback`). The server's
+  instructions tell the agent to read the matching guide first. The same four tools
+  are on `dtk serve`'s `/mcp`.
+- **`dtk mcp` starts without a project.** Outside a project (or when the state
+  database can't be reached) it serves the guides, so an agent can help create the
+  project or fix `profiles.yml`; every data tool answers why there is no project and
+  how to open one, and `get_server_info` reports `project_open: false`.
+- **`dtk mcp --print-config`** prints the `mcpServers` entry for this machine: the
+  absolute path of the `dtk` you run (your virtualenv's, if any), plus `--project-dir`
+  when a project resolves from here and any `--select` / `--profile`.
+- `get_server_info` gains `project_open: true`.
+
+### Deprecated
+
+- **`dtk init-claude`.** Connect `dtk mcp` instead (`claude mcp add detectkit -- dtk
+  mcp`, or `dtk mcp --print-config`). The command still writes the same Claude Code
+  files, now rendered from the shared source in `detectkit/agent/`, and prints a
+  deprecation notice; it will be removed in a later release. Its `CLAUDE.md` block now
+  recommends the MCP server.
+
 ## [0.97.0] - 2026-12-11
 
 ### Added

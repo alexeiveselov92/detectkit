@@ -75,6 +75,34 @@ interface TuneHooks {
   }) => void;
 }
 
+/** The platform's answer to Run autotune: a job to poll (RFC 0001 4d). */
+interface AutotuneJob {
+  job_id: string;
+  poll_url: string;
+}
+
+/** Poll a platform autotune job until it ends; resolve with its re-seed result. */
+async function pollAutotune(url: string, msg: HTMLElement): Promise<AutotuneResult> {
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const r = await fetch(url);
+    const body = await r.text();
+    if (!r.ok) throw new Error(errorText(body) || `HTTP ${r.status}`);
+    const job = JSON.parse(body) as {
+      status: string;
+      log_tail?: string[];
+      result?: AutotuneResult;
+    };
+    const last = job.log_tail?.length ? job.log_tail[job.log_tail.length - 1] : '';
+    if (job.status === 'running') {
+      msg.textContent = `Autotuning on the server… ${last}`.trim();
+      continue;
+    }
+    if (job.status === 'done' && job.result) return job.result;
+    throw new Error(`the autotune job ${job.status}${last ? `: ${last}` : ''}`);
+  }
+}
+
 /** A server error body as a sentence: `{"error": …}` (the platform) or plain text. */
 function errorText(body: string): string {
   try {
@@ -2136,6 +2164,10 @@ function render(
             : r.text().then((t) => {
                 throw new Error(errorText(t) || `HTTP ${r.status}`);
               }),
+        )
+        .then((res: AutotuneResult | AutotuneJob) =>
+          // On the platform the search runs as a job: poll it until it ends.
+          'poll_url' in res ? pollAutotune(res.poll_url, atMsg) : res,
         )
         .then((res: AutotuneResult) => {
           atBtn.disabled = false;

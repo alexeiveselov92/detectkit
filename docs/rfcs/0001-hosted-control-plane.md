@@ -427,8 +427,10 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
       current text (shared with the autotune proposal).
     - Save incidents → `…/tune/labels` → `save_incident_labels`.
     - Without the role or `--config-writes` the page is a preview with a note.
-    - The in-page Autotune mode stays local: the cockpit expects a synchronous answer,
-      and on the platform autotune is a job (`run_autotune` → propose).
+    - Run autotune → `…/tune/autotune` starts `run_autotune` over the shown window and
+      answers with a `poll_url`; the cockpit polls `GET …/tune/autotune/{job}`, whose
+      done answer is `tuning.payload.reseed_from_advisory` (the localhost `/autotune`
+      shape), then re-seeds the knobs.
   - [ ] **4e · The browser identity** per open question 1 (the front proxy's
     verified header first), and the end of the bearer-only browser path.
   - **Label-free headline metrics (maintainer, 2026-11-28)** — ✅ in `dtk ui` and the

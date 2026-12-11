@@ -251,8 +251,15 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   `incidents/<m>/` seeds, the false-alert budget metric → project), then the
   platform hooks: `save_url` = `…/metrics/{m}/tune/apply` only for editor+ with a
   config store, `labels_save_url` = `…/tune/labels` for any identity with a store,
-  `autotune_url` always `null`, plus `apply_mode`, `preview_note`, `autotune_note`
-  (which `tune.ts` shows instead of its `dtk tune` hints). No datapoints → 409.
+  `autotune_url` = `…/tune/autotune` for editor+ with `--enable-writes`, plus
+  `apply_mode`, `preview_note`, `autotune_note` (which `tune.ts` shows instead of its
+  `dtk tune` hints). No datapoints → 409. Run autotune: `tune_web.start_autotune`
+  maps the shown `{start, end}` ms window with the tune server's `_autotune_window`
+  and calls `run_autotune` (the page's labels YAML supervises it; empty → the usual
+  label fallback), adding a `poll_url`; `GET …/tune/autotune/{job}`
+  (`poll_autotune`, a `needs_platform` read) answers `{status, log_tail}` and, once
+  done, `result` = `tuning.payload.reseed_from_advisory` (the localhost `/autotune`
+  shape); `tune.ts` `pollAutotune` follows it every 1.5 s.
   Apply runs `write_tools.propose_tuned_config` (raw body → the tune server's
   `_parse_tuned_detectors`; `proposals.plan_tuned`, which `plan_autotune` now wraps);
   labels map `{yaml, name}` to `save_incident_labels`. The dashboard's Tune (row and

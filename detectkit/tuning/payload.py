@@ -481,3 +481,39 @@ def build_tune_payload(
         "labels_save_url": None,
         "autotune_url": None,
     }
+
+
+def reseed_from_advisory(result: dict[str, Any], interval_seconds: int) -> dict[str, Any]:
+    """An advisory autotune result (``detectkit.control.advise``) in the cockpit's shape.
+
+    The hosted platform runs the cockpit's Autotune mode as a job; this turns the job's
+    result into the same re-seed answer ``dtk tune``'s localhost ``/autotune`` returns
+    (``tuning/server.py``'s ``_run_autotune``): the camelCase detector seed, the alert
+    window in grid points, and the summary fields the panel shows.
+    """
+    from detectkit.core.interval import Interval
+
+    det = result.get("detector") or {}
+    params = dict(det.get("params") or {})
+    window = result.get("anomaly_window")
+    return {
+        "detector": seed_detector_params(str(det.get("type", "")), params),
+        "consecutive_anomalies": result.get("consecutive_anomalies"),
+        "anomaly_window_points": (
+            max(1, Interval(window).seconds // interval_seconds) if window else None
+        ),
+        "min_anomaly_share": result.get("min_anomaly_share"),
+        "seasonality": result.get("seasonality"),
+        "score": result.get("score"),
+        "scoring_metric": result.get("scoring_metric"),
+        "mode": result.get("mode"),
+        "n_points": result.get("n_points"),
+        "n_candidates": result.get("n_candidates"),
+        "labels_summary": result.get("labels_summary"),
+        "cv_per_fold": result.get("cv_per_fold"),
+        "decision_log": result.get("decision_log"),
+        "winner": (
+            f"{det.get('type')}"
+            f"(threshold={params.get('threshold')}, window_size={params.get('window_size')})"
+        ),
+    }

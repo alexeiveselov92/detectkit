@@ -12,8 +12,12 @@ after the page loads. What changes is where its two buttons post:
   Offered to anyone identified when the server takes config changes.
 
 Without a button's right the cockpit opens as a preview: every knob recomputes, nothing
-is written. The server-side Autotune mode is not offered here: an agent or a script
-runs ``run_autotune`` and proposes its result instead.
+is written.
+
+- **Run autotune** (editors) posts to ``…/tune/autotune``, which starts the advisory
+  autotune as a job (``run_autotune``) over the window shown and answers with its id and
+  a ``poll_url``; the cockpit polls ``GET …/tune/autotune/{job}`` until the job ends,
+  then re-seeds every knob from the result, as ``dtk tune`` does. Nothing is persisted.
 """
 
 from __future__ import annotations
@@ -84,7 +88,8 @@ def tune_payload(
     can_apply = mode is not None and role in _EDITORS
     payload["save_url"] = f"{base}/apply" if can_apply else None
     payload["labels_save_url"] = f"{base}/labels" if mode is not None and role else None
-    payload["autotune_url"] = None
+    can_autotune = writes is not None and role in _EDITORS
+    payload["autotune_url"] = f"{base}/autotune" if can_autotune else None
     payload["apply_mode"] = mode if can_apply else None
     if not can_apply:
         why = (
@@ -96,8 +101,62 @@ def tune_payload(
             f"Preview: the knobs recompute live, but {why}. Copy the effective config, "
             "or ask an editor to apply it."
         )
-    payload["autotune_note"] = (
-        "Autotune runs as a job on the platform: use run_autotune (MCP or "
-        "POST …/jobs/autotune), then propose its result."
-    )
+    if not can_autotune:
+        payload["autotune_note"] = (
+            "Autotune needs the editor role on a server started with --enable-writes."
+        )
     return payload
+
+
+def start_autotune(
+    platform: Any, actor: Any, project: str, metric: str, body: dict[str, Any]
+) -> dict[str, Any]:
+    """The cockpit's Run autotune: an advisory autotune job over the window shown."""
+    from detectkit.serve import write_tools as w  # noqa: PLC0415
+    from detectkit.tuning.server import _autotune_window  # noqa: PLC0415
+
+    _path, config = platform.runtime(project).handle.require_metric(metric)
+    from_dt, to_dt, _desc = _autotune_window(body.get("window"), config.get_interval().seconds)
+    fmt = "%Y-%m-%d %H:%M:%S"
+    text = body.get("yaml")
+    out = w.run_autotune(
+        platform,
+        actor,
+        project=project,
+        metric=metric,
+        from_ts=from_dt.strftime(fmt) if from_dt else None,
+        to_ts=to_dt.strftime(fmt) if to_dt else None,
+        labels_yaml=text if isinstance(text, str) and text.strip() else None,
+        scoring=body.get("scoring") or None,
+    )
+    out["poll_url"] = (
+        f"{API_PREFIX}/projects/{quote(project, safe='')}/metrics/"
+        f"{quote(metric, safe='')}/tune/autotune/{quote(str(out['job_id']), safe='')}"
+    )
+    return out
+
+
+def poll_autotune(platform: Any, project: str, metric: str, job_id: str) -> dict[str, Any]:
+    """The job's state for the cockpit; once done, the result in ``dtk tune``'s shape."""
+    from detectkit.control.errors import InvalidRequestError  # noqa: PLC0415
+    from detectkit.serve import write_tools as w  # noqa: PLC0415
+    from detectkit.tuning.payload import reseed_from_advisory  # noqa: PLC0415
+
+    rt = platform.runtime(project)
+    _path, config = rt.handle.require_metric(metric)
+    view = platform.job_view(rt, job_id, 8)
+    if view is None or view.get("kind") != w.ADVISORY_KIND:
+        raise InvalidRequestError(f"{job_id} is not an advisory autotune job")
+    out: dict[str, Any] = {
+        "job_id": job_id,
+        "status": view.get("status"),
+        "log_tail": view.get("log_tail") or [],
+    }
+    result = view.get("result")
+    if view.get("status") == "done" and isinstance(result, dict):
+        if result.get("metric") != metric:
+            raise InvalidRequestError(
+                f"job {job_id} tuned {result.get('metric')!r}, not {metric!r}"
+            )
+        out["result"] = reseed_from_advisory(result, config.get_interval().seconds)
+    return out

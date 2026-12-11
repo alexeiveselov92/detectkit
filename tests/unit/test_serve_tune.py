@@ -5,13 +5,16 @@ served state database, with Apply only for editors on a server that takes config
 changes and Save incidents only for an identified viewer; anyone else gets a preview.
 Apply posts the cockpit's own body to ``…/metrics/{m}/tune/apply``, which merges the
 knobs into the YAML through the config store (audited as ``propose_tuned_config``);
-Save incidents posts ``{name, yaml}`` to ``…/tune/labels``.
+Save incidents posts ``{name, yaml}`` to ``…/tune/labels``; Run autotune starts the
+advisory job over the shown window, and its poll answers in ``dtk tune``'s shape.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -57,15 +60,16 @@ def test_an_editor_gets_apply_and_save_incidents(client) -> None:
     assert p["metric"] == "orders" and len(p["points"]) > 0
     assert p["save_url"] == f"{BASE}/metrics/orders/tune/apply"
     assert p["labels_save_url"] == f"{BASE}/metrics/orders/tune/labels"
-    assert p["apply_mode"] == "local" and p["autotune_url"] is None
-    assert "run_autotune" in p["autotune_note"]
+    assert p["apply_mode"] == "local"
+    assert p["autotune_url"] == f"{BASE}/metrics/orders/tune/autotune"
+    assert "autotune_note" not in p
 
 
 def test_a_reader_saves_incidents_but_previews_the_knobs(client) -> None:
     c, _root = client
     p = _payload(c, READER)
     assert p["save_url"] is None and p["labels_save_url"]
-    assert "editor role" in p["preview_note"]
+    assert "editor role" in p["preview_note"] and "editor role" in p["autotune_note"]
     anon = _payload(c, None)
     assert anon["save_url"] is None and anon["labels_save_url"] is None
 
@@ -117,3 +121,55 @@ def test_save_incidents_writes_a_labels_file(client) -> None:
     assert len(files) == 1
     # The next cockpit opens seeded with them.
     assert _payload(c, EDITOR)["incidents"]
+
+
+def test_run_autotune_is_a_job_the_cockpit_polls(client, monkeypatch) -> None:
+    """Run autotune starts the advisory job over the shown window; the poll re-seeds."""
+    import detectkit.control.commands as control_commands
+    from detectkit.control.jobs import RESULT_PREFIX
+
+    seen: dict[str, Any] = {}
+    result = {
+        "metric": "orders",
+        "detector": {"type": "mad", "params": {"threshold": 4.5, "window_size": 48}},
+        "detector_index": 0,
+        "consecutive_anomalies": 2,
+        "anomaly_window": "1h",
+        "min_anomaly_share": 0.5,
+        "score": 0.8,
+        "scoring_metric": "f1",
+        "mode": "supervised",
+        "n_points": 12,
+        "n_candidates": 9,
+        "decision_log": ["picked mad"],
+    }
+
+    def fake_argv(**kw: Any) -> list[str]:
+        seen.update(kw)
+        line = RESULT_PREFIX + json.dumps(result)
+        return [sys.executable, "-c", f"print('searching'); print({line!r})"]
+
+    monkeypatch.setattr(control_commands, "advise_argv", fake_argv)
+    c, _root = client
+    assert _payload(c, EDITOR)["autotune_url"] == f"{BASE}/metrics/orders/tune/autotune"
+    assert _payload(c, READER)["autotune_url"] is None
+    window = {"start": 1767225600000, "end": 1767229200000}  # 2026-01-01 00:00 → 01:00
+    denied = _post(c, "/metrics/orders/tune/autotune", {"yaml": LABELS, "window": window}, READER)
+    assert denied.status_code == 403
+    res = _post(c, "/metrics/orders/tune/autotune", {"yaml": LABELS, "window": window})
+    assert res.status_code == 200, res.text
+    started = res.json()
+    assert started["poll_url"].endswith(f"/tune/autotune/{started['job_id']}")
+    assert seen["from_date"] == "2026-01-01 00:00:00"
+    assert seen["to_date"] == "2026-01-01 01:10:00"  # one interval past the last shown point
+    assert seen["labels_path"]  # the marked incidents supervise the search
+    for _ in range(100):
+        polled = c.get(started["poll_url"], headers={**AUTH, HEADER: EDITOR}).json()
+        if polled["status"] != "running":
+            break
+        time.sleep(0.05)
+    assert polled["status"] == "done", polled
+    reseed = polled["result"]
+    assert reseed["detector"]["type"] == "mad" and reseed["detector"]["threshold"] == 4.5
+    assert reseed["anomaly_window_points"] == 6  # 1h over a 10min grid
+    assert reseed["consecutive_anomalies"] == 2 and reseed["mode"] == "supervised"

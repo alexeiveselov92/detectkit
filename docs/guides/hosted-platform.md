@@ -225,9 +225,11 @@ report in the detail view. Every number on it comes from [`/api/v1`](#http-api-a
     on a server with `--config-writes`: it merges the knobs into the metric's YAML as a
     config change (**Propose change** in `pr` mode). **Save incidents** is there for
     anyone identified on such a server and adds a labels file the same way. Everyone
-    else gets a preview that writes nothing. The cockpit's server-side Autotune mode
-    is not offered: run `run_autotune` (MCP or `POST …/jobs/autotune`) and propose its
-    result.
+    else gets a preview that writes nothing. **Run autotune** (an `editor`) starts
+    the advisory autotune as a job over the window shown, supervised by the incidents
+    marked on the page; the cockpit follows the job and re-seeds every knob from the
+    winner, and Apply proposes it like any other change. Nothing is persisted until
+    then.
 - **`?window=`** (`24h`, `7d`, `30d`, `90d`, `all`; default `7d`) picks the window.
   Changing it updates the address, so a link reopens the same view.
 - **Auth.** The page sits behind the same bearer token as `/mcp` and `/api/v1`, and
@@ -339,6 +341,7 @@ roles, confirmation tokens and the audit row (with `via: api`) are identical.
 | `jobs/{job_id}/stop` | — | `stop_job` |
 | `metrics/{metric}/tune/apply` | the tune cockpit's Apply body (`detectors`, `consecutive_anomalies`, `anomaly_window`, `min_anomaly_share`) | `propose_tuned_config` (no MCP tool; `editor`) |
 | `metrics/{metric}/tune/labels` | `yaml`, `name`? | `save_incident_labels` |
+| `metrics/{metric}/tune/autotune` | the cockpit's Run autotune body (`yaml`, `window`, `scoring`?) | `run_autotune`; answers with `job_id` and a `poll_url` (`GET …/tune/autotune/{job}`: the status, then the result in the cockpit's shape) |
 
 The metric editor's helpers are `POST`s too, with no MCP tool: `drafts/parse` (`text`:
 validate a draft metric YAML and return its parsed mapping), `drafts/osi-inspect`

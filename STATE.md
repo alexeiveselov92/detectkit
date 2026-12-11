@@ -51,7 +51,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 - **v0.88.0 · the platform page edits configs** (RFC 0001 4c·2b): the editor saves as a
   proposal (PR or in place), admin Delete, `stop_job`, an Audit tab.
 - **v0.89.0 · the tune cockpit on the platform** (4d): `/tune/{p}/{m}`; Apply and Save
-  incidents go through the config store; a preview without the role.
+  incidents go through the config store, Run autotune is a polled job.
 
 ## How it was verified
 
@@ -83,7 +83,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 | Workstream | Status | Where |
 |---|---|---|
 | Real-data check: events, links, lint, grouping/incidents, detector scope on prod state | Waits on the author | private STATE |
-| RFC 0001 4e browser identity; in-page autotune on the platform | Next queue | `docs/rfcs/0001-hosted-control-plane.md` |
+| RFC 0001 4e browser identity | Next queue | `docs/rfcs/0001-hosted-control-plane.md` |
 | RFC 0003 phase 4 · make `--engine profile` the default | Waits for real use | `docs/rfcs/0003-autotune-v2-profiles.md` |
 | #144 Trino source-only backend; #133 SQLite WAL state store | Backlog | issues |
 | Moving production state behind the gateway: **no state copy**. Reprocess on PostgreSQL with `--steps load,detect`, and switch the schedule when nothing is alerting. | Waits on the author | private STATE |

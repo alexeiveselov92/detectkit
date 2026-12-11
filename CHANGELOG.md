@@ -16,8 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in `dtk tune`. **Apply** (editor, with `--config-writes`) merges them into the metric's
   YAML as a config change: a pull request in `pr` mode, the file in place in `local`
   mode. **Save incidents** adds a labels file the same way. Without the role the page
-  is a preview that writes nothing. New routes: `POST …/metrics/{m}/tune/apply`
-  (audited as `propose_tuned_config`) and `…/tune/labels`.
+  is a preview that writes nothing. **Run autotune** (editor) runs the advisory
+  autotune as a job over the window shown; the cockpit follows the job and re-seeds the
+  knobs from the winner. New routes: `POST …/metrics/{m}/tune/apply` (audited as
+  `propose_tuned_config`), `…/tune/labels`, `…/tune/autotune` and
+  `GET …/tune/autotune/{job}`.
 
 ## [0.88.0] - 2026-12-11
 

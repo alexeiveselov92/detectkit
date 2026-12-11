@@ -209,9 +209,17 @@ report in the detail view. Every number on it comes from [`/api/v1`](#http-api-a
   - `operator`: the `alert` step, and **Unlock**.
   - `admin`: **Clean stale** on a metric's detail, in two steps (the preview, then the
     confirmation).
-  - Not yet on this page: the metric editor (config proposals), delete, tune and
-    autotune, stopping a job, and an audit view. Use the MCP tools or `/api/v1` for
-    those.
+  - Anyone who can run may **Stop** their own running job; stopping another
+    person's job needs `operator`.
+  - With `--config-writes`, an `editor` gets **New metric** and **Edit**: the full
+    editor (the Builder form and the YAML tab), with live validation and the Builder's
+    channel and profile pickers. Saving is a config change through the store. In `pr`
+    mode the buttons read **Propose metric** / **Propose change**, saving opens a pull
+    request and nothing changes until it is merged. In `local` mode the file is
+    written in place, as in `dtk ui`. **Delete** is offered to `admin` only.
+  - `operator` and up get an **Audit** tab: the newest actions on this project,
+    refused and failed ones included, with who, through which door, and the result.
+  - Not yet on this page: tune and autotune. Use the MCP tools or `/api/v1`.
 - **`?window=`** (`24h`, `7d`, `30d`, `90d`, `all`; default `7d`) picks the window.
   Changing it updates the address, so a link reopens the same view.
 - **Auth.** The page sits behind the same bearer token as `/mcp` and `/api/v1`, and
@@ -257,6 +265,7 @@ the same lock your scheduler's runs take.
 | `run_pipeline` | `dtk run --select …`. `steps` defaults to `load,detect`, which sends no alert | `editor`; `operator` once `alert` is in `steps` |
 | `run_autotune` | an advisory autotune of one metric: the winner, nothing persisted | `editor` |
 | `get_job` / `list_jobs` | a job's status, exit code, log tail and result | anyone |
+| `stop_job` | stop a running job. Only the server replica that started it can stop it | `editor` for the job's starter; `operator` for anyone else's |
 | `preview_unlock` → `unlock` | clear stuck pipeline locks (`dtk unlock`) | `operator` |
 | `preview_clean` → `clean` | delete a metric's superseded rows (`dtk clean --execute`) | `admin` |
 
@@ -319,6 +328,12 @@ roles, confirmation tokens and the audit row (with `via: api`) are identical.
 | `metrics/{metric}/delete/preview` → `metrics/{metric}/delete` | (`confirmation`) | `preview_delete_metric` → `propose_metric_delete` |
 | `metrics/{metric}/suppress/preview` → `metrics/{metric}/suppress` | `until` (+ `confirmation`) | `preview_suppress_alerts` → `suppress_alerts` |
 | `metrics/{metric}/labels` | `labels_yaml`, `name`? | `save_incident_labels` |
+| `jobs/{job_id}/stop` | — | `stop_job` |
+
+The metric editor's helpers are `POST`s too, with no MCP tool: `drafts/parse` (`text`:
+validate a draft metric YAML and return its parsed mapping), `drafts/osi-inspect`
+(`text`) and `drafts/osi-import` (the `dtk osi import` options). They change nothing, so
+they need `editor` and write no audit row; a bad draft answers `400` with the reason.
 
 Three reads come with them, also only with `--enable-writes`:
 `GET …/metrics/{metric}/config-source` (the YAML as the config store holds it, and the

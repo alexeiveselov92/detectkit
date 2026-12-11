@@ -350,6 +350,8 @@ export interface MetricMutationResponse {
   archived?: string | null;
   note?: string | null;
   metrics: BootMetric[];
+  /** On the platform in `pr` mode: the pull request that carries the change (nothing is live yet). */
+  pull_request?: string | null;
 }
 
 // ----------------------------------------------------------------------------

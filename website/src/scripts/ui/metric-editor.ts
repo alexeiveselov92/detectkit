@@ -90,6 +90,13 @@ export interface MetricEditorSeed {
   parseError?: string | null;
   /** boot form_meta: alert channel + profile names for the Builder's pickers. */
   meta: FormMeta;
+  /**
+   * On the platform: how a save lands (`pr` = a pull request, nothing live until it is
+   * merged; `local` = the file in place). Unset in `dtk ui`, which writes the file.
+   */
+  proposal?: string | null;
+  /** Whether to offer Delete (the platform's admin role). Default true. */
+  canDelete?: boolean;
 }
 
 export interface MetricEditorCallbacks {
@@ -347,7 +354,15 @@ export function openMetricEditor(
   const saveBtn = document.createElement('button');
   saveBtn.type = 'button';
   saveBtn.className = 'dtk-ui-btn primary';
-  const saveLabel = isCreate ? 'Create metric' : 'Save changes';
+  const viaPr = seed.proposal === 'pr';
+  const saveLabel = viaPr
+    ? isCreate
+      ? 'Propose metric'
+      : 'Propose change'
+    : isCreate
+      ? 'Create metric'
+      : 'Save changes';
+  if (viaPr) saveBtn.title = 'Opens a pull request on the config repository; nothing changes until it is merged';
   saveBtn.textContent = saveLabel;
   saveBtn.onclick = (): void => void save();
   rightSlot.appendChild(saveBtn);
@@ -480,7 +495,7 @@ export function openMetricEditor(
     return btn;
   }
 
-  if (!isCreate) leftSlot.appendChild(buildDeleteButton());
+  if (!isCreate && seed.canDelete !== false) leftSlot.appendChild(buildDeleteButton());
 
   function showDeleteConfirm(): void {
     const name = seed.name ?? '';
@@ -490,10 +505,13 @@ export function openMetricEditor(
     strip.className = 'dtk-ui-editor-confirm';
     const text = document.createElement('span');
     text.className = 'dtk-ui-editor-confirm-text';
-    text.innerHTML =
-      `Delete <b>${esc(name)}</b>? The file <code>${esc(file)}</code> is archived to ` +
-      `<code>metrics/.history/</code> and removed. Data rows in the <code>_dtk_*</code> ` +
-      `tables remain until <code>dtk clean</code>.`;
+    text.innerHTML = viaPr
+      ? `Delete <b>${esc(name)}</b>? This opens a pull request removing <code>${esc(file)}</code>; ` +
+        `the metric keeps running until it is merged. Data rows in the <code>_dtk_*</code> ` +
+        `tables remain until <code>dtk clean</code>.`
+      : `Delete <b>${esc(name)}</b>? The file <code>${esc(file)}</code> is archived to ` +
+        `<code>metrics/.history/</code> and removed. Data rows in the <code>_dtk_*</code> ` +
+        `tables remain until <code>dtk clean</code>.`;
     strip.appendChild(text);
     const confirmBtn = document.createElement('button');
     confirmBtn.type = 'button';
@@ -515,7 +533,7 @@ export function openMetricEditor(
   function setSaving(on: boolean): void {
     saving = on;
     saveBtn.disabled = on;
-    saveBtn.textContent = on ? 'Saving…' : saveLabel;
+    saveBtn.textContent = on ? (viaPr ? 'Opening pull request…' : 'Saving…') : saveLabel;
   }
 
   /** The YAML text a save should post: the active tab's representation. */

@@ -478,8 +478,10 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
   a JSON body. The roles, confirmation tokens and audit are the same as over MCP.
   `GET …/audit` lists the audit log (operator).
 - `/ui/{project}` serves the `dtk ui` overview. With `--enable-writes` it shows the
-  viewer's role and offers what that role may do: run (editor), unlock and the alert
-  step (operator), clean (admin). Without the flag it is read-only. On a big project, add
+  viewer's role and offers what that role may do: run and stop your own job (editor),
+  unlock, the alert step and the Audit tab (operator), clean (admin). With
+  `--config-writes` an editor also gets the metric editor, whose Save opens a pull
+  request in `pr` mode; delete is admin-only. Without the flag it is read-only. On a big project, add
   `--overview-refresh 30`: the server keeps every row cached and rebuilds only the
   metrics that ran since. The page then opens with the whole table at once and
   receives only the rows that changed. It is off by default.
@@ -487,7 +489,7 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
   unless `--enable-writes` is on.
 - `--enable-writes` adds tools that start real `dtk` jobs:
   - `run_pipeline` (default steps `load,detect`, so no alert);
-  - `get_job` / `list_jobs`;
+  - `get_job` / `list_jobs`, and `stop_job` (the job's starter, or an operator);
   - `preview_unlock` → `unlock` and `preview_clean` → `clean`, two steps with a
     confirmation token.
 

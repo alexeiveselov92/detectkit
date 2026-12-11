@@ -194,11 +194,14 @@ class Platform:
             snap = rt.jobs.snapshot(job, 0)
             with job.lock:
                 started, finished = job.started_at, job.finished_at
+            with rt.tracked_lock:
+                tracked = rt.tracked.get(job.id)
             return {
                 "job_id": job.id,
                 "project": rt.handle.name,
                 "kind": job.kind,
                 "label": job.label,
+                "actor": tracked[1].identity if tracked else None,
                 "status": snap["status"],
                 "exit_code": snap["returncode"],
                 "started_at": _iso(_dt(started)),

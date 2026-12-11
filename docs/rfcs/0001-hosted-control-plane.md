@@ -407,14 +407,18 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
 
       Adapters in `api.ts` map the local callbacks to the 4c·1 routes. Stop, tune and
       autotune stay local-only.
-    - [ ] **4c·2b · The page's config side.** Planned:
-      - the editor's Save as `metrics/{m}/proposals` / `proposals` (with
-        `config-source`'s digest). The Builder's tab sync needs a project-free
-        `POST …/parse` on `/api/v1`, and `form_meta` (channel and profile names) in
-        the boot payload;
-      - Delete over the two-step routes;
-      - a Stop route for jobs;
-      - an audit view for operators.
+    - [x] **4c·2b · The page's config side.** ✅ 2026-12-11 (v0.88.0).
+      - The editor (editor role, with `--config-writes`) reads `config-source`, saves
+        through `metrics/{m}/proposals` / `proposals` with its digest, and labels
+        itself by mode (`Propose change` in `pr`). `form_meta` is in the boot payload
+        only when config writes are on.
+      - The Builder's tab sync and the OSI tab use `POST …/drafts/parse`,
+        `…/drafts/osi-inspect` and `…/drafts/osi-import`: editor role, no audit row,
+        a bad draft is a 400.
+      - Delete (admin) uses the two-step routes.
+      - `stop_job` is a write tool and `POST …/jobs/{id}/stop`: the starter as an
+        editor, anyone else as an operator. A job on another replica is a 409.
+      - An Audit tab over `…/audit` for operators.
   - [ ] **4d · The tune cockpit under `/tune/<project>/<metric>/`**, in-process and
     lock-free as today; Apply and Save incidents become proposals.
   - [ ] **4e · The browser identity** per open question 1 (the front proxy's

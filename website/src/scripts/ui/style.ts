@@ -99,6 +99,12 @@ export function injectStyle(): void {
 .dtk-ev-jump{font-size:11px;}
 .dtk-fam-body{display:flex;flex-direction:column;gap:18px;}
 .dtk-fam-sec{display:flex;flex-direction:column;gap:8px;}
+.dtk-audit{min-width:900px;}
+.dtk-audit td{font-size:12px;}
+.dtk-audit th:nth-child(1){width:150px;}.dtk-audit th:nth-child(3){width:56px;}.dtk-audit th:nth-child(6){width:72px;}
+.dtk-audit-detail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);}
+.dtk-audit-res{font-family:var(--mono);font-size:11px;padding:1px 6px;border-radius:9px;border:1px solid var(--border);}
+.dtk-audit-res.ok{color:var(--st-recovery,#36a64f);}.dtk-audit-res.warn{color:var(--st-nodata,#f0ad4e);}.dtk-audit-res.bad{color:var(--st-anomaly,#d63232);}
 .dtk-fam-sec > .dtk-ev-members{flex:0 0 auto;}
 .dtk-fam-h{font-weight:700;font-size:13px;color:var(--text);}
 .dtk-fam-hint{max-width:860px;line-height:1.45;}

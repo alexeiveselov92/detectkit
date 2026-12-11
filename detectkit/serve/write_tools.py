@@ -28,7 +28,12 @@ from typing import Any
 from detectkit.cli.commands.run import select_metrics
 from detectkit.control import actions, proposals, queries
 from detectkit.control.actor import Actor
-from detectkit.control.errors import ControlError, InvalidRequestError, NotFoundError
+from detectkit.control.errors import (
+    ConflictError,
+    ControlError,
+    InvalidRequestError,
+    NotFoundError,
+)
 from detectkit.control.overview import _LOCK_DETECTOR_ID, _LOCK_PROCESS_TYPE
 from detectkit.control.roles import Role
 from detectkit.serve.platform import Platform, ProjectRuntime, _iso
@@ -161,6 +166,55 @@ def get_job(platform: Platform, *, project: str | None, job_id: str, tail: int) 
     if view.get("kind") == ADVISORY_KIND and view.get("status") == "done":
         view["proposal"] = _autotune_proposal_preview(platform, rt, view.get("result"))
     return view
+
+
+def stop_job(
+    platform: Platform, actor: Actor, *, project: str | None, job_id: str
+) -> dict[str, Any]:
+    """Stop a running job. Its starter may stop it as an editor; anyone else needs operator.
+
+    A job runs on the replica that spawned it. Another replica sees its persisted state
+    but holds no process to stop, so it refuses instead of pretending.
+    """
+    rt = platform.runtime(project)
+    view = platform.job_view(rt, job_id, 0)
+    if view is None:
+        raise NotFoundError(f"unknown job: {job_id}")
+    starter = view.get("actor")
+    needed = Role.editor if starter and starter == actor.identity else Role.operator
+
+    def run() -> dict[str, Any]:
+        if view.get("status") != "running":
+            raise InvalidRequestError(f"job {job_id} is not running ({view.get('status')})")
+        if rt.jobs.get(job_id) is None:
+            raise ConflictError(
+                f"job {job_id} runs on another replica of this server; it can only be "
+                "stopped there"
+            )
+        actions.stop_job(rt.handle, rt.jobs, actor, job_id)
+        return {"project": rt.handle.name, "job_id": job_id, "status": "stopping"}
+
+    return _perform(
+        platform, rt, actor, "stop_job", needed, target=job_id, params={"job_id": job_id}, run=run
+    )
+
+
+def draft(
+    platform: Platform, actor: Actor, *, project: str | None, run: Callable[[], dict[str, Any]]
+) -> dict[str, Any]:
+    """An editor helper that changes nothing: validate a draft, read an OSI model.
+
+    Editor role, no audit row (nothing happens). Any failure is the draft's fault, so
+    it answers 400 with the message, as ``dtk ui`` does.
+    """
+    platform.runtime(project)
+    platform.roles.require(actor, Role.editor, "editing metric drafts")
+    try:
+        return run()
+    except ControlError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - a bad draft is the caller's error
+        raise InvalidRequestError(str(exc)) from exc
 
 
 def list_jobs(platform: Platform, *, project: str | None, limit: int) -> dict[str, Any]:

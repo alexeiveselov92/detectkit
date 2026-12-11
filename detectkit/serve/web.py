@@ -34,6 +34,7 @@ from detectkit.utils.datetime_utils import now_utc_naive
 Scope = MutableMapping[str, Any]
 
 PREFIX = "/ui"
+TUNE_PREFIX = "/tune"  # the tune cockpit (RFC 0001 4d), served by the same handler
 DEFAULT_WINDOW = "7d"
 
 
@@ -74,6 +75,7 @@ def boot_payload(
             "projects": list(registry.names),
             "api_base": f"{API_PREFIX}/projects/{quote(project, safe='')}",
             "ui_base": f"{PREFIX}/",
+            "tune_base": f"{TUNE_PREFIX}/",
         },
     }
     if writes is not None:
@@ -149,10 +151,15 @@ class Web:
             await _reply(send, 405, b"method not allowed", "text/plain", allow="GET")
             return
         raw = scope.get("raw_path") or path.encode("utf-8")
-        rest = raw.decode("latin-1").split("?", 1)[0][len(PREFIX) :].strip("/")
+        tune = path == TUNE_PREFIX or path.startswith(TUNE_PREFIX + "/")
+        prefix = TUNE_PREFIX if tune else PREFIX
+        rest = raw.decode("latin-1").split("?", 1)[0][len(prefix) :].strip("/")
         segments = [unquote(s) for s in rest.split("/")] if rest else []
         query = scope.get("query_string") or b""
         self._log(f"  [serve] GET {path} actor={self._identity(scope) or 'anonymous'}")
+        if tune:
+            await self._tune(scope, send, path, segments)
+            return
 
         if not segments:
             names = self._registry.names
@@ -196,6 +203,47 @@ class Web:
             await _reply(send, 500, f"internal error: {type(exc).__name__}".encode(), "text/plain")
             return
         await _reply(send, 200, render_ui_html(payload).encode("utf-8"), "text/html; charset=utf-8")
+
+    async def _tune(self, scope: Scope, send: Any, path: str, segments: list[str]) -> None:
+        """``/tune/{project}/{metric}``: the tune cockpit (RFC 0001 4d)."""
+        import anyio  # noqa: PLC0415
+
+        from detectkit.serve.tune_web import tune_payload  # noqa: PLC0415
+        from detectkit.tuning import render_tune_html  # noqa: PLC0415
+
+        if len(segments) != 2:
+            await _reply(send, 404, f"no such page: {path}".encode(), "text/plain")
+            return
+        project, metric = segments
+        try:
+            with anyio.fail_after(self._settings.tool_timeout):
+                payload = await anyio.to_thread.run_sync(
+                    functools.partial(
+                        tune_payload,
+                        self._registry,
+                        project,
+                        metric,
+                        writes=self._writes(self._identity(scope)),
+                    ),
+                    abandon_on_cancel=True,
+                )
+        except ControlError as exc:
+            await _reply(send, exc.http_status, str(exc).encode(), "text/plain; charset=utf-8")
+            return
+        except TimeoutError:
+            await _reply(send, 504, b"the page did not build in time", "text/plain")
+            return
+        except Exception as exc:  # noqa: BLE001 - a page must answer, not drop the connection
+            self._log(f"  [serve] 500 {path}: {type(exc).__name__}: {exc}")
+            await _reply(send, 500, f"internal error: {type(exc).__name__}".encode(), "text/plain")
+            return
+        if not payload.get("points"):
+            body = f"{metric} has no datapoints yet: run the pipeline's load step first."
+            await _reply(send, 409, body.encode(), "text/plain; charset=utf-8")
+            return
+        await _reply(
+            send, 200, render_tune_html(payload).encode("utf-8"), "text/html; charset=utf-8"
+        )
 
 
 async def _reply(send: Any, status: int, body: bytes, content_type: str, **extra: str) -> None:

@@ -135,6 +135,17 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   const canEdit = writable || (rank >= 1 && configMode !== null);
   const canDelete = writable || (rank >= 3 && configMode !== null);
   const canAudit = !writable && rank >= 2;
+  // The tune cockpit on the platform (RFC 0001 4d): a page of its own, for every viewer.
+  // Apply and Save incidents appear in it only for the roles that may use them.
+  const tuneBase = platform?.tune_base ?? null;
+  const platformTune = tuneBase
+    ? (name: string): void => {
+        window.open(
+          `${tuneBase}${encodeURIComponent(boot.project)}/${encodeURIComponent(name)}`,
+          '_blank',
+        );
+      }
+    : null;
   if (platform) usePlatformApi(platform.api_base);
 
   const state: State = {
@@ -564,6 +575,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
           onEdit: (name: string) => void openMetricEditorEdit(name),
         }
       : {
+          ...(platformTune ? { onTune: (name: string) => platformTune(name) } : {}),
           ...(canRun ? { onRun: (name: string) => openRunPanel(name) } : {}),
           ...(canEdit ? { onEdit: (name: string) => void openMetricEditorEdit(name) } : {}),
         };
@@ -595,10 +607,13 @@ function render(boot: BootPayload, mount: HTMLElement): void {
         }
       : canClean
         ? {
+            ...(platformTune ? { onTune: (n: string) => platformTune(n) } : {}),
             onCleanPreview: (n: string) => cleanPreview(n),
             onCleanExecute: (n: string) => cleanExecute(n),
           }
-        : {};
+        : platformTune
+          ? { onTune: (n: string) => platformTune(n) }
+          : {};
     detailHandle = openDetailOverlay(root, name, state.windowPreset, {
       onClose: () => {
         detailHandle = null;

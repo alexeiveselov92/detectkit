@@ -551,6 +551,65 @@ def propose_metric_change(
     )
 
 
+def propose_tuned_config(
+    platform: Platform,
+    actor: Actor,
+    *,
+    project: str | None,
+    metric: str,
+    apply: dict[str, Any],
+) -> dict[str, Any]:
+    """The tune cockpit's Apply (RFC 0001 4d): its knobs, merged into a config change.
+
+    *apply* is the body the cockpit posts to its Apply URL (``detectors`` and the
+    alert rule), read exactly as ``dtk tune``'s localhost server reads it. Merged
+    against the store's current text like an autotune result; editor role.
+    """
+    from detectkit.tuning.server import _parse_tuned_detectors  # noqa: PLC0415
+
+    rt = platform.runtime(project)
+    store = _store(platform)
+    params = {"metric": metric}
+
+    def run() -> dict[str, Any]:
+        try:
+            detectors = _parse_tuned_detectors(apply)
+            consecutive = apply.get("consecutive_anomalies")
+            consecutive = None if consecutive is None else int(consecutive)
+            window_update: tuple[str | None, float | None] | None = None
+            if "anomaly_window" in apply or "min_anomaly_share" in apply:
+                raw_window, raw_share = apply.get("anomaly_window"), apply.get("min_anomaly_share")
+                window_update = (
+                    None if raw_window is None else str(raw_window),
+                    None if raw_share is None else float(raw_share),
+                )
+        except (TypeError, ValueError, KeyError, AttributeError) as exc:
+            raise InvalidRequestError(f"not a tune Apply body: {exc}") from exc
+        types = ", ".join(sorted({d.type for d in detectors}))
+        change = proposals.plan_tuned(
+            rt.handle,
+            store,
+            metric,
+            detectors,
+            consecutive_anomalies=consecutive,
+            anomaly_window_update=window_update,
+            summary=f"apply dtk tune to {metric}: {types}",
+        )
+        return {"project": rt.handle.name, **store.submit(rt.handle, change, actor)}
+
+    return _perform(
+        platform,
+        rt,
+        actor,
+        "propose_tuned_config",
+        Role.editor,
+        target=metric,
+        params=params,
+        run=run,
+        detail_key="pull_request",
+    )
+
+
 def propose_metric_create(
     platform: Platform, actor: Actor, *, project: str | None, yaml: str, folder: str
 ) -> dict[str, Any]:

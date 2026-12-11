@@ -31,7 +31,7 @@ from detectkit.serve.api_v1 import ApiV1
 from detectkit.serve.mcp_app import build_hosted_mcp
 from detectkit.serve.settings import ServeSettings
 from detectkit.serve.web import PREFIX as WEB_PREFIX
-from detectkit.serve.web import Web
+from detectkit.serve.web import TUNE_PREFIX, Web
 
 if TYPE_CHECKING:
     from detectkit.serve.platform import Platform
@@ -101,7 +101,9 @@ class _Gate:
         if self._api is not None and (path == API_PREFIX or path.startswith(API_PREFIX + "/")):
             await self._api(scope, receive, send)
             return
-        if self._web is not None and (path == WEB_PREFIX or path.startswith(WEB_PREFIX + "/")):
+        if self._web is not None and any(
+            path == prefix or path.startswith(prefix + "/") for prefix in (WEB_PREFIX, TUNE_PREFIX)
+        ):
             await self._web(scope, receive, send)
             return
         await self._app(scope, receive, send)

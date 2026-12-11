@@ -481,7 +481,9 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
   viewer's role and offers what that role may do: run and stop your own job (editor),
   unlock, the alert step and the Audit tab (operator), clean (admin). With
   `--config-writes` an editor also gets the metric editor, whose Save opens a pull
-  request in `pr` mode; delete is admin-only. Without the flag it is read-only. On a big project, add
+  request in `pr` mode; delete is admin-only. **Tune** opens the `dtk tune` cockpit
+  at `/tune/{project}/{metric}`: Apply proposes the knobs (editor), Save incidents
+  adds a labels file; without the role it is a preview. Without the flag it is read-only. On a big project, add
   `--overview-refresh 30`: the server keeps every row cached and rebuilds only the
   metrics that ran since. The page then opens with the whole table at once and
   receives only the rows that changed. It is off by default.

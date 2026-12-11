@@ -56,6 +56,7 @@ def test_project_page_boots_platform_mode(api) -> None:
         "projects": ["alpha", "beta"],
         "api_base": "/api/v1/projects/alpha",
         "ui_base": "/ui/",
+        "tune_base": "/tune/",
     }
     assert "form_meta" not in boot  # no editor on a read-only page
     assert "window.__DTK_UI__" in res.text  # the committed bundle is inlined

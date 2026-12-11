@@ -62,6 +62,15 @@ export interface TunePayload {
   labels_save_url?: string | null;
   /** localhost POST endpoint for server-side Autotune; null = unavailable (static preview). */
   autotune_url?: string | null;
+  /**
+   * On the hosted platform (`/tune/…`): how Apply lands — `pr` opens a pull request
+   * (nothing live until merged), `local` writes the file. Unset for `dtk tune`.
+   */
+  apply_mode?: string | null;
+  /** On the platform: why there is no Apply (shown instead of the `dtk tune` hint). */
+  preview_note?: string | null;
+  /** On the platform: what to do instead of the server-side Autotune mode. */
+  autotune_note?: string | null;
 }
 
 /** The server-side autotune result (mirrors detectkit/tuning/server.py `_run_autotune`). */

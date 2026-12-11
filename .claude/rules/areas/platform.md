@@ -245,6 +245,18 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   `platformApiBase`: `postRun` → `jobs/run`, `postUnlock` → preview + confirm,
   `fetchCleanPreview` keeps the token for `postClean`, `fetchJobs` / `fetchJobDetail`
   map `/jobs` rows (the log is the last 200 lines, paged by position).
+- **The tune cockpit** (`tune_web.py`, phase 4d, v0.89.0). `/tune/{p}/{m}` goes
+  through the `Web` handler (`TUNE_PREFIX`; `app.py` routes both prefixes):
+  `tune_payload` = `build_tune_payload` under `handle.lock` (the newest
+  `incidents/<m>/` seeds, the false-alert budget metric → project), then the
+  platform hooks: `save_url` = `…/metrics/{m}/tune/apply` only for editor+ with a
+  config store, `labels_save_url` = `…/tune/labels` for any identity with a store,
+  `autotune_url` always `null`, plus `apply_mode`, `preview_note`, `autotune_note`
+  (which `tune.ts` shows instead of its `dtk tune` hints). No datapoints → 409.
+  Apply runs `write_tools.propose_tuned_config` (raw body → the tune server's
+  `_parse_tuned_detectors`; `proposals.plan_tuned`, which `plan_autotune` now wraps);
+  labels map `{yaml, name}` to `save_incident_labels`. The dashboard's Tune (row and
+  detail) opens `platform.tune_base + project/metric` in a new tab for every viewer.
 - **The overview cache** (`overview_cache.py`, phase 4b·2, opt-in
   `--overview-refresh N`). `OverviewCache` holds one `ProjectOverview` per project,
   each with its own daemon thread (started and stopped in the app lifespan). Per window

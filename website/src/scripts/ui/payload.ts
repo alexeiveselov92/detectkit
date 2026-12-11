@@ -53,6 +53,8 @@ export interface PlatformBoot {
   overview?: boolean;
   /** `--enable-writes`: the viewer's role (`null` = no identity) and the config-change mode. */
   writes?: { role: string | null; config_writes: string | null };
+  /** Where the tune cockpit lives: `tune_base + project + '/' + metric` (RFC 0001 4d). */
+  tune_base?: string;
 }
 
 /** `GET …/overview` — the cached status rows, all of them or those changed after `since`. */

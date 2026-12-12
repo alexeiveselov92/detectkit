@@ -11,11 +11,11 @@ already-loaded `_dtk_datapoints`, runs a cross-validated search, and emits
 `metrics/<name>__tuned_<id>.yml`. **It never edits your original config and never
 sends alerts.**
 
-> **Fastest path:** let Claude Code drive the whole flow. Run
-> [`dtk init-claude`](../reference/cli.md#dtk-init-claude), then use the
-> **`dtk-autotune`** skill — it runs the seasonality interview, writes the
-> incidents file, runs `dtk autotune`, and explains the chosen config and how it
-> behaves against your database, conversationally.
+> **Fastest path:** let your AI agent drive the whole flow. With `dtk mcp`
+> connected (see [Connect your AI agent](../getting-started/ai-agents.md)), ask it to
+> find the best detector for a metric. It follows the `autotune` guide: runs the
+> seasonality interview, writes the incidents file, runs `dtk autotune`, and explains
+> the chosen config and how it behaves against your database.
 
 ## What It Searches
 

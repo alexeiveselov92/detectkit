@@ -21,18 +21,17 @@ pip install detectkit[clickhouse]
 
 ### First Metric
 
-> **Fastest path:** let Claude Code set it up for you — run `dtk init-claude`,
-> then the **`dtk-setup-project`** skill configures `profiles.yml` interactively
-> for your database. See
-> [Quickstart → Fastest start](getting-started/quickstart.md#fastest-start-set-up-with-an-ai-assistant).
+> **Fastest path:** let your AI agent set it up. Connect `dtk mcp` to Claude Code,
+> Codex, Cursor or any MCP client and ask it to set up detectkit for your database.
+> See [Connect your AI agent](getting-started/ai-agents.md).
 
 ```bash
 # Initialize project
 dtk init my_monitoring
 cd my_monitoring
 
-# (Optional) Set up Claude Code context for working with detectkit
-dtk init-claude
+# (Optional) Connect your AI agent (needs detectkit[mcp])
+claude mcp add detectkit -- dtk mcp     # or: dtk mcp --print-config
 
 # Edit profiles.yml (add database connection)
 
@@ -80,7 +79,8 @@ dtk run --select cpu_usage
 - **[Visualizing results](guides/visualizing-results.md)** - Build dashboards/charts on the `_dtk_*` tables in any BI tool
 - **[Project UI](guides/project-ui.md)** - Project-wide monitoring cockpit — overview, pipeline control, metric management
 - **[Semantic layer (OSI)](guides/osi.md)** - `ai_context` KPI grounding on any metric (no OSI model needed); plus `dtk osi` import/export as a forward bridge to a governed OSI semantic layer
-- **[MCP server](guides/mcp.md)** - Read-only `dtk mcp` server so an AI assistant can query a project's metrics, alerts and autotune history directly
+- **[Connect your AI agent](getting-started/ai-agents.md)** - Set up Claude Code, Codex, Cursor or any MCP client with `dtk mcp`
+- **[MCP server](guides/mcp.md)** - Every `dtk mcp` tool: the detectkit guides plus read-only access to a project's metrics, alerts and autotune history
 - **[GitHub Action](guides/github-action.md)** - Run `dtk run`/`autotune`/`clean` as a CI check or scheduled job with a maintained composite action
 
 ### Reference
@@ -367,22 +367,16 @@ dtk clean --orphaned-metrics --execute
 dtk ui
 ```
 
-### Claude Code Context
+### AI Agents (MCP, Read-Only)
 
 ```bash
-# Scaffold AI-assistant context (CLAUDE.md, rules, skills) so Claude Code
-# can help create metrics, tune detectors and run the pipeline. The content
-# ships with detectkit and is idempotent — re-run it after upgrading.
-dtk init-claude
-```
-
-### AI Assistant Access (Read-Only)
-
-```bash
-# Serve a read-only MCP server so an AI assistant can query metric configs,
-# loaded data, detector results, replayed alerts and autotune history —
-# without granting it write access to the pipeline. See the MCP Guide.
+# Serve the detectkit guides for the installed version plus the project's state
+# (metric configs, loaded data, detector results, replayed alerts, autotune
+# history) to any MCP client, read-only. See Connect your AI agent.
 dtk mcp --project-dir /path/to/project
+
+# Print the entry for your client's MCP config (absolute dtk path + project)
+dtk mcp --print-config
 ```
 
 [Full CLI Reference →](reference/cli.md)

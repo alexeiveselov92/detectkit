@@ -126,11 +126,13 @@ for r in results:
 
 ## AI & automation
 
-- **[MCP server](docs/guides/mcp.md)** (`dtk mcp`) — a read-only [Model Context
-  Protocol](https://modelcontextprotocol.io) server so an AI assistant (Claude
-  Code, Claude Desktop, any MCP client) can query a project's metric configs,
-  loaded data, detector results, replayed alert history and autotune runs
-  directly — no write access to the pipeline.
+- **[Connect your AI agent](docs/getting-started/ai-agents.md)** (`dtk mcp`) — a
+  read-only [Model Context Protocol](https://modelcontextprotocol.io) server for
+  Claude Code, Codex, Cursor, VS Code / Copilot, Gemini CLI or any MCP client. The
+  agent reads the detectkit guides for the installed version (they never go stale)
+  and the project's metric configs, loaded data, detector results, replayed alert
+  history and autotune runs — no write access to the pipeline. Every tool:
+  [MCP guide](docs/guides/mcp.md).
 - **[Hosted platform](docs/guides/hosted-platform.md)** (`dtk serve`) — the same
   read-only tools over HTTP for a whole team: several projects behind a company MCP
   gateway, with a container image.
@@ -147,7 +149,8 @@ for r in results:
 - [Detectors Guide](docs/guides/detectors.md) — choosing the right detector
 - [Alerting Guide](docs/guides/alerting.md) — channels, mentions, cooldown, recovery
 - [Reading Alerts](docs/guides/reading-alerts.md) — what a received alert means (for stakeholders)
-- [MCP Guide](docs/guides/mcp.md) — read-only AI-assistant access with `dtk mcp`
+- [Connect your AI agent](docs/getting-started/ai-agents.md) — set up any MCP client with `dtk mcp`
+- [MCP Guide](docs/guides/mcp.md) — every `dtk mcp` tool and the read-only guarantees
 - [Hosted Platform Guide](docs/guides/hosted-platform.md) — `dtk serve` behind an MCP gateway
 - [GitHub Action Guide](docs/guides/github-action.md) — run the pipeline in CI
 - [CLI Reference](docs/reference/cli.md) — command-line documentation

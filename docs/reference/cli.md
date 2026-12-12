@@ -8,13 +8,13 @@ The `dtk` CLI provides dbt-like commands for managing metric monitoring:
 
 ```bash
 dtk init <project>              # Initialize new project
-dtk init-claude                 # Deprecated: write the agent guides as Claude Code files
+dtk init-claude                 # Deprecated: use dtk mcp (see Connect your AI agent)
 dtk run --select <selector>     # Run metric pipeline
 dtk autotune --select <sel>     # Auto-configure a metric's detector from data
 dtk tune --select <sel>         # Interactively tune a detector, write it back
 dtk ui [--select <sel>]         # Project-wide monitoring cockpit in the browser
 dtk osi import|export|compile   # OSI semantic-model interop
-dtk mcp                         # Read-only MCP server for AI assistants
+dtk mcp                         # The guides + read-only project state for any AI agent
 dtk serve                       # Hosted platform: the MCP tools over HTTP, many projects
 dtk test-alert <metric>         # Test alert channels
 dtk unlock --select <selector>  # Clear a stuck pipeline lock
@@ -125,14 +125,13 @@ my_monitoring/
 
 > **Deprecated.** Connect your agent to [`dtk mcp`](#dtk-mcp) instead: it serves the
 > same guides live for the installed version, in any MCP client, with nothing written
-> into your repository (`claude mcp add detectkit -- dtk mcp`, or
-> `dtk mcp --print-config` for other clients). `dtk init-claude` still works and prints
-> this notice; it will be removed in a later release.
+> into your repository. See [Connect your AI agent](../getting-started/ai-agents.md).
+> `dtk init-claude` still works and prints this notice; it will be removed in a later
+> release.
 
-Set up [Claude Code](https://claude.com/claude-code) context for working with
-detectkit. Run it in the folder that holds your detectkit project(s) — it gives
-an AI assistant the context and tools to help you create metrics, tune
-detectors, configure alerts and run the pipeline natively.
+Writes the detectkit agent guides into a folder as [Claude
+Code](https://claude.com/claude-code) files. The copy is frozen at the installed
+version, and only Claude Code reads it.
 
 #### Syntax
 
@@ -143,69 +142,25 @@ dtk init-claude [OPTIONS]
 #### Options
 
 **`--target-dir`, `-d`** (default: `.`)
-Folder holding your detectkit project(s) to set up.
+Folder holding your detectkit project(s).
 
 #### Created / updated files
 
 ```
 <target>/
-├── CLAUDE.md                       # created, or a managed detectkit block is
-│                                   #   injected/refreshed (your content is kept)
+├── CLAUDE.md                  # created, or a managed detectkit block is
+│                              #   injected/refreshed (your content is kept)
 └── .claude/
-    ├── rules/detectkit/            # reference docs the assistant reads on demand
-    │   ├── alerting.md
-    │   ├── autotune.md
-    │   ├── cli.md
-    │   ├── detectors.md
-    │   ├── metrics.md
-    │   ├── overview.md
-    │   └── project.md
-    └── skills/
-        ├── dtk-autotune/           # skill: automatic detector/param search
-        │   └── SKILL.md
-        ├── dtk-feedback/           # skill: file a redacted bug/feature/feedback
-        │   └── SKILL.md            #        issue upstream (with your confirmation)
-        ├── dtk-new-metric/         # skill: scaffold a validated metric YAML
-        │   └── SKILL.md
-        ├── dtk-setup-project/      # skill: configure profiles.yml (DB + channels)
-        │   └── SKILL.md
-        └── dtk-tune/               # skill: hands-on interactive tuning cockpit
-            └── SKILL.md            #        (autotune built in) + write-back
+    ├── rules/detectkit/       # the reference guides: alerting, autotune, cli,
+    │                          #   detectors, metrics, overview, project
+    └── skills/dtk-*/SKILL.md  # the workflows: dtk-setup-project, dtk-new-metric,
+                               #   dtk-tune, dtk-autotune, dtk-feedback
 ```
 
-#### Behavior
-
-- **Idempotent.** The detectkit block in `CLAUDE.md` lives between
-  `<!-- BEGIN detectkit … -->` / `<!-- END detectkit -->` markers; re-running
-  refreshes only that block and the managed files. Anything you write outside
-  the markers is preserved. A re-run with no upstream change reports everything
-  `unchanged`.
-- **Versioned.** The content ships with detectkit and tracks the installed
-  version, so **re-run `dtk init-claude` after upgrading** to refresh the
-  guidance to match the new release.
-- Works whether the folder holds one project or several side by side.
-
-#### Examples
-
-```bash
-# Set up the current folder
-dtk init-claude
-
-# Set up a specific monitoring root
-dtk init-claude --target-dir /opt/monitoring
-```
-
-After running, open the folder in Claude Code and ask it about your metrics,
-alerts or configs. Five skills come with it: **`dtk-setup-project`** (configure
-`profiles.yml` — the database connection and a first alert channel — so runs
-work end to end), **`dtk-new-metric`** (scaffold a validated metric YAML),
-**`dtk-tune`** (dial in a detector by hand in the interactive
-[`dtk tune`](#dtk-tune) browser cockpit — with autotune built in — and write it
-back), **`dtk-autotune`** (search for the best detector, seasonality and
-parameters automatically), and **`dtk-feedback`** (file a bug report, feature
-request, or feedback as a GitHub issue on the upstream repo — it collects the
-diagnostic context, redacts every secret, and asks you to confirm before
-submitting).
+The detectkit block in `CLAUDE.md` lives between `<!-- BEGIN detectkit … -->` /
+`<!-- END detectkit -->` markers; a re-run refreshes only that block and the managed
+files. To move to `dtk mcp`, delete `.claude/rules/detectkit/`, the
+`.claude/skills/dtk-*` folders and that block; the rest of `CLAUDE.md` is yours.
 
 ---
 
@@ -1651,15 +1606,17 @@ Re-run with --execute to apply.
 ### `dtk mcp`
 
 Serve a **read-only** [Model Context Protocol](https://modelcontextprotocol.io)
-(MCP) server over stdio, exposing a project's metric configs, loaded
-datapoints, detector results, replayed alert history, autotune runs, and
-labeled incidents to an MCP client (Claude Code, Claude Desktop, an IDE
-extension, any MCP-capable client). A **separate, additive** command, the
-same isolation as [`dtk osi`](#dtk-osi): nothing in load/detect/alert imports
+(MCP) server over stdio for any AI agent (Claude Code, Codex, Cursor, VS Code /
+Copilot, Gemini CLI, Claude Desktop, any MCP client). It serves the detectkit guides
+for the installed version (they need no project, so the server also starts outside
+one) and a project's metric configs, loaded datapoints, detector results, replayed
+alert history, autotune runs and labeled incidents. A **separate, additive** command,
+the same isolation as [`dtk osi`](#dtk-osi): nothing in load/detect/alert imports
 it, so it can never affect a running project — and unlike every other
 command here, it contains **zero write paths**: no config edits, no label
 writes, no pipeline runs, no schema creation (`ensure_tables()` is never
-called). Needs the `[mcp]` extra:
+called). Setup per client: [Connect your AI agent](../getting-started/ai-agents.md).
+Needs the `[mcp]` extra:
 
 ```bash
 pip install 'detectkit[mcp]'

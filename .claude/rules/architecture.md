@@ -51,8 +51,8 @@ its start loads.
   behind `--enable-writes` / `--config-writes`.
 - **Committed bundles.** A renderer TS change regenerates `report.js` / `tune.js` /
   `ui.js`; the `website` CI job fails on a stale one.
-- **Three doc surfaces.** A behavior change updates the dev rules, the
-  `dtk init-claude` assets and `docs/`.
+- **Three doc surfaces.** A behavior change updates the dev rules, the agent
+  guides (`detectkit/agent/`, served by `dtk mcp`) and `docs/`.
 
 ## The pipeline
 

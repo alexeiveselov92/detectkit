@@ -1,4 +1,4 @@
-# State — 11 December 2026
+# State — 12 December 2026
 
 Rewritten entirely by `/close` at the end of every session. Never appended. 150 lines max.
 One screen about the present. History lives in `CHANGELOG.md`, git and the issue tracker,
@@ -7,99 +7,69 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.94.0** on PyPI and as the image `ghcr.io/alexeiveselov92/detectkit:0.94.0`
-  (after 0.93.1 / 0.93.2: a hybrid source connects without DDL; events see every alerting block).
-  Each tag went on a green `main` (scripted: merge → main CI green → tag → publish → PyPI).
-- **RFC 0002 (anomaly correlation) is fully shipped**: lineage, events, learned links,
-  the lint, and alert grouping within a run, across runs, and its reads.
-- Everything since 0.68.0 is opt-in or read-only. Configs that don't use the new
-  fields behave as before. No `detector_id` changed, and no existing `alert_config_id`
-  changed.
+- **Released: v0.99.0** on PyPI (2026-12-11) and as the image
+  `ghcr.io/alexeiveselov92/detectkit:0.99.0`. Each tag went on a green `main`
+  (merge → main CI green → tag → publish → PyPI).
+- **RFC 0004 (web redesign) is fully shipped** (v0.95.0–v0.99.0). **RFC 0001** is shipped
+  through phase 4 (phase 5, own runs, deferred). **RFC 0002** and **RFC 0003** are shipped.
+- **RFC 0005 (agent knowledge over MCP):** phase 1 shipped in v0.98.0; phase 2 (docs and
+  the site) is on `docs/agent-over-mcp`; phase 3 (remove `dtk init-claude`) is left.
+- Everything since 0.68.0 is opt-in or read-only. No `detector_id` and no existing
+  `alert_config_id` changed.
 
-## What shipped this session (v0.77.1 – v0.94.0)
+## What shipped recently (v0.95.0 – v0.99.0)
 
-- **v0.77.1 · #200.** A run that sees no fresh detection since the last alert is no
-  longer a recovery. Before, it reset the cooldown and re-alerted, or sent a false
-  all-clear. The replay mirrors this.
-- **v0.78.0 / v0.79.0 · RFC 0002 4b / 4c.** Incidents across runs
-  (`_dtk_incident_state`, follow-ups, one recovery per incident, `max_open` expiry) and
-  their reads `list_alert_groups` / `get_alert_group` (MCP + `/api/v1`, events marked).
-- **v0.80.0 · lineage in the Builder and `dtk osi import --slice`, plus #195** (report
-  x-axis labels at dpr > 1 and phone width).
-- **v0.81.0 · #152.** `dtk init --db-type duckdb` scaffolds a runnable project with a
-  self-contained demo metric. It also fixes a DuckDB bug: a state file named like the
-  schema (`detectkit.duckdb`) raised a catalog/schema ambiguity error, and tables are
-  now fully qualified.
-- **v0.82.0 · #160.** `alerting[].detectors` (types or 0-based positions) scopes a
-  block's quorum, so a band can page the team and a floor can page on-call. Bad entries
-  are refused at load. The scope applies to live alerts, recovery, the report, the UI
-  and events.
-- **v0.83.0 · RFC 0001 4b·2.** Opt-in `--overview-refresh N`: a server-side status
-  cache; `/ui` reads the whole table once, then only changed rows (`…/overview?since=`).
-- **v0.84.0 · RFC 0001 4c·1.** With `--enable-writes`, every MCP write tool is also a
-  `POST` under `/api/v1` (same roles, tokens, audit; `via=api`; CSRF guard).
-- **v0.85.0 · RFC 0001 4c·2a.** The platform `/ui` acts by role (`--enable-writes`):
-  - run and jobs for editors (the alert step from operator), Unlock for operators;
-  - Clean stale for admins, preview → confirm;
-  - all through the 4c·1 routes. The badge shows the role.
-- **v0.86.0 · RFC 0002 phase 5.** The web's **Groups** and **Families** views (alert
-  groups; families, shared tables, learned links, looks-derived pairs) and a **Related**
-  strip in the detail, local and platform. Read: `…/relations`.
-- **v0.87.0 / v0.87.1 · alert → web link** (`web_url`: "Open in detectkit", unset ⇒
-  unchanged) **and flat series aren't slices** (Case C-004: 8 false pairs → 0).
-- **v0.88.0 · the platform page edits configs** (RFC 0001 4c·2b): the editor saves as a
-  proposal (PR or in place), admin Delete, `stop_job`, an Audit tab.
-- **v0.89.0 · the tune cockpit on the platform** (4d): `/tune/{p}/{m}`; Apply and Save
-  incidents go through the config store, Run autotune is a polled job.
-- **v0.90.0 · browser sign-in** (4e): a sign-in proxy's signed assertion (JWKS +
-  audience) replaces the bearer for browsers; a bad one is a 401.
-- **v0.91.0 · Trino** (#144): the third source-only hybrid backend (`type: trino`).
-- **v0.92.0 · SQLite state** (#133): `type: sqlite`, WAL, one `main` database; `dtk ui`
-  + a spawned `dtk run` share one local file (DuckDB can't).
-- **v0.93.0 · autotune `engine: auto`** (RFC 0003 phase 4): profile without labels,
-  search with them; evidence on C-002's fresh history in DECISIONS.
-- **v0.94.0 · batched detection**, bit-identical: scheduled runs skip the stripped context
-  (30-day window 1.1 s → < 0.01 s), month backfills ≤ 12× faster; clamp/autotune gain least.
+- **v0.95.0 · light and dark themes** (#226, RFC 0004 phase 1): one token file
+  (`website/src/styles/tokens.css`) for `dtk ui`, `dtk tune`, reports and their
+  `dtk serve` twins; Auto / Light / Dark toggle.
+- **v0.96.0 · four places** (RFC 0004 2a): Overview · Incidents · Relations · Activity.
+- **v0.97.0 · one time range control** (RFC 0004 2b): any window on every read
+  (`?from=&to=`; MCP/API take `<from>..<to>` ranges).
+- **v0.98.0 · the guides over MCP** (RFC 0005 phase 1): `list_guides` / `get_guide` /
+  `search_guides` / `validate_metric`, resources + workflow prompts, project-less start,
+  `--print-config`; `dtk init-claude` deprecated (renders the same files).
+- **v0.99.0 · the metric page and the incident page** (RFC 0004 2c + 3 + 4): Chart · Tune ·
+  Settings · Incidents · History tabs in the page; the incident page with the deviation
+  chart and "Add to the family"; the "Watched by" describer; phone dock + PWA manifest;
+  `/tune/{p}/{m}` on `dtk serve` 307s to the metric page's Tune tab.
+
+## This session
+
+- Shipped v0.99.0 (PR #232).
+- RFC 0005 phase 2 (branch `docs/agent-over-mcp`): the "Connect your AI agent" page
+  (`docs/getting-started/ai-agents.md`, registered in `sync-docs.mjs` + the sidebar);
+  the quickstart, installation, overview, autotuning, CLI reference, MCP guide and README
+  point at it instead of `dtk init-claude`; the landing's `init-claude` terminal became a
+  "connect your agent" one, with its topic rows test-locked in `test_agent_guides.py`;
+  the release checklist's third surface is the agent guides. Docs only: the site deploys
+  on merge to `main`, nothing in the wheel changed, so no version bump.
 
 ## How it was verified
 
-- **v0.94.0:** 103 exact-parity tests (fast path vs loop, `repr`-equal) + the full suite.
-- **Full unit suite:** 1995 passed, 3 skipped. ruff and black are clean, and the leak
-  check is clean. Each release's CI was green before its tag.
-- **End-to-end DuckDB `dtk run` tests:** #200 (two runs, no new point), 4b (follow-up,
-  incident recovery), #152 (init demo: 3 anomalies, 2 alerts), #160 (two blocks, only
-  the scoped channel posts).
-- **4b·2:** 9 unit tests + a live `dtk serve --overview-refresh 2` in headless Chromium
-  (one `/overview` read, then only `?since=` polls).
-- **4c·1:** 11 tests through the ASGI app (roles, audit `via=api`, two-step unlock,
-  stale digest, strict bodies, the CSRF guard, read-only without the flag).
-- **4c·2a:** a headless-Chromium harness (real Uvicorn, `--enable-writes`, stubbed
-  jobs): the editor ran a job and its alert step was refused; anonymous was read-only;
-  the admin cleaned via preview → confirm; every action was audited.
-- **4c·2b:** 6 tests + a headless harness (`--config-writes local`): the editor saved
-  (file + `.history`), stopped its job; operator saw Audit; only admin saw Delete.
-- **4d:** 6 tests + headless: Tune opened `/tune/alpha/orders`; the editor's Apply
-  rewrote the file; the reader got the preview note.
-- **0.86.0:** a DuckDB demo (one family of 3, two undeclared table pairs, a spike)
-  sent one grouped alert to a local webhook; headless Chromium showed the open group,
-  the map and the Related strip.
-- **Not verified on real state:** events, learned links, the lint, grouping, incidents
-  and detector scope never ran on production state or in a real Slack / Mattermost.
+- **v0.99.0:** 2255 unit tests, ruff/black clean, parity checks, bundles rebuilt, leak
+  check clean; 14 headless-Chromium screenshots (light/dark/phone) of a synthetic DuckDB
+  demo; main CI green before the tag; 0.99.0 on PyPI.
+- **Docs PR:** the site builds (59 pages), every link on the new page resolves, headless
+  screenshots of the page and the landing block (desktop + phone, no console errors).
+- **Not verified on real state:** events, learned links, the lint, grouping, incidents,
+  detector scope and the new metric/incident pages never ran on production state or in a
+  real Slack / Mattermost. "Add to the family" was checked by tests only.
 
 ## Active workstreams
 
 | Workstream | Status | Where |
 |---|---|---|
-| Real-data check: events, links, lint, grouping/incidents, detector scope on prod state | Waits on the author | private STATE |
-| RFC 0001 done through 4e; next: a real deployment behind a proxy | Waits on the author | `docs/rfcs/0001-hosted-control-plane.md` |
-| Moving production state behind the gateway: **no state copy**. Reprocess on PostgreSQL with `--steps load,detect`, and switch the schedule when nothing is alerting. | Waits on the author | private STATE |
+| RFC 0005 phase 3: remove `dtk init-claude` (exit 2 + notice) one or two releases after 0.98 | Next, after the docs PR | `docs/rfcs/0005-agent-knowledge-over-mcp.md` |
+| Real-data check: events, links, lint, grouping, scope, the new pages on prod state | Waits on the author | private STATE |
+| A real `dtk serve` deployment behind a proxy | Waits on the author | `docs/guides/hosted-platform.md` |
+| Moving production state behind the gateway (no state copy; reprocess with `--steps load,detect`) | Waits on the author | private STATE |
 
 ## The next step
 
-1. **No planned item and no open issue left.** Candidates, by value: `autoreg`'s
-   per-point refit + lean autotune results (detection speed), `--threads`, Prophet/TimesFM (RFC).
-2. **Production:** lineage + alert grouping are live (private STATE); watch the first
-   grouped message.
+1. **Merge the docs PR** (site deploys on merge).
+2. **Candidates, by value:** RFC 0005 phase 3; `autoreg`'s per-point refit + lean autotune
+   results (detection speed); `--threads`; Prophet/TimesFM (RFC).
+3. Optional: harden the flaky clock comparison in `test_serve_api`.
 
 ## Open issues
 
@@ -107,22 +77,15 @@ None open.
 
 ## What the author needs to do
 
-1. **Pin detectkit in production** (see the private STATE). The next image build will
-   otherwise pull 0.87.1 by itself. That is safe (all new behavior is opt-in), but upgrade
-   when you choose.
-2. **Try grouping in a real Slack / Mattermost:** set `correlation.alert_grouping: {}`
-   on a project whose slices declare `lineage`, and run it twice.
-3. **Route detectors where it matters:** a band + floor metric can now send the floor
-   to on-call with `alerting[].detectors`. That block's alert state starts fresh.
-4. **On the gateway deployment:** start `dtk serve` with `--overview-refresh 30`, and
-   add `web_url: ${DTK_WEB_URL}` + the variable on the prod scheduler for alert links.
-5. **Prod reads work** (the read-only MCP, address in the private STATE). The prod
-   project declares no `lineage` yet: see item 6.
-6. **Declare `lineage`** on the partition slices in prod (grouping needs it; the
-   Families view's looks-derived list is the draft).
-7. **For the gateway deployment:** a bot account and a fine-grained PAT for the config
-   repo, a small PostgreSQL, the MCP route, and a proxy in front of `/ui` that adds the
-   bearer and the identity header (with `--enable-writes` the page then acts by role).
+1. **Pin detectkit in production** (see the private STATE); upgrade when you choose — all
+   new behavior is opt-in.
+2. **Connect your agent with `dtk mcp`** and delete the old `init-claude` files
+   (`.claude/rules/detectkit/`, `.claude/skills/dtk-*`, the managed `CLAUDE.md` block).
+3. **Declare `lineage`** on the partition slices in prod (grouping and families need it).
+4. **Try grouping in a real Slack / Mattermost:** `correlation.alert_grouping: {}`, run twice.
+5. **On the gateway deployment:** `dtk serve --overview-refresh 30`, `web_url: ${DTK_WEB_URL}`
+   on the scheduler (alert links open the metric page), a bot PAT for the config repo, a
+   small PostgreSQL, the MCP route, a proxy in front of `/ui` adding the bearer + identity.
 
 ## What not to do
 
@@ -131,20 +94,18 @@ None open.
   `/close` runs the leak check.
 - **Don't grow the core `architecture.md`.** A subsystem's facts go into its
   `.claude/rules/areas/` file; each rules file stays under 40 000 characters (`wc -m`).
+- Don't paste guide text into users' repos again (no `AGENTS.md` writer, no per-client
+  installers): the guides are served live by `dtk mcp`.
 - Don't merge anomaly episodes on time overlap alone, infer lineage statistically, or
   group no-data / error alerts.
 - Don't compute events inside `build_report_payload`: it must stay project-free for
   `dtk run --report`.
 - Don't name new tools `*_incident*`: `get_incidents` already means `dtk tune` labels.
-  The cross-run reads are "alert groups".
-- Don't filter detector scope in the SQL fetch. `_OrchestratorBase._scoped` is the one
-  seam shared by live and replay.
+- Don't filter detector scope in the SQL fetch (`_OrchestratorBase._scoped` is the seam).
 - Don't add a root `.dockerignore`. It silently strips the docs-site build context.
 - Don't make `dtk mcp` / `dtk serve` writable by default, and don't tag before CI on
   `main` is green (`publish.yml` has no test gate).
-- When killing a background server, don't use `pkill -f` / `pgrep -f | kill` with a
-  pattern from the same command line: it kills the calling shell. Use a script file and
-  its `$!`.
-- Don't run a release script that checks out branches while the working tree has
-  uncommitted work. Release by SHA on `origin/main`.
+- When killing a background server, don't use `pkill -f` with a pattern from the same
+  command line; kill by PID. Port 8765 on this machine is taken by something else.
+- Don't release over a dirty tree; release by SHA on `origin/main`.
 - Don't edit `website/src/content/docs/` (generated) or chase local `pre-commit` drift.

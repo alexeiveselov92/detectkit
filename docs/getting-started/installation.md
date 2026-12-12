@@ -331,23 +331,20 @@ This prints the installed package version:
 detectkit, version x.y.z
 ```
 
-### Optional: AI Onboarding
+### Optional: connect your AI agent
 
-If you use Claude Code, `dtk init-claude` drops detectkit context (rules and
-skills) into your project so the assistant understands the project layout:
+Any MCP-speaking agent (Claude Code, Codex, Cursor, VS Code / Copilot, Gemini CLI,
+Claude Desktop) can work with detectkit through `dtk mcp`. Install the extra and print
+the entry for your client:
 
 ```bash
-dtk init-claude
+pip install "detectkit[mcp]"
+dtk mcp --print-config
 ```
 
-It installs five skills: **`dtk-setup-project`** (configure the database
-connection and a first alert channel), **`dtk-new-metric`** (scaffold a
-validated metric), **`dtk-tune`** (dial in a detector by hand in an interactive
-browser cockpit, with autotune built in), **`dtk-autotune`** (search for the
-best detector and parameters automatically), and **`dtk-feedback`** (file a
-redacted bug report, feature request, or feedback as a GitHub issue upstream).
-
-Re-run it after upgrading detectkit to refresh the shipped context.
+The agent then reads the detectkit guides for the version you have installed (they
+never go stale) and your project's state, read-only. Setup per client:
+[Connect your AI agent](ai-agents.md).
 
 ## Upgrading
 
@@ -439,7 +436,7 @@ After installation:
 1. [Quickstart Guide](quickstart.md) - Create your first metric
 2. [Configuration Guide](../guides/configuration.md) - Learn configuration options
 3. [CLI Reference](../reference/cli.md) - Explore CLI commands
-4. Run `dtk init-claude` for optional Claude Code onboarding (re-run after upgrades)
+4. [Connect your AI agent](ai-agents.md) - Let an agent set up and tune detectkit with you
 
 ## Getting Help
 

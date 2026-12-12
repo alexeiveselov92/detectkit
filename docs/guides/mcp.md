@@ -24,9 +24,8 @@ tune a detector or run the pipeline, the agent edits files with its own tools an
 
 This replaces `dtk init-claude`, which copied the same guides into your repository as
 Claude Code files (they went stale after an upgrade and only Claude Code read them).
-`dtk init-claude` still works but is deprecated; once your agent is connected, you can
-delete `.claude/rules/detectkit/`, the `.claude/skills/dtk-*` folders and the block
-between the `BEGIN detectkit` / `END detectkit` markers in `CLAUDE.md`.
+[Connect your AI agent](../getting-started/ai-agents.md) has the short setup per client
+and says which old files are safe to delete.
 
 > **Not the same thing as a database MCP.** A generic database MCP (if you
 > already use one) gives an assistant raw SQL access to your warehouse —
@@ -62,7 +61,8 @@ the protocol itself once the server starts.
 
 ## Setting it up
 
-The command is the same in every client: `dtk mcp`. An MCP client generally launches
+[Connect your AI agent](../getting-started/ai-agents.md) walks through this step by
+step, with what to ask the agent once it is connected. The command is the same in every client: `dtk mcp`. An MCP client generally launches
 it with **no working-directory guarantee**, so point it at your project with
 `--project-dir` (or the `DETECTKIT_PROJECT_DIR` environment variable) — see
 [Project directory resolution](#project-directory-resolution). Without a project it

@@ -120,33 +120,32 @@ const logLines = [
 ];
 const logHtml = logLines.map((l) => `<div class="ln">${l}</div>`).join('');
 
-// ---- `dtk init-claude` output (mirrors init_claude.py + _output.py). Keep the
-// rule/skill list + total in sync with detectkit/agent/ — the version
-// suffix the real CLI prints is intentionally dropped here so it doesn't drift
-// every release. See the release checklist in development/contributing.md. ----
-const claudeLines = [
-  'Target: ~/monitoring',
+// ---- connecting an agent: the real `dtk mcp --print-config` output (mirrors
+// cli/commands/mcp.py `mcp_server_config`, paths shortened to ~) and the topics
+// `list_guides` serves. Keep both lists equal to detectkit/agent/ (guides/*.md and
+// workflows/*.md) — tests/unit/test_agent_guides.py checks it. ----
+const cm = (t) => sp(t, '#8A8373');
+const q = (t) => `<span class="s">${t}</span>`;
+const agentLines = [
+  sp('$', C.green) + ' pip install ' + q('"detectkit[mcp]"'),
+  sp('$', C.green) + ' dtk mcp ' + q('--print-config'),
+  '{',
+  '  "mcpServers": {',
+  '    "detectkit": {',
+  '      "command": ' + q('"~/.venv/bin/dtk"') + ',',
+  '      "args": [' + q('"mcp"') + ', ' + q('"--project-dir"') + ', ' + q('"~/monitoring"') + ']',
+  '    }',
+  '  }',
+  '}',
+  cm('# paste into .mcp.json · .cursor/mcp.json · .gemini/settings.json'),
+  cm('# or: claude mcp add detectkit -- dtk mcp  ·  codex mcp add detectkit -- dtk mcp'),
   '',
-  sp('  ┌─ CLAUDE.md', C.cyan, true),
-  '  └─ detectkit section ' + sp('created', C.green),
-  sp('  ┌─ .claude/rules/detectkit/', C.cyan, true),
-  '  │   alerting.md ' + sp('(created)', C.green),
-  '  │   autotune.md ' + sp('(created)', C.green),
-  '  │   cli.md ' + sp('(created)', C.green),
-  '  │   detectors.md ' + sp('(created)', C.green),
-  '  │   metrics.md ' + sp('(created)', C.green),
-  '  │   overview.md ' + sp('(created)', C.green),
-  '  └─ project.md ' + sp('(created)', C.green),
-  sp('  ┌─ .claude/skills/', C.cyan, true),
-  '  │   dtk-autotune/SKILL.md ' + sp('(created)', C.green),
-  '  │   dtk-feedback/SKILL.md ' + sp('(created)', C.green),
-  '  │   dtk-new-metric/SKILL.md ' + sp('(created)', C.green),
-  '  │   dtk-setup-project/SKILL.md ' + sp('(created)', C.green),
-  '  └─ dtk-tune/SKILL.md ' + sp('(created)', C.green),
-  '',
-  sp('Done. Claude context ready (13 created).', C.cyan, true),
+  cm('# what the agent reads — always the version you have installed:'),
+  sp('  guides   ', C.cyan, true) + ' overview · cli · project · metrics · detectors · alerting · autotune',
+  sp('  workflows', C.cyan, true) + ' setup-project · new-metric · tune · autotune · feedback',
+  sp('  project  ', C.cyan, true) + ' configs · datapoints · detections · replayed alerts · events',
 ];
-const claudeHtml = claudeLines.map((l) => `<div class="ln">${l}</div>`).join('');
+const agentHtml = agentLines.map((l) => `<div class="ln">${l}</div>`).join('');
 
 // ---- quickstart terminal: the honest DuckDB path. Verified end-to-end
 // against the real engine (duckdb 1.5): the metric synthesizes its own series
@@ -1030,29 +1029,28 @@ const dxExplainer = (() => {
       </p>
     </section>
 
-    <!-- ===== AI-native onboarding (lead with it — it's a core differentiator) ===== -->
+    <!-- ===== AI-native: any agent, over MCP (lead with it — a core differentiator) ===== -->
     <section class="wrap section">
-      <div class="eyebrow">dtk init-claude</div>
-      <h2>AI-native: build metrics with an assistant, out of the box.</h2>
+      <div class="eyebrow">dtk mcp · any agent</div>
+      <h2>AI-native: your agent already knows detectkit.</h2>
       <p class="sub">
-        One command sets up <a href="https://claude.com/claude-code">Claude Code</a> for your
-        project folder — a <code>CLAUDE.md</code>, a <code>.claude/rules/detectkit/</code> reference,
-        and five skills: <code>dtk-setup-project</code> (configure your database),
-        <code>dtk-new-metric</code> (scaffold a metric), <code>dtk-tune</code> (dial in a detector
-        by hand in an interactive browser cockpit — with autotune built in), <code>dtk-autotune</code>
-        (search for the best detector automatically), and <code>dtk-feedback</code> (file a redacted
-        bug report or feature request upstream). Now an assistant writes metrics, tunes detectors,
-        wires up alerts, and reports issues with full knowledge of detectkit. Re-run it after an
-        upgrade to refresh the context.
+        Connect <code>dtk mcp</code> to Claude Code, Codex, Cursor, VS Code / Copilot, Gemini CLI or
+        any <a href="https://modelcontextprotocol.io">MCP</a> client, and the agent reads the
+        detectkit guides for the version you have installed: every config field, detector and
+        command, plus step-by-step workflows to set up a project, write a metric, tune it, autotune
+        it and report a bug. Ask it to set detectkit up for your database and it does, checking each
+        metric with <code>validate_metric</code> before writing it. Nothing is copied into your
+        repository, so nothing goes stale after an upgrade.
+        <a href="/getting-started/ai-agents/">Connect your AI agent →</a>
       </p>
       <div class="term">
         <div class="term-bar">
           <span class="b" style="background:#E5675B"></span>
           <span class="b" style="background:#E0A23B"></span>
           <span class="b" style="background:#2E9E73"></span>
-          <span class="title">dtk init-claude</span>
+          <span class="title">connect your agent — bash</span>
         </div>
-        <div class="body" set:html={claudeHtml}></div>
+        <div class="body" set:html={agentHtml}></div>
       </div>
     </section>
 
@@ -1064,7 +1062,7 @@ const dxExplainer = (() => {
         <code>dtk mcp</code> is a strictly read-only <a href="https://modelcontextprotocol.io"
           >Model Context Protocol</a
         >
-        server over your <code>_dtk_*</code> state. Point Claude Code, Claude Desktop or any MCP
+        server over your <code>_dtk_*</code> state. Point Claude Code, Codex, Cursor or any MCP
         client at it, and your assistant answers questions from the real pipeline — no writes, no
         dashboards, no data leaving your infra. <a href="/guides/mcp/">MCP guide →</a>
       </p>
@@ -1109,7 +1107,7 @@ const dxExplainer = (() => {
           </div>
           <div class="mcp-note">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-            Read live from project state — 10 read-only tools, zero write paths. The chat lives in
+            Read live from project state — 19 read-only tools, zero write paths. The chat lives in
             your MCP client; detectkit ships the server, not a UI.
           </div>
         </div>

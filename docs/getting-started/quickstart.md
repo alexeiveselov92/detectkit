@@ -24,23 +24,23 @@ Open `reports/example_cpu_usage.html`: the spike is flagged, and the alerts list
 the alerts that would have been sent. Then point `metrics/` at your own tables, or keep
 reading to set up a server backend.
 
-## Fastest start: set up with an AI assistant
+## Fastest start: set up with an AI agent
 
-If you use [Claude Code](https://claude.com/claude-code), it can do the setup
-for you interactively — no hand-editing YAML:
+Any AI coding agent that speaks MCP (Claude Code, Codex, Cursor, VS Code / Copilot,
+Gemini CLI) can do the setup for you, with no hand-editing of YAML:
 
 ```bash
-dtk init my_monitoring && cd my_monitoring
-dtk init-claude          # adds CLAUDE.md + .claude/rules + skills to this folder
+pip install "detectkit[mcp]"
+claude mcp add detectkit -- dtk mcp      # or: codex mcp add detectkit -- dtk mcp
 ```
 
-Then, in Claude Code, ask it to **run the `dtk-setup-project` skill**. It walks
-you through `profiles.yml` based on your database (ClickHouse today): connection
-details, the internal `_dtk_*` vs data locations, an optional first alert
-channel — and verifies it with a non-destructive run. Next, ask it to run
-**`dtk-new-metric`** to scaffold your first metric, then **`dtk-tune`** to dial in
-the detector by hand in an interactive browser cockpit (with autotune built in).
-That's the whole setup.
+Other clients take the entry `dtk mcp --print-config` prints; see
+[Connect your AI agent](ai-agents.md). Then ask the agent to **set up detectkit for
+your database**. It follows the `setup-project` guide: creates the project with
+`dtk init`, walks you through `profiles.yml` (connection details, where the internal
+`_dtk_*` tables live, an optional first alert channel) and checks it with a safe run.
+Next, ask it to **add a metric**, then to **tune it**: it opens `dtk tune`, the
+interactive browser cockpit (with autotune built in), and explains each knob.
 
 Prefer to do it by hand? The manual steps below do exactly the same thing.
 
@@ -71,22 +71,17 @@ my_monitoring/
 `metrics/example_cpu_usage.yml` is a complete, runnable example — use it as a
 template for your own metrics.
 
-> **Tip — set up an AI assistant.** If you use [Claude
-> Code](https://claude.com/claude-code), run `dtk init-claude` in this folder.
-> It writes a `CLAUDE.md` and `.claude/rules/detectkit/` reference plus the
-> setup skills — **`dtk-setup-project`** (walk through `profiles.yml` interactively)
-> and **`dtk-new-metric`** (scaffold a metric) — so the assistant can do the
-> setup below for you and help you write metrics, tune detectors and configure
-> alerts. Re-run it after upgrading detectkit to refresh the context. See
-> [`dtk init-claude`](../reference/cli.md#dtk-init-claude).
+> **Tip — let an agent help.** With `dtk mcp` connected (see
+> [Connect your AI agent](ai-agents.md)), the agent reads the detectkit guides for your
+> installed version and can do the setup below for you, then help you write metrics,
+> tune detectors and configure alerts.
 
 ## Step 2: Configure Database Connection
 
-> **Shortcut — let the assistant do it.** If you ran `dtk init-claude` (see the
-> tip above), just ask Claude Code to run the **`dtk-setup-project`** skill. It
-> asks for your connection details, branches on the database type, fills in the
-> profile fields below for you, and verifies the result. The manual steps below
-> are the same thing by hand.
+> **Shortcut — let the agent do it.** With `dtk mcp` connected, ask your agent to
+> **set up the database connection**. It asks for your connection details, branches on
+> the database type, fills in the profile fields below for you, and verifies the
+> result. The manual steps below are the same thing by hand.
 
 Edit `profiles.yml` to add your database connection:
 
@@ -510,7 +505,7 @@ detectors:
 - **Documentation**: Full guides available in [docs/](../)
 - **Examples**: See [examples/](../examples/) for more configurations
 - **If something looks like a bug**: when a `dtk` command errors or behaves
-  unexpectedly and it isn't your config, use the **`dtk-feedback`** skill (from
-  `dtk init-claude`) to file a redacted bug report or feature request upstream —
-  it collects diagnostics, strips every secret, and asks you to confirm first.
+  unexpectedly and it isn't your config, ask your agent (with `dtk mcp` connected)
+  to **file a detectkit bug report**. It follows the `feedback` guide: collects
+  diagnostics, strips every secret, and asks you to confirm before filing upstream.
 - **Issues**: Report bugs at https://github.com/alexeiveselov92/detectkit/issues

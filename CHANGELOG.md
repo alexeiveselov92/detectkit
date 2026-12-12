@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- **"Connect your AI agent"** (RFC 0005 phase 2): a new Getting Started page that sets
+  up `dtk mcp` in Claude Code, Codex, Cursor, VS Code / Copilot, Gemini CLI or Claude
+  Desktop. It covers `dtk mcp --print-config`, a first check, what to ask the agent, the
+  start with no project, an optional `AGENTS.md` pointer, which files from
+  `dtk init-claude` are safe to delete, and troubleshooting. The quickstart,
+  installation, overview, autotuning guide, CLI reference, MCP guide and README now
+  point at it instead of `dtk init-claude`.
+- **The landing** shows connecting an agent (the real `--print-config` output and the
+  guides it serves) instead of the `dtk init-claude` file list, and the MCP card counts
+  19 read-only tools.
+
 ## [0.99.0] - 2026-12-11
 
 ### Added

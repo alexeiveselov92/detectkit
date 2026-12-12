@@ -1,6 +1,6 @@
 # RFC 0005 · Agent knowledge over MCP, for any agent
 
-**Status:** In progress — phase 1 v0.98.0 ✅ 2026-12-11 · phase 2 (docs) ✅ 2026-12-12 · phase 3 (removal) left · **Epic:** — · **Cases:** —
+**Status:** Shipped v0.100.0 — phase 1 v0.98.0 ✅ 2026-12-11 · phase 2 (docs) ✅ 2026-12-12 · phase 3 (removal) v0.100.0 ✅ 2026-12-12 · **Epic:** — · **Cases:** —
 
 ## Problem
 
@@ -161,7 +161,12 @@ The `[mcp]` extra stays an extra. `dtk mcp` without it already prints the instal
   terminal became a "connect your agent" one (the real `--print-config` output and the
   topics `list_guides` serves; `test_agent_guides.py` checks the topic rows). The
   release checklist's third surface is the agent guides.
-- [ ] **Phase 3 — remove `dtk init-claude`** (one or two releases after phase 1).
+- [x] **Phase 3 — remove `dtk init-claude`** (v0.100.0, two releases after phase 1). The
+  renderer (`cli/commands/init_claude.py`), the packaged `CLAUDE.md` section
+  (`cli/assets/claude/`) and their tests are gone. The name stays as a hidden command
+  that takes any old flags, prints where to go (`dtk mcp`, `--print-config`, the files
+  safe to delete, the docs page) and exits 2, writing nothing. The CLI reference, the
+  agent page, the MCP guide and the dev rules say it was removed.
 
 ## Open questions
 

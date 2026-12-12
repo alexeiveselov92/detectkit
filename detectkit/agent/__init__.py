@@ -2,8 +2,7 @@
 
 The guides (references) and workflows (step-by-step procedures) ship with the package
 and are served live by ``dtk mcp`` — ``list_guides`` / ``get_guide`` /
-``search_guides`` — so an agent always reads the installed version's text. The same
-files feed the deprecated ``dtk init-claude``.
+``search_guides`` — so an agent always reads the installed version's text.
 
 Sources reference each other with two tokens, rendered per door:
 

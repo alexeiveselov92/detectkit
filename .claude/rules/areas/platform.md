@@ -106,8 +106,7 @@ outside it. Tools reuse the existing read seams verbatim
 (`guides/*.md` references, `workflows/*.md` procedures, `instructions.md`), with a
 JSON-quoted `summary:` frontmatter each. They name no vendor: a cross-reference is a
 token, `{{guide:<topic>}}` / `{{workflow:<name>}}`, that `agent.render(text,
-reference)` turns into each door's wording ("the `metrics` guide" for MCP,
-`.claude/rules/detectkit/metrics.md` for the deprecated `dtk init-claude`).
+reference)` turns into each door's wording ("the `metrics` guide" for MCP).
 `detectkit/agent/__init__.py` loads them (`importlib.resources`, cached) and answers
 `list_guides` / `get_guide(topic, section)` (heading match: exact normalized, else a
 unique prefix; headings inside code fences skipped) / `search_guides(query, limit)`
@@ -123,9 +122,11 @@ read-verb rule widened to `search_`/`validate_`). The server's `instructions` ar
 description and answers the reason plus how to open a project, and
 `get_server_info` answers `project_open: false`. `dtk mcp --print-config` prints the
 `mcpServers` entry (`cli/commands/mcp.py` `mcp_server_config`: the venv's `dtk`, else
-`PATH`, else `python -m detectkit.cli.main`). `dtk init-claude` is deprecated: it
-renders the same files into Claude Code's layout and prints a notice (removal is RFC
-0005 phase 3). Tests: `test_agent_guides.py` (topic set, references, vendor words,
+`PATH`, else `python -m detectkit.cli.main`). `dtk init-claude` was removed in
+v0.100.0 (RFC 0005 phase 3): the name stays as a hidden command
+(`cli/main.py`, `ignore_unknown_options`, so old flags still reach it) that prints
+`INIT_CLAUDE_REMOVED` to stderr and exits 2, writing nothing; the files it wrote earlier
+are the user's. Tests: `test_agent_guides.py` (topic set, references, vendor words,
 size cap, isolation) and `test_mcp_knowledge.py` (an in-memory MCP client).
 
 ## The control layer (`detectkit/control/`)

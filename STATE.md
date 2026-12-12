@@ -7,17 +7,17 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.99.0** on PyPI (2026-12-11) and as the image
-  `ghcr.io/alexeiveselov92/detectkit:0.99.0`. Each tag went on a green `main`
+- **Released: v0.100.0** on PyPI (2026-12-12) and as the image
+  `ghcr.io/alexeiveselov92/detectkit:0.100.0`. Each tag went on a green `main`
   (merge → main CI green → tag → publish → PyPI).
 - **RFC 0004 (web redesign) is fully shipped** (v0.95.0–v0.99.0). **RFC 0001** is shipped
   through phase 4 (phase 5, own runs, deferred). **RFC 0002** and **RFC 0003** are shipped.
-- **RFC 0005 (agent knowledge over MCP):** phase 1 shipped in v0.98.0; phase 2 (docs and
-  the site) is on `docs/agent-over-mcp`; phase 3 (remove `dtk init-claude`) is left.
+- **RFC 0005 (agent knowledge over MCP) is fully shipped:** phase 1 in v0.98.0, phase 2
+  (docs and the site, #233) on 2026-12-12, phase 3 (`dtk init-claude` removed) in v0.100.0.
 - Everything since 0.68.0 is opt-in or read-only. No `detector_id` and no existing
   `alert_config_id` changed.
 
-## What shipped recently (v0.95.0 – v0.99.0)
+## What shipped recently (v0.95.0 – v0.100.0)
 
 - **v0.95.0 · light and dark themes** (#226, RFC 0004 phase 1): one token file
   (`website/src/styles/tokens.css`) for `dtk ui`, `dtk tune`, reports and their
@@ -33,16 +33,18 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   chart and "Add to the family"; the "Watched by" describer; phone dock + PWA manifest;
   `/tune/{p}/{m}` on `dtk serve` 307s to the metric page's Tune tab.
 
+- **v0.100.0 · `dtk init-claude` removed** (RFC 0005 phase 3): a hidden stub prints the
+  `dtk mcp` pointer and the files safe to delete, exits 2, writes nothing.
+
 ## This session
 
 - Shipped v0.99.0 (PR #232).
-- RFC 0005 phase 2 (branch `docs/agent-over-mcp`): the "Connect your AI agent" page
-  (`docs/getting-started/ai-agents.md`, registered in `sync-docs.mjs` + the sidebar);
-  the quickstart, installation, overview, autotuning, CLI reference, MCP guide and README
-  point at it instead of `dtk init-claude`; the landing's `init-claude` terminal became a
-  "connect your agent" one, with its topic rows test-locked in `test_agent_guides.py`;
-  the release checklist's third surface is the agent guides. Docs only: the site deploys
-  on merge to `main`, nothing in the wheel changed, so no version bump.
+- RFC 0005 phase 2 merged (#233): the "Connect your AI agent" page
+  (`docs/getting-started/ai-agents.md`); the docs and README point at it; the landing's
+  terminal shows connecting an agent (topic rows test-locked in `test_agent_guides.py`).
+  The site deployed on merge.
+- RFC 0005 phase 3 → v0.100.0: renderer, packaged `CLAUDE.md` section and their tests
+  deleted; `INIT_CLAUDE_REMOVED` stub in `cli/main.py`; docs and rules say "removed".
 
 ## How it was verified
 
@@ -51,6 +53,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   demo; main CI green before the tag; 0.99.0 on PyPI.
 - **Docs PR:** the site builds (59 pages), every link on the new page resolves, headless
   screenshots of the page and the landing block (desktop + phone, no console errors).
+- **v0.100.0:** 2250 unit tests, ruff/black clean; the stub exits 2 and creates nothing.
 - **Not verified on real state:** events, learned links, the lint, grouping, incidents,
   detector scope and the new metric/incident pages never ran on production state or in a
   real Slack / Mattermost. "Add to the family" was checked by tests only.
@@ -59,17 +62,15 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 | Workstream | Status | Where |
 |---|---|---|
-| RFC 0005 phase 3: remove `dtk init-claude` (exit 2 + notice) one or two releases after 0.98 | Next, after the docs PR | `docs/rfcs/0005-agent-knowledge-over-mcp.md` |
 | Real-data check: events, links, lint, grouping, scope, the new pages on prod state | Waits on the author | private STATE |
 | A real `dtk serve` deployment behind a proxy | Waits on the author | `docs/guides/hosted-platform.md` |
 | Moving production state behind the gateway (no state copy; reprocess with `--steps load,detect`) | Waits on the author | private STATE |
 
 ## The next step
 
-1. **Merge the docs PR** (site deploys on merge).
-2. **Candidates, by value:** RFC 0005 phase 3; `autoreg`'s per-point refit + lean autotune
+1. **Candidates, by value:** `autoreg`'s per-point refit + lean autotune
    results (detection speed); `--threads`; Prophet/TimesFM (RFC).
-3. Optional: harden the flaky clock comparison in `test_serve_api`.
+2. Optional: harden the flaky clock comparison in `test_serve_api`.
 
 ## Open issues
 

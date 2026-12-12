@@ -130,8 +130,7 @@ abort the remaining metrics (`detectkit/orchestration/error_dispatch.py`).
 detectkit/
 ├── cli/                         # Click CLI (dtk)
 │   ├── main.py                  # entry point, command wiring
-│   ├── commands/                # run, autotune, tune, init, init_claude, test_alert, unlock, clean
-│   └── assets/claude/           # the CLAUDE.md block of the deprecated `dtk init-claude`
+│   └── commands/                # run, autotune, tune, ui, init, mcp, serve, osi, lineage, correlate, test_alert, unlock, clean
 ├── agent/                       # the agent guides + workflows `dtk mcp` serves (RFC 0005)
 ├── config/                      # pydantic config models
 │   ├── project_config.py        # ProjectConfig + paths/tables/timeouts/error_alerting

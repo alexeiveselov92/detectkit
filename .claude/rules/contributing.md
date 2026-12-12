@@ -11,7 +11,6 @@ rationale, see the architecture rule: [./architecture.md](./architecture.md).
 detectkit/
 ├── detectkit/            # Main package
 │   ├── cli/              # `dtk` command-line interface
-│   │   └── assets/claude # the CLAUDE.md block of the deprecated `dtk init-claude`
 │   ├── config/           # Pydantic config models & loaders
 │   ├── core/             # Interval parsing, dataclasses, table models
 │   ├── database/         # Database managers (ClickHouse, Postgres, MySQL/MariaDB, DuckDB
@@ -232,12 +231,10 @@ pick accents with `status_color(alert_data)` so status reads from color.
    with `{{guide:<topic>}}` / `{{workflow:<name>}}` (rendered per door), never a file
    path, a vendor name or "skill" (`tests/unit/test_agent_guides.py` checks the topic
    set, every reference, a 40 000-char cap and the vendor words). They ship in the wheel
-   (`pyproject.toml` `[tool.setuptools.package-data]` + `MANIFEST.in`). The deprecated
-   `dtk init-claude` (`detectkit/cli/commands/init_claude.py`) renders the same files
-   into Claude Code's layout, plus `detectkit/cli/assets/claude/CLAUDE.section.md`.
+   (`pyproject.toml` `[tool.setuptools.package-data]` + `MANIFEST.in`). `dtk init-claude`
+   is gone (v0.100.0): its name is a hidden stub that prints a pointer and exits 2.
    Adding or removing a guide or workflow also means: (a) extending
-   `test_agent_guides.py` (`GUIDES` / `WORKFLOWS`, exact sets), `test_init_claude.py`
-   (`RULE_FILES`) and, for a workflow, `mcp/knowledge.py` `WORKFLOW_PROMPTS`; **(b)**
+   `test_agent_guides.py` (`GUIDES` / `WORKFLOWS`, exact sets) and, for a workflow, `mcp/knowledge.py` `WORKFLOW_PROMPTS`; **(b)**
    the landing's "connect your agent" terminal (`agentLines` in
    `website/src/pages/index.astro`: the `guides` / `workflows` rows, checked against
    `GUIDES` / `WORKFLOWS` by `test_agent_guides.py`); **and (c)** the topic lists in

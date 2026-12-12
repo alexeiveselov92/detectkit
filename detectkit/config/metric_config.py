@@ -646,7 +646,7 @@ class AiContextConfig(BaseModel):
     example values are portable to and from an OSI semantic model (Open Semantic
     Interchange). It is surfaced to humans and agents — synonyms ride into alerts
     as an "Also known as" line, the whole block is baked into the ``dtk tune``
-    cockpit payload, and it is shipped to the assistant via ``dtk init-claude`` —
+    cockpit payload, and agents read it through ``dtk mcp`` —
     but it **never** affects the load/detect/alert pipeline or the detector id. A
     metric with no ``ai_context`` behaves exactly as before.
 

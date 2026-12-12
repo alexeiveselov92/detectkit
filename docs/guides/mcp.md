@@ -22,7 +22,7 @@ filesystem — see [Read-only guarantees](#read-only-guarantees). To change a me
 tune a detector or run the pipeline, the agent edits files with its own tools and runs
 `dtk tune` / `dtk run` / `dtk ui`, as the workflow guides explain.
 
-This replaces `dtk init-claude`, which copied the same guides into your repository as
+This replaces `dtk init-claude` (removed in v0.100.0), which copied the same guides into your repository as
 Claude Code files (they went stale after an upgrade and only Claude Code read them).
 [Connect your AI agent](../getting-started/ai-agents.md) has the short setup per client
 and says which old files are safe to delete.

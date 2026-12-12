@@ -12,6 +12,19 @@ import click
 
 from detectkit import __version__
 
+# `dtk init-claude` was removed in v0.100.0 (RFC 0005 phase 3). The name stays, hidden,
+# so an old script gets this pointer and a usage-error exit instead of "No such command".
+INIT_CLAUDE_REMOVED = (
+    "dtk init-claude was removed in detectkit 0.100.0. Agents now read the detectkit "
+    "guides live from `dtk mcp`, in any MCP client and always for the installed version:\n"
+    "  claude mcp add detectkit -- dtk mcp      (Claude Code)\n"
+    "  dtk mcp --print-config                   (the entry for any other client)\n"
+    "Files it wrote earlier are yours and stay where they are. Once `dtk mcp` is "
+    "connected, you can delete .claude/rules/detectkit/, the .claude/skills/dtk-* folders "
+    "and the block between the BEGIN detectkit / END detectkit markers in CLAUDE.md.\n"
+    "See https://dtk.pipelab.dev/getting-started/ai-agents/"
+)
+
 
 @click.group()
 @click.version_option(version=__version__, prog_name="detectkit")
@@ -66,36 +79,16 @@ def init(project_name: str, target_dir: str, db_type: str):
     run_init(project_name, target_dir, db_type=db_type)
 
 
-@cli.command(name="init-claude")
-@click.option(
-    "--target-dir",
-    "-d",
-    default=".",
-    help="Folder holding your detectkit project(s) (default: current directory)",
+@cli.command(
+    name="init-claude",
+    hidden=True,
+    context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
 )
-def init_claude(target_dir: str):
-    """
-    Set up Claude Code context for working with detectkit.
-
-    Scaffolds AI-assistant context into the folder that holds your detectkit
-    project(s), so Claude can natively help you create metrics, tune detectors,
-    configure alerts and run the pipeline. Writes:
-
-    - CLAUDE.md (created, or a managed detectkit block is injected/refreshed —
-      your own content is preserved)
-    - .claude/rules/detectkit/ (reference docs the assistant reads on demand)
-    - .claude/skills/ (e.g. the dtk-new-metric skill)
-
-    The content ships with detectkit and tracks the installed version, so
-    re-run this after upgrading to refresh it. The operation is idempotent.
-
-    Example:
-        dtk init-claude
-        dtk init-claude --target-dir /opt/monitoring
-    """
-    from detectkit.cli.commands.init_claude import run_init_claude
-
-    run_init_claude(target_dir)
+@click.pass_context
+def init_claude(ctx: click.Context) -> None:
+    """Removed (RFC 0005): connect your agent to ``dtk mcp`` instead."""
+    click.echo(INIT_CLAUDE_REMOVED, err=True)
+    ctx.exit(2)
 
 
 @cli.command()

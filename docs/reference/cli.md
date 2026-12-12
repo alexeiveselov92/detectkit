@@ -8,7 +8,6 @@ The `dtk` CLI provides dbt-like commands for managing metric monitoring:
 
 ```bash
 dtk init <project>              # Initialize new project
-dtk init-claude                 # Deprecated: use dtk mcp (see Connect your AI agent)
 dtk run --select <selector>     # Run metric pipeline
 dtk autotune --select <sel>     # Auto-configure a metric's detector from data
 dtk tune --select <sel>         # Interactively tune a detector, write it back
@@ -121,46 +120,16 @@ my_monitoring/
 
 ---
 
-### `dtk init-claude`
+### `dtk init-claude` (removed)
 
-> **Deprecated.** Connect your agent to [`dtk mcp`](#dtk-mcp) instead: it serves the
-> same guides live for the installed version, in any MCP client, with nothing written
-> into your repository. See [Connect your AI agent](../getting-started/ai-agents.md).
-> `dtk init-claude` still works and prints this notice; it will be removed in a later
-> release.
+Removed in v0.100.0. Running it prints where to go instead and exits `2`; it writes
+nothing. Connect your agent to [`dtk mcp`](#dtk-mcp): it serves the same guides live
+for the installed version, in any MCP client. See [Connect your AI agent](../getting-started/ai-agents.md).
 
-Writes the detectkit agent guides into a folder as [Claude
-Code](https://claude.com/claude-code) files. The copy is frozen at the installed
-version, and only Claude Code reads it.
-
-#### Syntax
-
-```bash
-dtk init-claude [OPTIONS]
-```
-
-#### Options
-
-**`--target-dir`, `-d`** (default: `.`)
-Folder holding your detectkit project(s).
-
-#### Created / updated files
-
-```
-<target>/
-├── CLAUDE.md                  # created, or a managed detectkit block is
-│                              #   injected/refreshed (your content is kept)
-└── .claude/
-    ├── rules/detectkit/       # the reference guides: alerting, autotune, cli,
-    │                          #   detectors, metrics, overview, project
-    └── skills/dtk-*/SKILL.md  # the workflows: dtk-setup-project, dtk-new-metric,
-                               #   dtk-tune, dtk-autotune, dtk-feedback
-```
-
-The detectkit block in `CLAUDE.md` lives between `<!-- BEGIN detectkit … -->` /
-`<!-- END detectkit -->` markers; a re-run refreshes only that block and the managed
-files. To move to `dtk mcp`, delete `.claude/rules/detectkit/`, the
-`.claude/skills/dtk-*` folders and that block; the rest of `CLAUDE.md` is yours.
+Files it wrote earlier are yours and stay where they are. Once `dtk mcp` is connected,
+delete `.claude/rules/detectkit/`, the `.claude/skills/dtk-*` folders and the block
+between the `<!-- BEGIN detectkit … -->` / `<!-- END detectkit -->` markers in
+`CLAUDE.md`; the rest of `CLAUDE.md` is yours.
 
 ---
 

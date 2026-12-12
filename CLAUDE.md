@@ -6,8 +6,8 @@ metrics are YAML + SQL run through a `load → detect → alert` pipeline.
 numpy-first (no pandas in core logic), ClickHouse / PostgreSQL / MySQL / MariaDB / DuckDB / SQLite backends + Snowflake / BigQuery / Trino (source-only hybrid sources), Python 3.10+.
 
 > **Using detectkit, not hacking on it?** See the [README](README.md), the
-> [docs](docs/), and `dtk init-claude` (which sets up assistant context inside
-> *your own* project).
+> [docs](docs/), and `dtk mcp` (which serves the detectkit guides to the agent in
+> *your own* project — see `docs/getting-started/ai-agents.md`).
 
 ## Working context lives in `.claude/rules/`
 
@@ -96,8 +96,7 @@ machine-local, so it holds only machine-specific setup.
   OSI) lives in [.claude/rules/areas/features.md](.claude/rules/areas/features.md);
   the detail per subsystem is in the matching `.claude/rules/areas/` file.
 - User-facing docs are in `docs/`. The agent guides that `dtk mcp` serves live in
-  `detectkit/agent/` (RFC 0005; the deprecated `dtk init-claude` renders the same
-  files) — **keep both in sync on every release** (see the contributing rule's
+  `detectkit/agent/` (RFC 0005; `dtk init-claude` was removed in v0.100.0) — **keep both in sync on every release** (see the contributing rule's
   release checklist).
 - Keep the library **detector-agnostic** (new statistical detectors reuse
   `WindowedStatDetector`; the prediction-based `autoreg` is the one documented

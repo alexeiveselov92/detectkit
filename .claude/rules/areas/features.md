@@ -6,7 +6,6 @@ paths:
   - "docs/rfcs/README.md"
   - "detectkit/__init__.py"
   - "detectkit/cli/main.py"
-  - "detectkit/cli/assets/claude/**"
   - "detectkit/agent/**"
   - "website/src/pages/index.astro"
 ---
@@ -78,8 +77,8 @@ paths:
   guides (RFC 0005, v0.98.0: `list_guides` / `get_guide` / `search_guides` /
   `validate_metric`, guides as resources, workflows as prompts; the source is
   `detectkit/agent/`, also on `dtk serve`'s `/mcp`). It starts without a project
-  (guides only); `--print-config` prints the client entry; `dtk init-claude` is
-  deprecated and renders the same files. Docs (RFC 0005 phase 2): the user-facing
+  (guides only); `--print-config` prints the client entry; `dtk init-claude` was
+  removed in v0.100.0 (a hidden stub: pointer + exit 2). Docs (RFC 0005 phase 2): the user-facing
   setup page is `docs/getting-started/ai-agents.md` ("Connect your AI agent"); the
   landing's agent terminal lists the guide topics (test-locked). Read-only is
   enforced: `create_manager(ensure_locations=False)`, no `ensure_tables`, no

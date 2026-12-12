@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.100.0] - 2026-12-12
+
+### Removed
+
+- **`dtk init-claude`** (RFC 0005 phase 3, deprecated since v0.98.0). Agents read the
+  detectkit guides live from `dtk mcp`, in any MCP client and always for the installed
+  version: `claude mcp add detectkit -- dtk mcp`, or `dtk mcp --print-config` for any
+  other client (the docs' "Connect your AI agent" page has each client's setup). Running
+  `dtk init-claude` now prints that pointer and exits `2` (a usage error), writing
+  nothing, so a script that still calls it fails loudly instead of quietly keeping a
+  stale copy. Files it wrote earlier are yours and stay where they are; once `dtk mcp`
+  is connected you can delete `.claude/rules/detectkit/`, the `.claude/skills/dtk-*`
+  folders and the block between the `BEGIN detectkit` / `END detectkit` markers in
+  `CLAUDE.md`. The packaged Claude Code files no longer ship in the wheel.
+
 ### Documentation
 
 - **"Connect your AI agent"** (RFC 0005 phase 2): a new Getting Started page that sets

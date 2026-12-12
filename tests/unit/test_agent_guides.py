@@ -40,8 +40,7 @@ def test_every_reference_resolves_to_a_topic() -> None:
 
 
 def test_the_texts_name_no_vendor_layout() -> None:
-    allowed = {  # a line may name a client as an example, or the deprecated command
-        "Deprecated: writes these guides as Claude Code files",
+    allowed = {  # a line may name a client as an example, or old reports' marker
         "Filed via the dtk init-claude assistant",
         "any MCP client: Claude Code",
         "claude mcp add detectkit",
@@ -114,16 +113,16 @@ def test_validate_metric_answers_without_raising() -> None:
     assert validate_metric("::: not yaml")["valid"] is False
 
 
-def test_init_claude_renders_the_same_source_for_claude(tmp_path: Path) -> None:
-    from detectkit.cli.commands.init_claude import run_init_claude
+def test_init_claude_is_removed_and_points_at_mcp(tmp_path: Path) -> None:
+    from click.testing import CliRunner
 
-    run_init_claude(str(tmp_path))
-    skill = (tmp_path / ".claude/skills/dtk-new-metric/SKILL.md").read_text()
-    assert skill.startswith("---\nname: dtk-new-metric\ndescription: >-\n")
-    assert "`.claude/rules/detectkit/metrics.md`" in skill
-    assert "the **`dtk-tune`** skill" in skill and not agent.references(skill)
-    rule = (tmp_path / ".claude/rules/detectkit/metrics.md").read_text()
-    assert not rule.startswith("---") and not agent.references(rule)
+    from detectkit.cli.main import cli
+
+    result = CliRunner().invoke(cli, ["init-claude", "--target-dir", str(tmp_path / "x")])
+    assert result.exit_code == 2
+    assert "dtk mcp" in result.output and "was removed" in result.output
+    assert not (tmp_path / "x").exists()  # writes nothing
+    assert "init-claude" not in CliRunner().invoke(cli, ["--help"]).output
 
 
 def test_the_pipeline_does_not_import_the_agent_package() -> None:

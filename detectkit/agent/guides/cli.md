@@ -12,7 +12,6 @@ Run all commands from a project directory (the one containing
 | Command | Purpose |
 |---|---|
 | `dtk init <name>` | Scaffold a new project directory |
-| `dtk init-claude` | Deprecated: writes these guides as Claude Code files; connect `dtk mcp` instead |
 | `dtk run --select <sel>` | Run the load → detect → alert pipeline |
 | `dtk autotune --select <sel>` | Auto-configure a metric's detector (see {{guide:autotune}}) |
 | `dtk tune --select <sel>` | Interactively tune a detector on real data, write it back in place |

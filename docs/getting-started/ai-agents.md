@@ -142,9 +142,10 @@ Don't paste guide text into that file. A copy goes stale with the next upgrade.
 
 ## Moving off `dtk init-claude`
 
-`dtk init-claude` copied the same guides into your repository as Claude Code files. It
-is deprecated: the copy went stale after every upgrade, and only Claude Code read it.
-Once `dtk mcp` is connected, these files are safe to delete:
+`dtk init-claude` copied the same guides into your repository as Claude Code files. The
+copy went stale after every upgrade, and only Claude Code read it, so it was removed in
+v0.100.0 (running it now prints a pointer here and exits `2`). The files it wrote stay
+where they are. Once `dtk mcp` is connected, these are safe to delete:
 
 - `.claude/rules/detectkit/`;
 - the `.claude/skills/dtk-*` folders (`dtk-setup-project`, `dtk-new-metric`, `dtk-tune`,

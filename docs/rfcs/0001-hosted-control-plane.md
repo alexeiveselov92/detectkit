@@ -1,6 +1,6 @@
 # RFC 0001 · Hosted control plane: a web platform and an MCP that drives it
 
-**Status:** In progress (phase 4) — phases 1–3 shipped in v0.68.0 ✅ 2026-11-29 · 4a (`/api/v1`) shipped in v0.69.0 ✅ 2026-11-30 · 4b (`/ui`) shipped in v0.70.0 ✅ 2026-12-01 · **Epic:** — (opened when this RFC is accepted) · **Cases:** —
+**Status:** Shipped (phases 1–4) — phases 1–3 in v0.68.0 ✅ 2026-11-29 · phase 4: 4a v0.69.0, 4b v0.70.0, 4b·2 v0.83.0, 4c v0.84.0–v0.88.0, 4d v0.89.0, 4e v0.90.0 ✅ 2026-12-11 · phase 5 (own runs) deferred · **Epic:** — · **Cases:** —
 
 ## Problem
 
@@ -358,7 +358,7 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
     no lock and sits outside the one-pipeline-job gate. Role `editor`, not
     `operator`: it changes nothing, and its only outcome is a proposal an editor
     could open anyway.
-- [ ] **Phase 4 · The web on the platform.** `/api/v1`, the `dtk ui` frontend across
+- [x] **Phase 4 · The web on the platform.** ✅ 2026-12-11 (v0.90.0). `/api/v1`, the `dtk ui` frontend across
   projects, proposals in the editor, the audit view, the tune cockpit mounted under
   `/tune/…`, and the browser identity per open question 1. Shipped as five PRs; each
   leaves `/mcp`, `/health`, `dtk ui` and `dtk mcp` unchanged:
@@ -386,7 +386,7 @@ Each phase is a separately releasable PR, opt-in, with existing commands byte-id
       survives any gateway and replica.
     - **Grouping.** The overview already groups by `metrics/` folder and filters by
       tag in the shared bundle. Lineage-family grouping waits for real use.
-  - [ ] **4c · Writes from the web.** `/api/v1` gains `POST` routes over the same
+  - [x] **4c · Writes from the web.** ✅ 2026-12-11 (v0.84.0–v0.88.0). `/api/v1` gains `POST` routes over the same
     write paths the MCP write tools use (roles, two-step tokens, audit), so the
     editor's Save becomes "open proposal", the pipeline panel starts jobs, and an
     audit view reads `_dtk_audit_log`. Only with `--enable-writes`. Split in two:

@@ -79,7 +79,9 @@ paths:
   `validate_metric`, guides as resources, workflows as prompts; the source is
   `detectkit/agent/`, also on `dtk serve`'s `/mcp`). It starts without a project
   (guides only); `--print-config` prints the client entry; `dtk init-claude` is
-  deprecated and renders the same files. Read-only is
+  deprecated and renders the same files. Docs (RFC 0005 phase 2): the user-facing
+  setup page is `docs/getting-started/ai-agents.md` ("Connect your AI agent"); the
+  landing's agent terminal lists the guide topics (test-locked). Read-only is
   enforced: `create_manager(ensure_locations=False)`, no `ensure_tables`, no
   write paths; startup `--select` scopes tool access; isolated like
   `semantic/` (pipeline never imports it). **GitHub Action:** root
@@ -204,8 +206,8 @@ paths:
   `detector_types` restriction.
 - **Auto-tuning** lives in `detectkit/autotune/` (the `dtk autotune` command,
   separate from load/detect/alert), records each run in the `_dtk_autotune_runs`
-  internal table, and ships a `dtk-autotune` skill + `autotune.md` rule — keep
-  those in sync on release.
+  internal table; the agent guides carry an `autotune` reference and an
+  `autotune` workflow (`detectkit/agent/`) — keep those in sync on release.
 - **Reporting** lives in `detectkit/reporting/` (`dtk run --report` /
   `dtk autotune --report`): it reads the `_dtk_*` tables and **replays alerts**
   into one self-contained HTML report per metric, sharing a framework-free JS
@@ -295,9 +297,9 @@ paths:
   outlier dragging the whole history in. A **y = 0 reference line** toggle is shared with
   `dtk run --report`. Committed bundle `assets/tune.js` (built by
   `website/scripts/gen-tune-bundle.mjs`) ships in the wheel — regenerate it when
-  the renderer TS changes. Takes no pipeline lock. `dtk init-claude` ships a
-  `dtk-tune` skill (the hands-on entry point for the user's assistant — the
-  cockpit umbrella, with autotune built in) — keep it in sync on release.
+  the renderer TS changes. Takes no pipeline lock. The agent guides' `tune` workflow is the hands-on entry
+  point for the user's agent (the cockpit umbrella, with autotune built in) — keep
+  it in sync on release.
 - **Project UI** lives in `detectkit/ui/` (the `dtk ui` command): a
   project-wide localhost cockpit in four places (Overview · Incidents · Relations ·
   Activity, RFC 0004) — an overview of every metric's alert

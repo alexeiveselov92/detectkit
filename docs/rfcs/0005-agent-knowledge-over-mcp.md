@@ -1,6 +1,6 @@
 # RFC 0005 · Agent knowledge over MCP, for any agent
 
-**Status:** In progress (phase 1) · **Epic:** — · **Cases:** —
+**Status:** In progress — phase 1 v0.98.0 ✅ 2026-12-11 · phase 2 (docs) ✅ 2026-12-12 · phase 3 (removal) left · **Epic:** — · **Cases:** —
 
 ## Problem
 
@@ -150,10 +150,17 @@ The `[mcp]` extra stays an extra. `dtk mcp` without it already prints the instal
   and prints the deprecation notice. Tests: the exact topic set, every cross-reference
   resolves to a topic, no vendor words in the texts, a size cap per guide, tools work
   with no project, the isolation probe.
-- [ ] **Phase 2 — docs and the site.** "Connect your AI agent" with the per-client
-  snippets and `--print-config`; README and the landing's `dtk init-claude` block
-  replaced by the MCP setup; the release checklist's third surface becomes "the agent
-  guides".
+- [x] **Phase 2 — docs and the site.** ✅ 2026-12-12. A "Connect your AI agent" page
+  (`docs/getting-started/ai-agents.md`, under Getting Started on the site): install,
+  `--print-config`, per-client snippets (`mcp add` for Claude Code and Codex; the file
+  for Cursor, Gemini CLI, Claude Desktop, VS Code, Codex TOML), a first check
+  (`get_server_info`), what to ask, the project-less start, an optional three-line
+  `AGENTS.md` pointer, which `init-claude` files to delete, troubleshooting. The
+  quickstart, installation, overview, autotuning guide, CLI reference, MCP guide and
+  README point at it instead of `dtk init-claude`. The landing's `dtk init-claude`
+  terminal became a "connect your agent" one (the real `--print-config` output and the
+  topics `list_guides` serves; `test_agent_guides.py` checks the topic rows). The
+  release checklist's third surface is the agent guides.
 - [ ] **Phase 3 — remove `dtk init-claude`** (one or two releases after phase 1).
 
 ## Open questions

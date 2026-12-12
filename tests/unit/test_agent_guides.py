@@ -135,3 +135,19 @@ def test_the_pipeline_does_not_import_the_agent_package() -> None:
         [sys.executable, "-c", probe], capture_output=True, text=True, check=True
     ).stdout.strip()
     assert out == "False"
+
+
+def test_the_landing_lists_every_guide_and_workflow() -> None:
+    """The landing's "connect your agent" terminal names the topics `list_guides` serves."""
+    page = Path(__file__).resolve().parents[2] / "website" / "src" / "pages" / "index.astro"
+    if not page.exists():  # an sdist without the website
+        pytest.skip("website/ not present")
+    text = page.read_text(encoding="utf-8")
+
+    def listed(label: str) -> set[str]:
+        m = re.search(rf"'  {label}\s*', C\.cyan, true\) \+ ' ([^']+)'", text)
+        assert m, label
+        return {t.strip() for t in m.group(1).split("·")}
+
+    assert listed("guides") == GUIDES
+    assert listed("workflows") == WORKFLOWS

@@ -237,13 +237,13 @@ pick accents with `status_color(alert_data)` so status reads from color.
    into Claude Code's layout, plus `detectkit/cli/assets/claude/CLAUDE.section.md`.
    Adding or removing a guide or workflow also means: (a) extending
    `test_agent_guides.py` (`GUIDES` / `WORKFLOWS`, exact sets), `test_init_claude.py`
-   (`RULE_FILES`) and, for a workflow, `mcp/knowledge.py` `WORKFLOW_PROMPTS`; **and (b)**
-   updating the landing's `dtk init-claude`
-   terminal block (`claudeLines`) and the "_… skills_" prose in
-   `website/src/pages/index.astro`, which reproduce the real command output —
-   the rule/skill list and the "(N created)" total must match
-   `dtk init-claude --target-dir <tmp>` (the marketing page deliberately drops the
-   `vX.Y.Z` suffix the CLI prints so it doesn't churn every release).
+   (`RULE_FILES`) and, for a workflow, `mcp/knowledge.py` `WORKFLOW_PROMPTS`; **(b)**
+   the landing's "connect your agent" terminal (`agentLines` in
+   `website/src/pages/index.astro`: the `guides` / `workflows` rows, checked against
+   `GUIDES` / `WORKFLOWS` by `test_agent_guides.py`); **and (c)** the topic lists in
+   `docs/guides/mcp.md` (the `list_guides` row) and the prompts named in
+   `docs/getting-started/ai-agents.md`. A change to `dtk mcp --print-config`'s output
+   also updates that terminal and the sample on the ai-agents page.
 6. **Run the gate** — `python3 -m pytest tests/unit` and
    `pre-commit run --all-files` must pass.
 7. **Build & publish** the wheel/sdist.
@@ -256,5 +256,5 @@ pick accents with `status_color(alert_data)` so status reads from color.
   use generic database-manager methods (`insert_batch(table_name=...)`), keep
   idempotency intact.
 - All unit tests pass and pre-commit is clean.
-- Update `CHANGELOG.md`, `docs/`, and the `dtk init-claude` assets when behavior
-  changes.
+- Update `CHANGELOG.md`, `docs/`, and the agent guides (`detectkit/agent/`) when
+  behavior changes.

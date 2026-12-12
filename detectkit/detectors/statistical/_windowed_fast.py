@@ -16,8 +16,10 @@ matrix and computes every row's statistics with the exact row-wise helpers of
 - ``stabilization: clamp`` is sequential (a flagged point changes the windows
   after it). Blocks are computed speculatively from the current history and
   accepted up to and including the first flagged point, whose clamp is then
-  written back before the next block starts. Every accepted row was computed
-  from final history, so the result equals the sequential loop.
+  written back. Flags cluster, so the points after a clamp are scored one at a
+  time by the loop's own step (``_score_point``) until ``_CLAMP_CLEAN_RUN`` in a
+  row pass unflagged; blocks then resume and grow. Every accepted row was
+  computed from final history, so the result equals the sequential loop.
 
 A detector opts in by implementing ``_compute_stats_rows`` (the batched twin of
 ``_compute_stats``); a subclass that overrides only ``_compute_stats`` falls
@@ -39,6 +41,10 @@ from detectkit.detectors.statistical._rowstats import rowwise_ess, rowwise_perce
 _BLOCK_ELEMENTS = 1 << 20
 # First block size with stabilization; grows while blocks pass without a flag.
 _CLAMP_START_ROWS = 8
+# After a clamp, points are scored one at a time (the reference step) until this
+# many in a row come out unflagged: flags cluster, and a block computed past a
+# flag is thrown away, so batching right after one costs more than it saves.
+_CLAMP_CLEAN_RUN = 16
 
 
 class FastPathUnsupported(Exception):
@@ -207,8 +213,34 @@ class FastWindowMixin:
         max_rows = max(8, _BLOCK_ELEMENTS // window)
         block = _CLAMP_START_ROWS if clamp else max_rows
         results: list[DetectionResult] = []
+        ctx = None
+        if clamp:
+            from detectkit.detectors.statistical._windowed import PointContext  # noqa: PLC0415
+
+            ctx = PointContext(
+                timestamps=timestamps,
+                values=values,
+                processed_values=processed_values,
+                smoothed_values=smoothed_values,
+                z_values=z_values,
+                work_values=work[window:],  # a view: the step's clamps land in `work`
+                replaced=replaced,
+                seasonality_dict=seasonality_dict,
+                weight_lut=weight_lut,
+            )
+        stepping = False  # scoring point by point after a clamp
+        clean = 0
         start = emit_from
         while start < n:
+            if stepping:
+                assert ctx is not None
+                result, flagged = self._score_point(start, ctx)  # type: ignore[attr-defined]
+                results.append(result)
+                start += 1
+                clean = 0 if flagged else clean + 1
+                if clean >= _CLAMP_CLEAN_RUN:
+                    stepping, block = False, _CLAMP_START_ROWS
+                continue
             stop = min(n, start + block)
             rows = np.arange(start, stop)
             windows = view[start:stop]
@@ -327,5 +359,5 @@ class FastWindowMixin:
                     block = min(max_rows, block * 2)
             else:
                 start = start + flagged_at + 1
-                block = min(max_rows, max(_CLAMP_START_ROWS // 2, 2 * flagged_at))
+                stepping, clean = True, 0
         return results

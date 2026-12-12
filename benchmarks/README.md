@@ -460,6 +460,56 @@ What the numbers say:
 Reproduce: `PYTHONPATH=. python benchmarks/detect_speed.py` on each checkout
 (`--old` for one that predates `score_from`).
 
+## Detection speed, part 2: autoreg and clamp (2026-12-12, v0.101.0)
+
+v0.94.0 left two gaps: `autoreg` refit one point at a time, and under
+`stabilization: clamp` every flag restarted a 4-row block. A candidate that flags
+half its points (autotune tries many) then ran **2–3× slower than the old
+per-point loop**. v0.101.0 fits `autoreg` in blocks, and after a clamp it scores
+points one at a time with the loop's own step until a run of unflagged points
+lets blocks pay off again. Results are identical, bit for bit: the randomized
+parity tests, 132 configs compared against v0.100.0's output (about 35 000
+flags), and the same autotune winner and score below.
+
+`detect_speed.py`, v0.100.0 → v0.101.0 (one aarch64 core):
+
+| Config | Context | Scheduled run | Month backfill |
+|---|---|---|---|
+| `autoreg` defaults (window 200, clamp) | 405 | 17 ms → 13 ms | 0.3 s → 0.1 s |
+| `autoreg`, window 1008, 8 lags | 2 024 | 153 ms → 108 ms | 1.2 s → 0.8 s |
+| MAD, 7-day window, clamp | 2 016 | 100 ms → 99 ms | 0.7 s → 0.7 s |
+| `profile` output: baseline mode + clamp + log | 18 144 | 1.39 s → 1.27 s | 7.1 s → 6.7 s |
+
+The other configs are unchanged. Autotune candidates that flag densely
+(two months of 10-minute data, clamp, seasonality groups, recency weights):
+
+| Candidate | Flags | v0.100.0 | v0.101.0 | Per-point loop |
+|---|---|---|---|---|
+| MAD, window 1008 | 5 213 | 4.61 s | 1.41 s | 1.35 s |
+| IQR, window 240 | 2 399 | 1.46 s | 0.73 s | 0.67 s |
+| Z-Score, window 240 | 3 425 | 1.15 s | 0.47 s | 0.48 s |
+
+`autotune_speed.py` (the same two months; `search` gets 12 injected spikes as
+labels): **`search` 30.3 s → 20.2 s**, `profile` 4.4 s → 4.0 s, the same winner
+(`mad`, id `cc8d89067399`, score `0.7223044913727028`) in both. In `search`, the
+dense-flag MAD candidates went from 10.6 s to 6.2 s and the 17 `autoreg`
+candidates from 9.8 s to 4.9 s.
+
+What is left:
+- **A scheduled run under clamp re-scores its whole context.** The `profile`
+  engine's output loads 18 144 points of context per run, and each one's flag
+  shapes the history after it, so none can be skipped. Reading the clamp history
+  back from `_dtk_detections` instead would make this nearly free, but it changes
+  which points an incremental run flags (to what a continuous run flags), so it
+  needs its own decision.
+- **Large-window `autoreg` fits are BLAS-bound.** At window 1008 the Gram product
+  alone is ~9 µs per point; exactness rules out a cheaper formula.
+- **Dense flags run at the loop's speed**, because each point after a clamp needs
+  the one before it.
+
+Reproduce: `PYTHONPATH=. python benchmarks/detect_speed.py` and
+`PYTHONPATH=. python benchmarks/autotune_speed.py search|profile` on each checkout.
+
 ## MEDIFF: declined without implementation
 
 The same Yandex article that motivated `stabilization: clamp` and the
@@ -516,3 +566,4 @@ gitignored):
 - `product_synth.py` / `autotune_audit.py` — the autotune audit (product-shaped series, alert-level scoring).
 - `correlation_synth.py` / `correlation_audit.py` — the correlation audit (RFC 0002 phase 0).
 - `detect_speed.py` — detect-step timing on production-shaped workloads (scheduled run, month backfill).
+- `autotune_speed.py` — `dtk autotune` timing by candidate kind (`search` / `profile` engine).

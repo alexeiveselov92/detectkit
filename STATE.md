@@ -8,7 +8,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 ## Where we are
 
 - **Released: v0.100.0** on PyPI (2026-12-12) and as the image
-  `ghcr.io/alexeiveselov92/detectkit:0.100.0`. Each tag went on a green `main`
+  `ghcr.io/alexeiveselov92/detectkit:0.100.0`. **v0.101.0** (faster `autoreg` + clamp)
+  is on `perf/autoreg-clamp`. Each tag went on a green `main`
   (merge → main CI green → tag → publish → PyPI).
 - **RFC 0004 (web redesign) is fully shipped** (v0.95.0–v0.99.0). **RFC 0001** is shipped
   through phase 4 (phase 5, own runs, deferred). **RFC 0002** and **RFC 0003** are shipped.
@@ -45,6 +46,10 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   The site deployed on merge.
 - RFC 0005 phase 3 → v0.100.0: renderer, packaged `CLAUDE.md` section and their tests
   deleted; `INIT_CLAUDE_REMOVED` stub in `cli/main.py`; docs and rules say "removed".
+- v0.101.0 (`perf/autoreg-clamp`): batched `autoreg` (`_autoreg_fast.py`) and
+  point-by-point stepping after a clamp in all three batched paths (`_score_point`,
+  `_baseline_point`). Bit-identical; `search` autotune 30.3 s → 20.2 s. Numbers in
+  `benchmarks/README.md` ("Detection speed, part 2"); new `benchmarks/autotune_speed.py`.
 
 ## How it was verified
 
@@ -54,6 +59,9 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 - **Docs PR:** the site builds (59 pages), every link on the new page resolves, headless
   screenshots of the page and the landing block (desktop + phone, no console errors).
 - **v0.100.0:** 2250 unit tests, ruff/black clean; the stub exits 2 and creates nothing.
+- **v0.101.0:** 2301 unit tests (parity: dense clamp flags, 30 autoreg configs, edge
+  series, a singular block); 132 configs byte-equal to v0.100.0's output; the same
+  autotune winner and score.
 - **Not verified on real state:** events, learned links, the lint, grouping, incidents,
   detector scope and the new metric/incident pages never ran on production state or in a
   real Slack / Mattermost. "Add to the family" was checked by tests only.
@@ -68,8 +76,10 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## The next step
 
-1. **Candidates, by value:** `autoreg`'s per-point refit + lean autotune
-   results (detection speed); `--threads`; Prophet/TimesFM (RFC).
+1. **Candidates, by value:** a clamp scheduled run reads its clamp history from
+   `_dtk_detections` instead of re-scoring ~18k context points (changes incremental
+   flags to the continuous ones: needs a decision); `--threads`; lean autotune
+   results; Prophet/TimesFM (RFC).
 2. Optional: harden the flaky clock comparison in `test_serve_api`.
 
 ## Open issues

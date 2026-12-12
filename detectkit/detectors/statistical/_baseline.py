@@ -29,6 +29,7 @@ with :meth:`get_context_size` history reproduces a continuous one.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -150,6 +151,28 @@ def _record(
     resid[len(offsets)][i] = dev
 
 
+@dataclass
+class BaselineContext:
+    """The series one baseline ``detect()`` scores, shared by every scoring step.
+
+    ``work`` is the stabilized history the level reads; ``resid`` holds every
+    point's residual chain (one array per component, then the final one). Both
+    are views into the batched path's padded arrays when it steps point by point.
+    """
+
+    timestamps: np.ndarray
+    values: np.ndarray
+    processed_values: np.ndarray
+    smoothed_values: np.ndarray
+    z: np.ndarray
+    work: np.ndarray
+    comps: list[list[str]]
+    indexes: list[ComboIndex]
+    resid: list[np.ndarray]
+    weight_lut: np.ndarray | None
+    emit_from: int
+
+
 class BaselineSeasonalityMixin:
     """The ``baseline`` detection loop; mixed into ``WindowedStatDetector``."""
 
@@ -244,6 +267,39 @@ class BaselineSeasonalityMixin:
         weight_lut: np.ndarray | None,
         emit_from: int = 0,
     ) -> list[Any]:
+        p = self.params
+        n = len(timestamps)
+        z = apply_transform(processed_values, p.get("transform"))
+        comps = [[g] if isinstance(g, str) else list(g) for g in p["seasonality_components"]]
+        ctx = BaselineContext(
+            timestamps=timestamps,
+            values=values,
+            processed_values=processed_values,
+            smoothed_values=smoothed_values,
+            z=z,
+            work=z.copy(),
+            comps=comps,
+            indexes=[ComboIndex(combo_codes(seasonality_dict, cols, n)[0]) for cols in comps],
+            # resid[c][j]: point j's residual before component c (c = n_comp: final)
+            resid=[np.full(n, np.nan) for _ in range(len(comps) + 1)],
+            weight_lut=weight_lut,
+            emit_from=emit_from,
+        )
+        results = []
+        for i in range(n):
+            result, _flagged = self._baseline_point(i, ctx)
+            if result is not None:
+                results.append(result)
+        return results
+
+    def _baseline_point(self, i: int, ctx: BaselineContext) -> tuple[Any | None, bool]:
+        """Score point *i* and fix its residual chain (the reference step).
+
+        The loop is a sequence of these calls; the batched path calls it for the
+        points right after a stabilization clamp (see ``_baseline_fast``).
+        Returns the result (``None`` for a history-only point before
+        ``emit_from``) and whether the point was flagged.
+        """
         from detectkit.detectors.base import DetectionResult  # noqa: PLC0415
         from detectkit.utils.stats import effective_sample_size  # noqa: PLC0415
 
@@ -251,110 +307,98 @@ class BaselineSeasonalityMixin:
         window_size = int(p["window_size"])
         min_samples = int(p["min_samples"])
         min_per_group = int(p["min_samples_per_group"])
-        transform = p.get("transform")
         stabilization = p.get("stabilization")
         detrend = p.get("detrend")
         weighted = p.get("window_weights") is not None
         lookback = self._lookback_points()
-
-        n = len(timestamps)
-        z = apply_transform(processed_values, transform)
-        work = z.copy()
-        comps = [[g] if isinstance(g, str) else list(g) for g in p["seasonality_components"]]
-        indexes = [ComboIndex(combo_codes(seasonality_dict, cols, n)[0]) for cols in comps]
+        z, work, resid, comps = ctx.z, ctx.work, ctx.resid, ctx.comps
+        emit_from, weight_lut = ctx.emit_from, ctx.weight_lut
         n_comp = len(comps)
-        # resid[c][j]: point j's residual before component c (c = n_comp: final)
-        resid = [np.full(n, np.nan) for _ in range(n_comp + 1)]
-        results: list[DetectionResult] = []
 
-        for i in range(n):
-            current_val = values[i]
-            current_processed = processed_values[i]
-            ts = timestamps[i]
-            if np.isnan(current_processed) or np.isnan(z[i]):
-                if i < emit_from:
-                    continue
-                reason = "missing_data" if np.isnan(current_processed) else "outside_transform"
-                results.append(
-                    DetectionResult(
-                        timestamp=ts,
-                        value=current_val,
-                        processed_value=current_processed,
-                        is_anomaly=False,
-                        detection_metadata={"reason": reason},
-                    )
-                )
-                continue
-
-            start = max(0, i - window_size)
-            level_window = work[start:i]
-            level_window = level_window[~np.isnan(level_window)]
-            if len(level_window) < min_samples:
-                if i < emit_from:
-                    continue
-                results.append(self._insufficient(DetectionResult, ts, current_val, current_processed, len(level_window), min_samples))  # type: ignore[attr-defined]
-                continue
-            level = float(np.median(level_window))
-
-            offsets: list[float] = []
-            profile_meta: list[dict[str, Any]] = []
-            for c, index in enumerate(indexes):
-                past = index.past(i, lookback)
-                vals = resid[c][past]
-                vals = vals[~np.isnan(vals)]
-                if len(vals) >= min_per_group:
-                    offsets.append(float(np.median(vals)))
-                    profile_meta.append(
-                        {"group": comps[c], "offset": offsets[-1], "samples": int(len(vals))}
-                    )
-                else:
-                    offsets.append(0.0)
-                    profile_meta.append(
-                        {
-                            "group": comps[c],
-                            "offset": 0.0,
-                            "samples": int(len(vals)),
-                            "reason": "insufficient_group_data",
-                        }
-                    )
-            offset = level + sum(offsets)
+        current_val = ctx.values[i]
+        current_processed = ctx.processed_values[i]
+        ts = ctx.timestamps[i]
+        if np.isnan(current_processed) or np.isnan(z[i]):
             if i < emit_from:
-                # History only (no stabilization): the residual is all later
-                # points need from it.
-                _record(resid, i, float(z[i]), level, offsets)
-                continue
-
-            window = resid[n_comp][start:i]
-            valid_mask = ~np.isnan(window)
-            window_valid = window[valid_mask]
-            if len(window_valid) < min_samples:
-                _record(resid, i, float(z[i]), level, offsets)
-                results.append(self._insufficient(DetectionResult, ts, current_val, current_processed, len(window_valid), min_samples))  # type: ignore[attr-defined]
-                continue
-
-            ages = np.arange(i - start, 0, -1, dtype=np.int64)[valid_mask]
-            weights = self._weights_for(ages, weight_lut)  # type: ignore[attr-defined]
-            slope = 0.0
-            if detrend == "linear":
-                slope = self._estimate_slope(window_valid, ages, weights)  # type: ignore[attr-defined]
-            for_stats = window_valid + slope * ages if slope != 0.0 else window_valid
-            stats = self._compute_stats(for_stats, weights)  # type: ignore[attr-defined]
-            result, is_anomaly, lower, upper = self._finish_baseline_point(
-                timestamp=ts,
-                value=current_val,
-                processed=current_processed,
-                current_z=float(z[i]),
-                level=level,
-                offset=offset,
-                stats=stats,
-                profile_meta=profile_meta,
-                n_valid=int(len(window_valid)),
-                ess=round(effective_sample_size(weights), 1) if weighted else None,
-                slope=slope,
-                smoothed_value=smoothed_values[i],
+                return None, False
+            reason = "missing_data" if np.isnan(current_processed) else "outside_transform"
+            return (
+                DetectionResult(
+                    timestamp=ts,
+                    value=current_val,
+                    processed_value=current_processed,
+                    is_anomaly=False,
+                    detection_metadata={"reason": reason},
+                ),
+                False,
             )
-            if stabilization == "clamp" and is_anomaly:
-                work[i] = lower if float(z[i]) < lower else upper
-            _record(resid, i, float(work[i]), level, offsets)
-            results.append(result)
-        return results
+
+        start = max(0, i - window_size)
+        level_window = work[start:i]
+        level_window = level_window[~np.isnan(level_window)]
+        if len(level_window) < min_samples:
+            if i < emit_from:
+                return None, False
+            return self._insufficient(DetectionResult, ts, current_val, current_processed, len(level_window), min_samples), False  # type: ignore[attr-defined]
+        level = float(np.median(level_window))
+
+        offsets: list[float] = []
+        profile_meta: list[dict[str, Any]] = []
+        for c, index in enumerate(ctx.indexes):
+            past = index.past(i, lookback)
+            vals = resid[c][past]
+            vals = vals[~np.isnan(vals)]
+            if len(vals) >= min_per_group:
+                offsets.append(float(np.median(vals)))
+                profile_meta.append(
+                    {"group": comps[c], "offset": offsets[-1], "samples": int(len(vals))}
+                )
+            else:
+                offsets.append(0.0)
+                profile_meta.append(
+                    {
+                        "group": comps[c],
+                        "offset": 0.0,
+                        "samples": int(len(vals)),
+                        "reason": "insufficient_group_data",
+                    }
+                )
+        offset = level + sum(offsets)
+        if i < emit_from:
+            # History only (no stabilization): the residual is all later
+            # points need from it.
+            _record(resid, i, float(z[i]), level, offsets)
+            return None, False
+
+        window = resid[n_comp][start:i]
+        valid_mask = ~np.isnan(window)
+        window_valid = window[valid_mask]
+        if len(window_valid) < min_samples:
+            _record(resid, i, float(z[i]), level, offsets)
+            return self._insufficient(DetectionResult, ts, current_val, current_processed, len(window_valid), min_samples), False  # type: ignore[attr-defined]
+
+        ages = np.arange(i - start, 0, -1, dtype=np.int64)[valid_mask]
+        weights = self._weights_for(ages, weight_lut)  # type: ignore[attr-defined]
+        slope = 0.0
+        if detrend == "linear":
+            slope = self._estimate_slope(window_valid, ages, weights)  # type: ignore[attr-defined]
+        for_stats = window_valid + slope * ages if slope != 0.0 else window_valid
+        stats = self._compute_stats(for_stats, weights)  # type: ignore[attr-defined]
+        result, is_anomaly, lower, upper = self._finish_baseline_point(
+            timestamp=ts,
+            value=current_val,
+            processed=current_processed,
+            current_z=float(z[i]),
+            level=level,
+            offset=offset,
+            stats=stats,
+            profile_meta=profile_meta,
+            n_valid=int(len(window_valid)),
+            ess=round(effective_sample_size(weights), 1) if weighted else None,
+            slope=slope,
+            smoothed_value=ctx.smoothed_values[i],
+        )
+        if stabilization == "clamp" and is_anomaly:
+            work[i] = lower if float(z[i]) < lower else upper
+        _record(resid, i, float(work[i]), level, offsets)
+        return result, bool(is_anomaly)

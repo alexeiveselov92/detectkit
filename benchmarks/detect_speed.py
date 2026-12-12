@@ -47,6 +47,9 @@ CONFIGS: dict[str, tuple[str, dict]] = {
     ),
     "iqr_day": ("iqr", {"window_size": 144}),
     "mad_week_clamp": ("mad", {"window_size": 1008, "stabilization": "clamp"}),
+    # autoreg defaults (clamp on), and the larger window autotune searches.
+    "autoreg_default": ("autoreg", {}),
+    "autoreg_week": ("autoreg", {"window_size": 1008, "lags": 8, "min_samples": 252}),
     # What the `profile` autotune engine emits for a seasonal metric.
     "profile_baseline_clamp": (
         "mad",

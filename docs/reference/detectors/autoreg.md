@@ -269,14 +269,16 @@ itself should not be flagged) rather than relying on Autoreg alone.
 
 ## Advanced: per-point refit cost
 
-Like the windowed detectors, Autoreg refits at **every point** in a Python
-loop — there is no incremental/online AR update in v1. The per-point cost is
-the design-matrix assembly (`O(window_size · lags)`, vectorized with numpy
-sliding-window views) plus solving an `(lags + 1) × (lags + 1)` linear
-system, which is cheap for typical `lags` (single digits) but means a large
-historical backfill costs roughly `O(points × window_size × lags)`. Pick
-`window_size`/`lags` with backfill size in mind, exactly as documented for
-MAD/Z-Score/IQR.
+Autoreg fits a fresh AR model at **every point**: there is no online AR update.
+Since v0.101.0 it fits whole blocks of points at once instead of one point at a
+time, with results identical to the per-point loop, bit for bit
+(`DTK_DETECT_LOOP=1` forces the loop if you ever need to compare). Each fit
+still costs about `O(window_size · lags²)`, so a large historical backfill costs
+roughly `O(points × window_size × lags²)`: about 3× faster than before at the
+default `window_size: 200`, about 1.5× at `window_size: 1008`, where the fits
+themselves dominate. Pick `window_size` / `lags` with backfill size in mind,
+exactly as documented for MAD/Z-Score/IQR. Without `stabilization`, a scheduled
+run no longer fits the context it loads only as history.
 
 ## Advanced: context size and warm-up
 

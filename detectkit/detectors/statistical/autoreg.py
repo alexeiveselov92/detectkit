@@ -32,27 +32,28 @@ subclasses ``BaseDetector`` directly, like ``ManualBoundsDetector``, NOT
 
 v1 is deliberately minimal: no smoothing, no recency weighting, no
 detrending, no seasonality — the AR residual model already adapts to the
-local level and short-range dynamics on its own. Performance: like the
-windowed detectors, this refits per point in a Python loop (documented
-roadmap gap); the per-point design-matrix assembly is vectorized with numpy
-sliding-window views rather than an inner Python loop.
+local level and short-range dynamics on its own. Performance: the
+per-point loop below is the reference; ``_autoreg_fast`` fits blocks of points
+at once with the same numpy calls per point and returns identical results.
 """
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
 from detectkit.detectors.base import BaseDetector, DetectionResult
+from detectkit.detectors.statistical._autoreg_fast import ArContext, FastAutoregMixin
 
 _INPUT_TYPES = {"values", "changes", "absolute_changes", "log_changes"}
 _CHANGE_INPUT_TYPES = {"changes", "absolute_changes", "log_changes"}
 _STABILIZATION_METHODS = {None, "clamp"}
 
 
-class AutoregDetector(BaseDetector):
+class AutoregDetector(FastAutoregMixin, BaseDetector):
     """Autoregressive AR(p) detector: predicts each point from its trailing
     lags and flags residuals that exceed ``threshold`` standard deviations.
 
@@ -238,14 +239,13 @@ class AutoregDetector(BaseDetector):
     # ------------------------------------------------------------------
 
     def detect(self, data: dict[str, np.ndarray]) -> list[DetectionResult]:
-        """Run per-point AR(p) fit + residual scoring. See class docstring."""
+        """Run per-point AR(p) fit + residual scoring. See class docstring.
+
+        The batched path (``_autoreg_fast``) returns exactly what the per-point
+        loop returns; ``DTK_DETECT_LOOP=1`` forces the loop.
+        """
         timestamps = data["timestamp"]
         values = data["value"]  # ORIGINAL values (always kept)
-
-        lags = int(self.params["lags"])
-        window_size = int(self.params["window_size"])
-        threshold = float(self.params["threshold"])
-        min_samples = int(self.params["min_samples"])
         stabilization = self.params.get("stabilization")
 
         processed = self._preprocess_input(values)
@@ -255,182 +255,184 @@ class AutoregDetector(BaseDetector):
         # point is clamped to the confidence bound it violated, so a
         # sustained incident cannot poison its own residual scale. The scored
         # value and the persisted processed_value stay the raw observation.
-        work = processed.copy() if stabilization else processed
-        replaced = np.zeros(len(processed), dtype=bool) if stabilization else None
+        ctx = ArContext(
+            timestamps=timestamps,
+            values=values,
+            processed=processed,
+            work=processed.copy() if stabilization else processed,
+            replaced=np.zeros(len(processed), dtype=bool) if stabilization else None,
+            preprocessing=self._preprocessing_metadata(),
+        )
+        emit_from = self._first_emitted_index(data, timestamps)
+        if os.environ.get("DTK_DETECT_LOOP") != "1":
+            return self._detect_fast(ctx, emit_from)
+        return [self._score_point(i, ctx) for i in range(emit_from, len(timestamps))]
 
-        preprocessing_metadata = self._preprocessing_metadata()
+    def _first_emitted_index(self, data: dict[str, Any], timestamps: np.ndarray) -> int:
+        """Skip the detect step's context (``score_from``) when nothing depends on it.
 
-        results: list[DetectionResult] = []
-        n_points = len(timestamps)
+        Without stabilization a point's fit reads only raw history, so the
+        context before ``score_from`` needs no scoring. Under ``clamp`` every
+        point is scored, because its flag shapes the history after it.
+        """
+        score_from = data.get("score_from")
+        if score_from is None or self.params.get("stabilization") or len(timestamps) == 0:
+            return 0
+        before = timestamps.astype("datetime64[ms]") < np.datetime64(score_from, "ms")
+        return int(np.count_nonzero(before))
 
-        for i in range(n_points):
-            current_val = values[i]
-            current_processed = processed[i]
-            current_ts = timestamps[i]
+    def _skip(self, i: int, ctx: ArContext, metadata: dict[str, Any]) -> DetectionResult:
+        """An unscored point (missing value, lags or fit rows)."""
+        if ctx.preprocessing:
+            metadata["preprocessing"] = ctx.preprocessing
+        return DetectionResult(
+            timestamp=ctx.timestamps[i],
+            value=ctx.values[i],
+            processed_value=ctx.processed[i],
+            is_anomaly=False,
+            detection_metadata=metadata,
+        )
 
-            if np.isnan(current_processed):
-                metadata: dict[str, Any] = {"reason": "missing_data"}
-                if preprocessing_metadata:
-                    metadata["preprocessing"] = preprocessing_metadata
-                results.append(
-                    DetectionResult(
-                        timestamp=current_ts,
-                        value=current_val,
-                        processed_value=current_processed,
-                        is_anomaly=False,
-                        detection_metadata=metadata,
-                    )
-                )
-                continue
+    def _score_point(self, i: int, ctx: ArContext) -> DetectionResult:
+        """Fit and score point *i* on the current working history (the reference step)."""
+        lags = int(self.params["lags"])
+        window_size = int(self.params["window_size"])
+        min_samples = int(self.params["min_samples"])
+        work = ctx.work
 
-            # Lag vector for the point being scored: oldest -> newest, i.e.
-            # [work[i-lags], ..., work[i-1]]. Strict v1 policy: never impute
-            # across a gap, so any non-finite lag (or too little history)
-            # skips scoring entirely rather than fabricating a value.
-            if i < lags or not np.all(np.isfinite(work[i - lags : i])):
-                metadata = {"reason": "missing_lags"}
-                if preprocessing_metadata:
-                    metadata["preprocessing"] = preprocessing_metadata
-                results.append(
-                    DetectionResult(
-                        timestamp=current_ts,
-                        value=current_val,
-                        processed_value=current_processed,
-                        is_anomaly=False,
-                        detection_metadata=metadata,
-                    )
-                )
-                continue
+        if np.isnan(ctx.processed[i]):
+            return self._skip(i, ctx, {"reason": "missing_data"})
 
-            lag_vec = work[i - lags : i]
+        # Lag vector for the point being scored: oldest -> newest, i.e.
+        # [work[i-lags], ..., work[i-1]]. Strict v1 policy: never impute
+        # across a gap, so any non-finite lag (or too little history)
+        # skips scoring entirely rather than fabricating a value.
+        if i < lags or not np.all(np.isfinite(work[i - lags : i])):
+            return self._skip(i, ctx, {"reason": "missing_lags"})
 
-            # Fit rows: targets y_j for j in [start, i), each paired with its
-            # own lag vector work[j-lags:j]. Vectorized via a sliding-window
-            # view over work[start-lags:i] (length (i-start)+lags), which
-            # yields (i-start+1) windows of size `lags`; the last of those
-            # windows is exactly `lag_vec` (the current point's own lag
-            # vector) and is dropped, leaving one row per candidate target.
-            start = max(lags, i - window_size)
-            lag_start = start - lags
-            segment = work[lag_start:i]
-            windows = sliding_window_view(segment, lags)  # shape (i-start+1, lags)
-            x_lags_all = windows[:-1]  # shape (i-start, lags), oldest -> newest per row
-            y_all = work[start:i]  # shape (i-start,)
+        lag_vec = work[i - lags : i]
 
-            valid_mask = np.isfinite(y_all) & np.all(np.isfinite(x_lags_all), axis=1)
-            n_valid = int(np.count_nonzero(valid_mask))
+        # Fit rows: targets y_j for j in [start, i), each paired with its
+        # own lag vector work[j-lags:j]. Vectorized via a sliding-window
+        # view over work[start-lags:i] (length (i-start)+lags), which
+        # yields (i-start+1) windows of size `lags`; the last of those
+        # windows is exactly `lag_vec` (the current point's own lag
+        # vector) and is dropped, leaving one row per candidate target.
+        start = max(lags, i - window_size)
+        lag_start = start - lags
+        segment = work[lag_start:i]
+        windows = sliding_window_view(segment, lags)  # shape (i-start+1, lags)
+        x_lags_all = windows[:-1]  # shape (i-start, lags), oldest -> newest per row
+        y_all = work[start:i]  # shape (i-start,)
 
-            if n_valid < min_samples:
-                metadata = {
-                    "reason": "insufficient_data",
-                    "fit_points": n_valid,
-                    "min_samples": min_samples,
-                }
-                if preprocessing_metadata:
-                    metadata["preprocessing"] = preprocessing_metadata
-                results.append(
-                    DetectionResult(
-                        timestamp=current_ts,
-                        value=current_val,
-                        processed_value=current_processed,
-                        is_anomaly=False,
-                        detection_metadata=metadata,
-                    )
-                )
-                continue
+        valid_mask = np.isfinite(y_all) & np.all(np.isfinite(x_lags_all), axis=1)
+        n_valid = int(np.count_nonzero(valid_mask))
 
-            x_valid = x_lags_all[valid_mask]
-            y_valid = y_all[valid_mask]
-
-            # Center/scale the fit window before assembling the design matrix.
-            # OLS with an intercept is affine-equivariant, so the model is the
-            # same in exact arithmetic — but with raw values ~1e9 the Gram
-            # matrix mixes an intercept column of ones with lag columns of
-            # ~1e18, a conditioning gap beyond float64 precision that produced
-            # garbage coefficients (and, clamp-amplified, inf) on real NAB
-            # series. Fitting at ~unit scale fixes the conditioning; the
-            # prediction and residual scale are transformed back afterwards.
-            center = float(np.mean(y_valid))
-            scale = float(np.std(y_valid))
-            if not np.isfinite(center):
-                center = 0.0
-            if not np.isfinite(scale) or scale <= 0.0:
-                scale = 1.0
-            design = np.column_stack([np.ones(n_valid), (x_valid - center) / scale])
-            y_scaled = (y_valid - center) / scale
-
-            coef = self._fit_ar(design, y_scaled)
-
-            residuals = y_scaled - design @ coef
-            sigma = float(np.sqrt(np.sum(residuals**2) / max(n_valid - (lags + 1), 1))) * scale
-
-            pred_features = np.concatenate([[1.0], (lag_vec - center) / scale])
-            pred = float(pred_features @ coef) * scale + center
-
-            lower = pred - threshold * sigma
-            upper = pred + threshold * sigma
-            # sigma == 0 collapses the band to a single point (lower == upper
-            # == pred): any deviation from the prediction is then anomalous,
-            # the same degenerate-band convention as MAD/Z-Score.
-            is_anomaly = bool(current_processed < lower or current_processed > upper)
-
-            # Stabilization write-back: later windows see this point clamped
-            # to the bound it violated, not the anomalous observation. We
-            # deliberately clamp to the violated bound instead of
-            # substituting the prediction (pred) itself: pure-prediction
-            # substitution feeds zero-residual points into later fits,
-            # collapsing sigma_r and causing false-flag cascades (the exact
-            # center-substitution failure measured and rejected for the
-            # windowed detectors in v0.51.0). The clamped value keeps a
-            # threshold * sigma residual, so the AR model keeps flagging a
-            # sustained incident instead of adapting to it. The substitution
-            # is additionally capped to the observed (raw) range of the fit
-            # window, so a degenerate fit whose bound explodes can never write
-            # an astronomic value into the working history and amplify itself
-            # through later fits (measured on NAB, see _fit_ar conditioning).
-            if stabilization == "clamp" and is_anomaly:
-                bound = lower if current_processed < lower else upper
-                raw_window = processed[lag_start:i]
-                finite_raw = raw_window[np.isfinite(raw_window)]
-                if finite_raw.size:
-                    bound = float(np.clip(bound, np.min(finite_raw), np.max(finite_raw)))
-                work[i] = bound
-                replaced[i] = True  # type: ignore[index]
-
-            metadata = {
-                "fit_points": n_valid,
-                "sigma_r": sigma,
-                "prediction": pred,
-            }
-            if preprocessing_metadata:
-                metadata["preprocessing"] = preprocessing_metadata
-            if replaced is not None:
-                n_replaced = int(np.count_nonzero(replaced[lag_start:i]))
-                if n_replaced:
-                    metadata["stabilized_in_window"] = n_replaced
-
-            if is_anomaly:
-                if current_processed < lower:
-                    direction = "below"
-                    distance = lower - current_processed
-                else:
-                    direction = "above"
-                    distance = current_processed - upper
-                severity = distance / sigma if sigma > 0 else float("inf")
-                metadata["direction"] = direction
-                metadata["distance"] = float(distance)
-                metadata["severity"] = float(severity)
-
-            results.append(
-                DetectionResult(
-                    timestamp=current_ts,
-                    value=current_val,
-                    processed_value=current_processed,
-                    is_anomaly=is_anomaly,
-                    confidence_lower=float(lower),
-                    confidence_upper=float(upper),
-                    detection_metadata=metadata,
-                )
+        if n_valid < min_samples:
+            return self._skip(
+                i,
+                ctx,
+                {"reason": "insufficient_data", "fit_points": n_valid, "min_samples": min_samples},
             )
 
-        return results
+        x_valid = x_lags_all[valid_mask]
+        y_valid = y_all[valid_mask]
+
+        # Center/scale the fit window before assembling the design matrix.
+        # OLS with an intercept is affine-equivariant, so the model is the
+        # same in exact arithmetic — but with raw values ~1e9 the Gram
+        # matrix mixes an intercept column of ones with lag columns of
+        # ~1e18, a conditioning gap beyond float64 precision that produced
+        # garbage coefficients (and, clamp-amplified, inf) on real NAB
+        # series. Fitting at ~unit scale fixes the conditioning; the
+        # prediction and residual scale are transformed back afterwards.
+        center = float(np.mean(y_valid))
+        scale = float(np.std(y_valid))
+        if not np.isfinite(center):
+            center = 0.0
+        if not np.isfinite(scale) or scale <= 0.0:
+            scale = 1.0
+        design = np.column_stack([np.ones(n_valid), (x_valid - center) / scale])
+        y_scaled = (y_valid - center) / scale
+
+        coef = self._fit_ar(design, y_scaled)
+
+        residuals = y_scaled - design @ coef
+        sigma = float(np.sqrt(np.sum(residuals**2) / max(n_valid - (lags + 1), 1))) * scale
+
+        pred_features = np.concatenate([[1.0], (lag_vec - center) / scale])
+        pred = float(pred_features @ coef) * scale + center
+        return self._emit_scored(i, ctx, n_valid, sigma, pred, lag_start)
+
+    def _emit_scored(
+        self, i: int, ctx: ArContext, n_valid: int, sigma: float, pred: float, lag_start: int
+    ) -> DetectionResult:
+        """Band, flag, clamp write-back and metadata of one fitted point.
+
+        Shared by the loop and the batched path, so both build the same result.
+        """
+        threshold = float(self.params["threshold"])
+        current_processed = ctx.processed[i]
+        lower = pred - threshold * sigma
+        upper = pred + threshold * sigma
+        # sigma == 0 collapses the band to a single point (lower == upper
+        # == pred): any deviation from the prediction is then anomalous,
+        # the same degenerate-band convention as MAD/Z-Score.
+        is_anomaly = bool(current_processed < lower or current_processed > upper)
+
+        # Stabilization write-back: later windows see this point clamped
+        # to the bound it violated, not the anomalous observation. We
+        # deliberately clamp to the violated bound instead of
+        # substituting the prediction (pred) itself: pure-prediction
+        # substitution feeds zero-residual points into later fits,
+        # collapsing sigma_r and causing false-flag cascades (the exact
+        # center-substitution failure measured and rejected for the
+        # windowed detectors in v0.51.0). The clamped value keeps a
+        # threshold * sigma residual, so the AR model keeps flagging a
+        # sustained incident instead of adapting to it. The substitution
+        # is additionally capped to the observed (raw) range of the fit
+        # window, so a degenerate fit whose bound explodes can never write
+        # an astronomic value into the working history and amplify itself
+        # through later fits (measured on NAB, see _fit_ar conditioning).
+        if self.params.get("stabilization") == "clamp" and is_anomaly:
+            bound = lower if current_processed < lower else upper
+            raw_window = ctx.processed[lag_start:i]
+            finite_raw = raw_window[np.isfinite(raw_window)]
+            if finite_raw.size:
+                bound = float(np.clip(bound, np.min(finite_raw), np.max(finite_raw)))
+            ctx.work[i] = bound
+            ctx.replaced[i] = True  # type: ignore[index]
+
+        metadata: dict[str, Any] = {
+            "fit_points": n_valid,
+            "sigma_r": sigma,
+            "prediction": pred,
+        }
+        if ctx.preprocessing:
+            metadata["preprocessing"] = ctx.preprocessing
+        if ctx.replaced is not None:
+            n_replaced = int(np.count_nonzero(ctx.replaced[lag_start:i]))
+            if n_replaced:
+                metadata["stabilized_in_window"] = n_replaced
+
+        if is_anomaly:
+            if current_processed < lower:
+                direction = "below"
+                distance = lower - current_processed
+            else:
+                direction = "above"
+                distance = current_processed - upper
+            severity = distance / sigma if sigma > 0 else float("inf")
+            metadata["direction"] = direction
+            metadata["distance"] = float(distance)
+            metadata["severity"] = float(severity)
+
+        return DetectionResult(
+            timestamp=ctx.timestamps[i],
+            value=ctx.values[i],
+            processed_value=current_processed,
+            is_anomaly=is_anomaly,
+            confidence_lower=float(lower),
+            confidence_upper=float(upper),
+            detection_metadata=metadata,
+        )

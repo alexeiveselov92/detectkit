@@ -292,3 +292,122 @@ def test_score_from_skips_context_without_changing_scored_points(monkeypatch, lo
         assert len(partial) == len(full)  # flags drive the history: all scored
     else:
         assert len(partial) == 200  # only the points from score_from on
+
+
+# ---------------------------------------------------------------------------
+# Dense flags under clamp: the points after a clamp take the loop's own step
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("detector_type", ["mad", "zscore", "iqr"])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"window_size": 200, "min_samples": 20, "threshold": 0.3},
+        {
+            "window_size": 200,
+            "min_samples": 20,
+            "threshold": 0.5,
+            "window_weights": "exponential",
+            "seasonality_components": ["hour", "dow"],
+            "min_samples_per_group": 4,
+        },
+        {
+            "window_size": 200,
+            "min_samples": 20,
+            "threshold": 0.5,
+            "seasonality_components": ["hour"],
+            "seasonality_mode": "baseline",
+            "seasonality_lookback": 600,
+            "min_samples_per_group": 4,
+        },
+    ],
+)
+def test_dense_clamp_flags_match_loop(monkeypatch, detector_type, params) -> None:
+    params = {**params, "stabilization": "clamp"}
+    loop, fast = _both(monkeypatch, detector_type, params, _series(900, seed=13))
+    assert fast == loop
+    assert sum(r[3] for r in loop) > 100  # long flagged runs: stepping and blocks alternate
+
+
+# ---------------------------------------------------------------------------
+# autoreg (_autoreg_fast.py)
+# ---------------------------------------------------------------------------
+
+
+def _ar_both(monkeypatch, params: dict, data: dict) -> tuple[list, list]:
+    monkeypatch.setenv("DTK_DETECT_LOOP", "1")
+    loop = DetectorFactory.create("autoreg", params).detect(data)
+    monkeypatch.setenv("DTK_DETECT_LOOP", "0")
+    fast = DetectorFactory.create("autoreg", params).detect(data)
+    return [_canon(r) for r in loop], [_canon(r) for r in fast]
+
+
+_AR_AXES = {
+    "lags": [1, 3, 8],
+    "window_size": [12, 60, 240],
+    "threshold": [1.0, 3.0],
+    "stabilization": ["clamp", None],
+    "input_type": ["values", "changes", "log_changes"],
+}
+
+
+def _ar_cases(count: int, seed: int) -> list[dict]:
+    every = [dict(zip(_AR_AXES, c)) for c in product(*_AR_AXES.values())]
+    every = [c for c in every if c["lags"] + 2 <= c["window_size"]]
+    rng = np.random.default_rng(seed)
+    return [every[i] for i in sorted(rng.choice(len(every), size=count, replace=False))]
+
+
+@pytest.mark.parametrize("params", _ar_cases(30, seed=21))
+def test_autoreg_matches_loop(monkeypatch, params: dict) -> None:
+    params = {**params, "min_samples": min(params["window_size"], params["lags"] + 10)}
+    data = _series(700, seed=params["lags"] * 7 + params["window_size"])
+    loop, fast = _ar_both(monkeypatch, params, data)
+    assert fast == loop
+
+
+@pytest.mark.parametrize(
+    "series",
+    ["flat", "huge", "inf", "constant", "short", "missing", "dense_flags"],
+)
+def test_autoreg_edge_series_match_loop(monkeypatch, series: str) -> None:
+    data = _series(600, seed=17, flat=series == "flat")
+    params: dict = {"lags": 4, "window_size": 80, "min_samples": 20}
+    if series == "huge":
+        data["value"] = data["value"] + 1e9  # the conditioning case (ALGORITHM_VERSION 2)
+    elif series == "inf":
+        data["value"][[100, 101, 350]] = np.inf
+    elif series == "constant":
+        data["value"] = np.where(np.isnan(data["value"]), np.nan, 42.0)
+    elif series == "short":
+        data = {k: (v[:60] if isinstance(v, np.ndarray) else v) for k, v in data.items()}
+    elif series == "missing":
+        data["value"] = np.full(600, np.nan)
+    elif series == "dense_flags":
+        params["threshold"] = 0.4
+    for stabilization in ("clamp", None):
+        loop, fast = _ar_both(monkeypatch, {**params, "stabilization": stabilization}, data)
+        assert fast == loop
+
+
+def test_autoreg_singular_block_uses_the_loop_step(monkeypatch) -> None:
+    from detectkit.detectors.statistical._autoreg_fast import FastAutoregMixin
+
+    monkeypatch.setattr(FastAutoregMixin, "_fit_rows", staticmethod(lambda *a: None))
+    loop, fast = _ar_both(monkeypatch, {"lags": 3, "window_size": 60}, _series(400, seed=3))
+    assert fast == loop
+
+
+@pytest.mark.parametrize("loop", ["0", "1"])
+@pytest.mark.parametrize("stabilization", ["clamp", None])
+def test_autoreg_score_from_skips_context_only_without_clamp(monkeypatch, loop, stabilization):
+    monkeypatch.setenv("DTK_DETECT_LOOP", loop)
+    params = {"lags": 3, "window_size": 100, "stabilization": stabilization}
+    data = _series(900, seed=9)
+    full = [_canon(r) for r in DetectorFactory.create("autoreg", params).detect(data)]
+    cut = data["timestamp"][700]
+    partial = DetectorFactory.create("autoreg", params).detect({**data, "score_from": cut})
+    kept = [_canon(r) for r in partial if np.datetime64(r.timestamp, "ms") >= cut]
+    assert kept == full[700:]
+    assert len(partial) == (900 if stabilization else 200)

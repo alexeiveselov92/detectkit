@@ -565,9 +565,13 @@ only the handful of new points and stays cheap. Since v0.94.0 the windowed
 detectors (MAD, Z-Score, IQR) score whole blocks of windows at once, and a run
 no longer scores the context window it loads only as history (unless
 `stabilization: clamp` is on, where every flag shapes the history after it).
-A large historical backfill still costs roughly O(points × window_size), so
-size it with that in mind. Results are identical to the earlier per-point loop,
-bit for bit; `DTK_DETECT_LOOP=1` forces that loop if you ever need to compare.
+Since v0.101.0 `autoreg` fits blocks of points at once too, and under
+`stabilization: clamp` the points right after a flag are scored one at a time
+(flags come in runs, and a block computed past a flag would be thrown away), so
+a metric that flags often is no longer slower than the old loop. A large
+historical backfill still costs roughly O(points × window_size), so size it with
+that in mind. Results are identical to the earlier per-point loop, bit for bit;
+`DTK_DETECT_LOOP=1` forces that loop if you ever need to compare.
 
 ## Troubleshooting
 

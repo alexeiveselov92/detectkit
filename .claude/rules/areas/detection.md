@@ -126,8 +126,28 @@ seasonality keys, and when `DTK_DETECT_LOOP=1` is set.
   per row. A reduction over a stride-0 broadcast may reorder its additions, so
   shared weights are normalized once as 1-D.
 - `stabilization: clamp` is sequential. A block is speculative: it is accepted
-  up to and including its first flagged row, that row's clamp is written back,
-  and the next block starts after it. Blocks grow while no row is flagged.
+  up to and including its first flagged row, and that row's clamp is written
+  back. Flags come in runs, so after a clamp the points are scored one at a time
+  by the loop's own step (`_score_point` in `_windowed.py`, `_baseline_point` in
+  `_baseline.py`, on `PointContext` / `BaselineContext` views of the padded
+  arrays) until `_CLAMP_CLEAN_RUN` (16) in a row pass unflagged; then blocks
+  resume from 8 rows and double (v0.101.0). Before that, every flag restarted a
+  4-row block, and a metric flagging half its points ran 2–3× slower than the
+  loop (measured on autotune candidates: 4.6 s → 1.4 s).
+- **`autoreg` (v0.101.0, `_autoreg_fast.py`).** A row is batched when its whole
+  fit span `work[i - window_size - lags : i]` is finite; its design matrices
+  then stack into `(k, window_size, lags + 1)` (filled column by column, so each
+  slice is C-contiguous like the loop's `column_stack`). Exactness comes from
+  repeating the loop's calls per slice: row-wise `mean`/`std`/`sum` over
+  contiguous rows, a stacked `matmul` (same layout per slice, so the same BLAS
+  path), the trace summed over a contiguous copy of the diagonal, a stacked
+  `solve`, and the prediction as the same 1-D dot per row. A singular block
+  goes through the loop's step (`lstsq` fallback); any other row (gaps, the
+  series start, a NaN value) does too. Blocks hold ~2¹⁸ design elements: larger
+  ones fall out of cache and get slower. Under clamp it steps after a flag and
+  resumes at once (`_CLAMP_CLEAN_RUN` = 1: AR blocks restart cheaply). Without
+  stabilization it skips the `score_from` context like the windowed detectors.
+  The loop is `_score_point` + the shared `_emit_scored` (band, clamp, metadata).
 - **`score_from`.** The detect step sets `data["score_from"]` to the first
   point it keeps. Without stabilization the windowed detectors skip scoring
   the context before it; baseline mode still records those rows' residuals.

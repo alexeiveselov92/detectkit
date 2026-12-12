@@ -30,6 +30,7 @@ import logging
 import math
 import os
 from abc import abstractmethod
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -58,6 +59,28 @@ _INPUT_TYPES = {"values", "changes", "absolute_changes", "log_changes"}
 _CHANGE_INPUT_TYPES = {"changes", "absolute_changes", "log_changes"}
 _SMOOTHING_METHODS = {None, "ema", "sma"}
 _WEIGHT_METHODS = {None, "exponential", "linear"}
+
+
+@dataclass
+class PointContext:
+    """The series one ``detect()`` call scores, shared by every scoring step.
+
+    ``work_values`` is the working history (clamped under stabilization, the
+    same array as ``z_values`` otherwise) and ``replaced`` marks the clamped
+    points; ``_score_point`` reads and writes both.
+    """
+
+    timestamps: np.ndarray
+    values: np.ndarray
+    processed_values: np.ndarray
+    smoothed_values: np.ndarray
+    z_values: np.ndarray
+    work_values: np.ndarray
+    replaced: np.ndarray | None
+    seasonality_dict: dict[str, np.ndarray]
+    weight_lut: np.ndarray | None
+
+
 _DETREND_METHODS = {None, "linear"}
 _STABILIZATION_METHODS = {None, "clamp"}
 
@@ -693,14 +716,11 @@ class WindowedStatDetector(
         seasonality_columns = data.get("seasonality_columns", [])
 
         window_size = self.params["window_size"]
-        min_samples = self.params["min_samples"]
         seasonality_components = self.params.get("seasonality_components")
         min_samples_per_group = self.params.get(
             "min_samples_per_group", self.MIN_SAMPLES_PER_GROUP_DEFAULT
         )
-        detrend = self.params.get("detrend")
         stabilization = self.params.get("stabilization")
-        weighted = self.params.get("window_weights") is not None
 
         # STEP 0: Preprocessing (smoothing first, then input_type)
         smoothed_values = self._apply_smoothing(values)
@@ -773,137 +793,160 @@ class WindowedStatDetector(
             except FastPathUnsupported:
                 pass  # e.g. NaN seasonality keys: the reference loop below
 
-        results: list[DetectionResult] = []
-        n_points = len(timestamps)
+        ctx = PointContext(
+            timestamps=timestamps,
+            values=values,
+            processed_values=processed_values,
+            smoothed_values=smoothed_values,
+            z_values=z_values,
+            work_values=work_values,
+            replaced=replaced,
+            seasonality_dict=seasonality_dict,
+            weight_lut=weight_lut,
+        )
+        return [self._score_point(i, ctx)[0] for i in range(emit_from, len(timestamps))]
 
-        for i in range(emit_from, n_points):
-            current_val = values[i]
-            current_processed = processed_values[i]
-            current_z = z_values[i]
-            current_ts = timestamps[i]
+    def _score_point(self, i: int, ctx: PointContext) -> tuple[DetectionResult, bool]:
+        """Score point *i* on the current working history (the reference step).
 
-            if np.isnan(current_z):
-                results.append(
-                    DetectionResult(
-                        timestamp=current_ts,
-                        value=current_val,
-                        processed_value=current_processed,
-                        is_anomaly=False,
-                        detection_metadata={
-                            "reason": (
-                                "missing_data"
-                                if np.isnan(current_processed)
-                                else "outside_transform"
-                            )
-                        },
-                    )
-                )
-                continue
+        The per-point loop is a sequence of these calls. The batched path calls
+        it too, for the points right after a stabilization clamp, where blocks
+        would be thrown away (see ``_windowed_fast``). Returns the result and
+        whether the point was flagged; a flagged point's clamp is written back.
+        """
+        window_size = self.params["window_size"]
+        min_samples = self.params["min_samples"]
+        seasonality_components = self.params.get("seasonality_components")
+        min_samples_per_group = self.params.get(
+            "min_samples_per_group", self.MIN_SAMPLES_PER_GROUP_DEFAULT
+        )
+        detrend = self.params.get("detrend")
+        stabilization = self.params.get("stabilization")
+        weighted = self.params.get("window_weights") is not None
+        weight_lut = ctx.weight_lut
+        seasonality_dict = ctx.seasonality_dict
+        work_values = ctx.work_values
+        replaced = ctx.replaced
 
-            # Trailing window, current point excluded. Both the global slice
-            # and the seasonality-group slices below read window_processed, so
-            # sourcing it from work_values covers every statistics consumer.
-            window_start = max(0, i - window_size)
-            window_processed = work_values[window_start:i]
-            valid_mask = ~np.isnan(window_processed)
-            window_valid = window_processed[valid_mask]
+        current_val = ctx.values[i]
+        current_processed = ctx.processed_values[i]
+        current_z = ctx.z_values[i]
+        current_ts = ctx.timestamps[i]
 
-            if len(window_valid) < min_samples:
-                results.append(
-                    DetectionResult(
-                        timestamp=current_ts,
-                        value=current_val,
-                        processed_value=current_processed,
-                        is_anomaly=False,
-                        detection_metadata={
-                            "reason": "insufficient_data",
-                            "window_size": int(len(window_valid)),
-                            "min_samples": min_samples,
-                        },
-                    )
-                )
-                continue
-
-            # Ages on the time grid: 1 = previous point, i - window_start = oldest
-            ages = np.arange(i - window_start, 0, -1, dtype=np.int64)
-            valid_ages = ages[valid_mask]
-            weights = self._weights_for(valid_ages, weight_lut)
-
-            # Detrend: project every window point to the current point
-            # along a robust linear trend, so a gradual drift does not
-            # pull the interval away from the current level.
-            slope = 0.0
-            if detrend == "linear":
-                slope = self._estimate_slope(window_valid, valid_ages, weights)
-            window_for_stats = window_valid + slope * valid_ages if slope != 0.0 else window_valid
-
-            # STEP 1: Global statistics over the window
-            global_stats = self._compute_stats(window_for_stats, weights)
-            adjusted_stats = dict(global_stats)
-
-            # STEP 2: Seasonality multipliers
-            multipliers_applied = []
-            if seasonality_components and seasonality_dict:
-                for group in seasonality_components:
-                    group_cols = [group] if isinstance(group, str) else group
-                    season_mask = create_seasonality_mask(
-                        seasonality_dict, window_start, i, group_cols
-                    )
-                    combined_mask = valid_mask & season_mask
-                    group_values = window_processed[combined_mask]
-
-                    if len(group_values) < min_samples_per_group:
-                        entry = {
-                            "group": group_cols,
-                            "reason": "insufficient_group_data",
-                            "group_size": int(len(group_values)),
-                        }
-                        for name, _ in self.STATS:
-                            entry[f"{name}_multiplier"] = 1.0
-                        multipliers_applied.append(entry)
-                        continue
-
-                    group_ages = ages[combined_mask]
-                    group_weights = self._weights_for(group_ages, weight_lut)
-                    if slope != 0.0:
-                        group_values = group_values + slope * group_ages
-                    group_stats = self._compute_stats(group_values, group_weights)
-
-                    entry = {"group": group_cols, "group_size": int(len(group_values))}
-                    for name, kind in self.STATS:
-                        global_val = global_stats[name]
-                        ok = global_val > 0 if kind == "spread" else global_val != 0
-                        multiplier = group_stats[name] / global_val if ok else 1.0
-                        adjusted_stats[name] *= multiplier
-                        entry[f"{name}_multiplier"] = float(multiplier)
-                    multipliers_applied.append(entry)
-
-            n_replaced = 0
-            if replaced is not None:
-                n_replaced = int(np.count_nonzero(replaced[window_start:i]))
-            result, is_anomaly, confidence_lower, confidence_upper = self._finish_point(
-                timestamp=current_ts,
-                value=current_val,
-                processed=current_processed,
-                current_z=current_z,
-                global_stats=global_stats,
-                adjusted_stats=adjusted_stats,
-                multipliers_applied=multipliers_applied,
-                n_valid=int(len(window_valid)),
-                ess=round(effective_sample_size(weights), 1) if weighted else None,
-                slope=slope,
-                n_replaced=n_replaced,
-                smoothed_value=smoothed_values[i],
+        if np.isnan(current_z):
+            return (
+                DetectionResult(
+                    timestamp=current_ts,
+                    value=current_val,
+                    processed_value=current_processed,
+                    is_anomaly=False,
+                    detection_metadata={
+                        "reason": (
+                            "missing_data" if np.isnan(current_processed) else "outside_transform"
+                        )
+                    },
+                ),
+                False,
             )
 
-            # Stabilization write-back: later windows see this point clamped
-            # to the bound it violated, not the anomalous observation.
-            if stabilization == "clamp" and is_anomaly:
-                work_values[i] = (
-                    confidence_lower if current_z < confidence_lower else confidence_upper
-                )
-                replaced[i] = True  # type: ignore[index]
+        # Trailing window, current point excluded. Both the global slice
+        # and the seasonality-group slices below read window_processed, so
+        # sourcing it from work_values covers every statistics consumer.
+        window_start = max(0, i - window_size)
+        window_processed = work_values[window_start:i]
+        valid_mask = ~np.isnan(window_processed)
+        window_valid = window_processed[valid_mask]
 
-            results.append(result)
+        if len(window_valid) < min_samples:
+            return (
+                DetectionResult(
+                    timestamp=current_ts,
+                    value=current_val,
+                    processed_value=current_processed,
+                    is_anomaly=False,
+                    detection_metadata={
+                        "reason": "insufficient_data",
+                        "window_size": int(len(window_valid)),
+                        "min_samples": min_samples,
+                    },
+                ),
+                False,
+            )
 
-        return results
+        # Ages on the time grid: 1 = previous point, i - window_start = oldest
+        ages = np.arange(i - window_start, 0, -1, dtype=np.int64)
+        valid_ages = ages[valid_mask]
+        weights = self._weights_for(valid_ages, weight_lut)
+
+        # Detrend: project every window point to the current point
+        # along a robust linear trend, so a gradual drift does not
+        # pull the interval away from the current level.
+        slope = 0.0
+        if detrend == "linear":
+            slope = self._estimate_slope(window_valid, valid_ages, weights)
+        window_for_stats = window_valid + slope * valid_ages if slope != 0.0 else window_valid
+
+        # STEP 1: Global statistics over the window
+        global_stats = self._compute_stats(window_for_stats, weights)
+        adjusted_stats = dict(global_stats)
+
+        # STEP 2: Seasonality multipliers
+        multipliers_applied = []
+        if seasonality_components and seasonality_dict:
+            for group in seasonality_components:
+                group_cols = [group] if isinstance(group, str) else group
+                season_mask = create_seasonality_mask(seasonality_dict, window_start, i, group_cols)
+                combined_mask = valid_mask & season_mask
+                group_values = window_processed[combined_mask]
+
+                if len(group_values) < min_samples_per_group:
+                    entry = {
+                        "group": group_cols,
+                        "reason": "insufficient_group_data",
+                        "group_size": int(len(group_values)),
+                    }
+                    for name, _ in self.STATS:
+                        entry[f"{name}_multiplier"] = 1.0
+                    multipliers_applied.append(entry)
+                    continue
+
+                group_ages = ages[combined_mask]
+                group_weights = self._weights_for(group_ages, weight_lut)
+                if slope != 0.0:
+                    group_values = group_values + slope * group_ages
+                group_stats = self._compute_stats(group_values, group_weights)
+
+                entry = {"group": group_cols, "group_size": int(len(group_values))}
+                for name, kind in self.STATS:
+                    global_val = global_stats[name]
+                    ok = global_val > 0 if kind == "spread" else global_val != 0
+                    multiplier = group_stats[name] / global_val if ok else 1.0
+                    adjusted_stats[name] *= multiplier
+                    entry[f"{name}_multiplier"] = float(multiplier)
+                multipliers_applied.append(entry)
+
+        n_replaced = 0
+        if replaced is not None:
+            n_replaced = int(np.count_nonzero(replaced[window_start:i]))
+        result, is_anomaly, confidence_lower, confidence_upper = self._finish_point(
+            timestamp=current_ts,
+            value=current_val,
+            processed=current_processed,
+            current_z=current_z,
+            global_stats=global_stats,
+            adjusted_stats=adjusted_stats,
+            multipliers_applied=multipliers_applied,
+            n_valid=int(len(window_valid)),
+            ess=round(effective_sample_size(weights), 1) if weighted else None,
+            slope=slope,
+            n_replaced=n_replaced,
+            smoothed_value=ctx.smoothed_values[i],
+        )
+
+        # Stabilization write-back: later windows see this point clamped
+        # to the bound it violated, not the anomalous observation.
+        if stabilization == "clamp" and is_anomaly:
+            work_values[i] = confidence_lower if current_z < confidence_lower else confidence_upper
+            replaced[i] = True  # type: ignore[index]
+
+        return result, bool(is_anomaly)

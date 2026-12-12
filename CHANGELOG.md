@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.101.0] - 2026-12-12
+
+### Changed
+
+- **Faster `autoreg`, and `stabilization: clamp` no longer slows down a metric
+  that flags often. Results are identical, bit for bit.** `autoreg` now fits
+  blocks of points at once instead of one point at a time. Under `clamp`, the
+  points right after a flag are scored one at a time: flags come in runs, and a
+  block computed past a flag had to be thrown away, so a candidate flagging half
+  its points used to run 2–3× slower than the old per-point loop. No
+  `detector_id` changes and nothing is recomputed. The randomized parity tests
+  pass, and so does a comparison of 132 configurations against v0.100.0's
+  output. Measured on one core, v0.100.0 → v0.101.0:
+
+  | Workload | Before | After |
+  |---|---|---|
+  | `autoreg` defaults, one month of 10-minute history | 0.3 s | 0.1 s |
+  | `autoreg`, window 1008, one month | 1.2 s | 0.8 s |
+  | MAD + clamp candidate flagging 5 213 of 8 640 points | 4.6 s | 1.4 s |
+  | `dtk autotune` (`search`), two months of 10-minute data | 30.3 s | 20.2 s |
+  | `dtk autotune` (`profile`), the same series | 4.4 s | 4.0 s |
+
+  `autoreg` without `stabilization` also skips the context a scheduled run loads
+  only as history, like the windowed detectors. `DTK_DETECT_LOOP=1` still forces
+  the per-point loop. Reproduce with `benchmarks/detect_speed.py` and the new
+  `benchmarks/autotune_speed.py`.
+
 ## [0.100.0] - 2026-12-12
 
 ### Removed

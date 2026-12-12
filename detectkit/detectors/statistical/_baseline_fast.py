@@ -16,7 +16,9 @@ so a block of points is computed in dependency order instead of point by point:
 A row's residual is recorded from its raw value unless it is flagged under
 ``stabilization: clamp``. As in the windowed path, blocks are speculative under
 clamp: accepted up to and including the first flagged row, whose clamped value
-and residual chain are written back before the next block starts.
+and residual chain are written back. The points after it are scored one at a
+time by the loop's own step (``_baseline_point``) until ``_CLAMP_CLEAN_RUN`` in a
+row pass unflagged, then blocks resume.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from detectkit.detectors.statistical._rowstats import compact, count_groups, row
 
 _BLOCK_ELEMENTS = 1 << 20
 _CLAMP_START_ROWS = 8
+_CLAMP_CLEAN_RUN = 16  # see _windowed_fast: step point by point after a clamp
 _SMALL_GROUP = 2
 
 
@@ -53,6 +56,7 @@ class _PastIndex:
 
     def __init__(self, codes: np.ndarray) -> None:
         index = ComboIndex(codes)
+        self.combo = index  # the loop's own index, for the point-by-point steps
         self.codes = codes
         self.flat = np.concatenate(
             [index.by_code[c] for c in sorted(index.by_code)] or [np.empty(0, dtype=np.int64)]
@@ -131,8 +135,37 @@ class FastBaselineMixin:
         max_rows = max(8, _BLOCK_ELEMENTS // max(window, 1))
         block = _CLAMP_START_ROWS if clamp else max_rows
         results: list[DetectionResult] = []
+        ctx = None
+        if clamp:
+            from detectkit.detectors.statistical._baseline import BaselineContext  # noqa: PLC0415
+
+            ctx = BaselineContext(  # views: the steps write into the padded arrays
+                timestamps=timestamps,
+                values=values,
+                processed_values=processed_values,
+                smoothed_values=smoothed_values,
+                z=z,
+                work=work[window:],
+                comps=comps,
+                indexes=[past.combo for past in pasts],
+                resid=[resid[c, window:] for c in range(n_comp + 1)],
+                weight_lut=weight_lut,
+                emit_from=emit_from,
+            )
+        stepping = False
+        clean = 0
         start = 0
         while start < n:
+            if stepping:
+                assert ctx is not None
+                result, flagged = self._baseline_point(start, ctx)  # type: ignore[attr-defined]
+                if result is not None:
+                    results.append(result)
+                start += 1
+                clean = 0 if flagged else clean + 1
+                if clean >= _CLAMP_CLEAN_RUN:
+                    stepping, block = False, _CLAMP_START_ROWS
+                continue
             stop = min(n, start + block)
             rows = np.arange(start, stop)
             resid[:, window + start : window + stop] = np.nan
@@ -286,5 +319,5 @@ class FastBaselineMixin:
                     block = min(max_rows, block * 2)
             else:
                 start = start + flagged_at + 1
-                block = min(max_rows, max(_CLAMP_START_ROWS // 2, 2 * flagged_at))
+                stepping, clean = True, 0
         return results

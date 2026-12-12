@@ -299,11 +299,11 @@ so they stay discoverable.
 
 ## Roadmap & known gaps
 
-- **Detection speed** — the windowed detectors run batched and skip the
-  stripped context (v0.94.0, see the detection area rule). What remains:
-  `AutoregDetector`'s per-point refit (a third of a `search` autotune), the
-  per-point `DetectionResult` construction autotune pays for on every candidate,
-  and speculative clamp blocks that restart on every flag.
+- **Detection speed** — every detector runs batched (v0.94.0, v0.101.0; see the
+  detection area rule). What remains: a `clamp` scheduled run re-scores its
+  whole context to rebuild the clamp history (≈1.3 s for `profile` output),
+  large-window `autoreg` fits are BLAS-bound, and autotune builds one
+  `DetectionResult` per point for every candidate.
 - **Advanced detectors** — Prophet and TimesFM integrations are planned (the
   optional extras are already reserved in `pyproject.toml`).
 - **`benchmarks/`** (top-level, dev tooling, not in the wheel) — the

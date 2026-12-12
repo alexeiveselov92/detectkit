@@ -20,7 +20,7 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable, MutableMapping
 from typing import Any
-from urllib.parse import parse_qsl, quote, unquote
+from urllib.parse import parse_qs, parse_qsl, quote, unquote
 
 from detectkit import __version__
 from detectkit.control import queries as q
@@ -30,10 +30,12 @@ from detectkit.control.time_range import is_window
 from detectkit.serve.api_v1 import PREFIX as API_PREFIX
 from detectkit.serve.settings import ServeSettings
 from detectkit.utils.datetime_utils import now_utc_naive
+from detectkit.utils.json_utils import json_dumps_sorted
 
 Scope = MutableMapping[str, Any]
 
 PREFIX = "/ui"
+_APP_FILES = frozenset({"manifest.webmanifest", "icon-192.png", "icon-512.png"})
 TUNE_PREFIX = "/tune"  # the tune cockpit (RFC 0001 4d), served by the same handler
 DEFAULT_WINDOW = "7d"
 
@@ -48,23 +50,12 @@ def boot_payload(
 ) -> dict[str, Any]:
     """The page's boot data: the project's metric list plus where its reads live.
 
-    Built from :func:`~detectkit.control.queries.list_metrics` — config only, no
+    Built from :func:`~detectkit.control.queries.metric_entries` — config only, no
     state database — so the page renders its table at once and fills each row
     from ``/api/v1/…/status``.
     """
     handle = registry.get(project)
-    listing = q.list_metrics(handle)
-    metrics = [
-        {
-            "name": m["name"],
-            "dir": m["dir"],
-            "file": m["file"],
-            "tags": m["tags"],
-            "interval_seconds": m["interval_seconds"],
-            "enabled": m["enabled"],
-        }
-        for m in listing["metrics"]
-    ]
+    metrics = q.metric_entries(handle)
     payload: dict[str, Any] = {
         "project": project,
         "initial_window": window,
@@ -171,6 +162,9 @@ class Web:
                 target += "?" + query.decode("latin-1")
             await _reply(send, 307, b"", "text/plain", location=target)
             return
+        if len(segments) == 2 and segments[1] in _APP_FILES:
+            await self._app_file(send, segments[0], segments[1])
+            return
         if len(segments) != 1:
             await _reply(send, 404, f"no such page: {path}".encode(), "text/plain")
             return
@@ -202,19 +196,43 @@ class Web:
             self._log(f"  [serve] 500 {path}: {type(exc).__name__}: {exc}")
             await _reply(send, 500, f"internal error: {type(exc).__name__}".encode(), "text/plain")
             return
-        await _reply(send, 200, render_ui_html(payload).encode("utf-8"), "text/html; charset=utf-8")
+        base = f"{PREFIX}/{quote(project, safe='')}/"
+        html = render_ui_html(payload, manifest_href=f"{base}manifest.webmanifest", icon_base=base)
+        await _reply(send, 200, html.encode("utf-8"), "text/html; charset=utf-8")
+
+    async def _app_file(self, send: Any, project: str, name: str) -> None:
+        """``/ui/{p}/manifest.webmanifest`` and the install icons (RFC 0004: a PWA)."""
+        from detectkit.ui.html import icon_bytes, manifest_json  # noqa: PLC0415
+
+        if project not in self._registry.names:
+            await _reply(send, 404, f"unknown project: {project}".encode(), "text/plain")
+            return
+        if name == "manifest.webmanifest":
+            body = manifest_json(project, start_url=f"{PREFIX}/{quote(project, safe='')}")
+            await _reply(send, 200, body.encode("utf-8"), "application/manifest+json")
+            return
+        await _reply(send, 200, icon_bytes(name), "image/png")
 
     async def _tune(self, scope: Scope, send: Any, path: str, segments: list[str]) -> None:
-        """``/tune/{project}/{metric}``: the tune cockpit (RFC 0001 4d)."""
+        """``/tune/{project}/{metric}``: the tune cockpit's data (RFC 0001 4d, RFC 0004).
+
+        The cockpit lives in the metric page's Tune tab now: a plain visit (an old
+        bookmark, a link from before v0.99) is sent there, and the tab reads
+        ``?payload=1`` — the same payload, with the platform's buttons — as JSON.
+        """
         import anyio  # noqa: PLC0415
 
         from detectkit.serve.tune_web import tune_payload  # noqa: PLC0415
-        from detectkit.tuning import render_tune_html  # noqa: PLC0415
 
         if len(segments) != 2:
             await _reply(send, 404, f"no such page: {path}".encode(), "text/plain")
             return
         project, metric = segments
+        query = parse_qs((scope.get("query_string") or b"").decode("latin-1"))
+        if query.get("payload", [""])[0] not in ("1", "true"):
+            target = f"{PREFIX}/{quote(project, safe='')}?metric={quote(metric, safe='')}&tab=tune"
+            await _reply(send, 307, b"", "text/plain", location=target)
+            return
         try:
             with anyio.fail_after(self._settings.tool_timeout):
                 payload = await anyio.to_thread.run_sync(
@@ -241,9 +259,7 @@ class Web:
             body = f"{metric} has no datapoints yet: run the pipeline's load step first."
             await _reply(send, 409, body.encode(), "text/plain; charset=utf-8")
             return
-        await _reply(
-            send, 200, render_tune_html(payload).encode("utf-8"), "text/html; charset=utf-8"
-        )
+        await _reply(send, 200, json_dumps_sorted(payload).encode("utf-8"), "application/json")
 
 
 async def _reply(send: Any, status: int, body: bytes, content_type: str, **extra: str) -> None:

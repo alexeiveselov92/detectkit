@@ -57,7 +57,7 @@ const RELATION_LABEL: Record<string, string> = {
 };
 
 /** The Related strip's chips: declared family first, then the automatic links. */
-function relatedHtml(r: RelatedResponse): string {
+export function relatedHtml(r: RelatedResponse): string {
   const chips: string[] = [];
   const seen = new Set<string>();
   const add = (metric: string, note: string, cls: string): void => {

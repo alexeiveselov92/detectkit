@@ -29,15 +29,15 @@ import {
   postClean,
   postRun,
   postStopJob,
-  postTune,
   postUnlock,
+  fetchDeviation,
   usePlatformApi,
   fetchEvent,
   fetchAlertGroups,
   fetchAudit,
   fetchEvents,
-  fetchRelated,
   fetchRelations,
+  fetchMetricsList,
 } from './api';
 import { buildActivityView } from './activity';
 import type { AuditViewState } from './audit';
@@ -56,13 +56,14 @@ import {
 } from './range';
 import { RELATIONS_TABS, buildRelationsView, newRelationsState, type RelationsTab } from './relations';
 import { ROOT_CLASS, injectStyle } from './style';
+import { injectPageStyle } from './page-style';
 import { toast } from './toast';
 import { buildTiles } from './tiles';
 import { UNTAGGED, buildTags } from './tags';
 import { DEFAULT_SORT_DIR, buildMetricsTable, buildPendingRow } from './table';
 import type { SortKey, SortState } from './table';
-import { openDetailOverlay } from './detail';
-import type { DetailHandle } from './detail';
+import { buildIncidentPage } from './incident-page';
+import { buildMetricPage, metricTabFrom, type MetricPageHandle, type MetricTab } from './metric-page';
 import { buildRunPanel } from './run-panel';
 import type { RunPanelHandle, RunRequestDraft } from './run-panel';
 import { buildJobsDrawer } from './jobs-drawer';
@@ -108,8 +109,17 @@ interface State {
   nextSteps: NextStepsState | null;
 }
 
+/** The phone dock's icons (RFC 0004), one per place; hidden on wide screens. */
+const PLACE_ICON: Record<Place, string> = {
+  overview: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  incidents: '<path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".6"/>',
+  relations: '<circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="12" cy="18" r="2.6"/><path d="M8 7.5l2.8 8M16 7.5l-2.8 8M8.6 6h6.8"/>',
+  activity: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+};
+
 function render(boot: BootPayload, mount: HTMLElement): void {
   injectStyle();
+  injectPageStyle();
   mount.classList.add(ROOT_CLASS);
   mount.innerHTML = '';
 
@@ -145,14 +155,8 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   // The tune cockpit on the platform (RFC 0001 4d): a page of its own, for every viewer.
   // Apply and Save incidents appear in it only for the roles that may use them.
   const tuneBase = platform?.tune_base ?? null;
-  const platformTune = tuneBase
-    ? (name: string): void => {
-        window.open(
-          `${tuneBase}${encodeURIComponent(boot.project)}/${encodeURIComponent(name)}`,
-          '_blank',
-        );
-      }
-    : null;
+  const platformTuneUrl = (name: string): string | null =>
+    tuneBase ? `${tuneBase}${encodeURIComponent(boot.project)}/${encodeURIComponent(name)}` : null;
   if (platform) usePlatformApi(platform.api_base);
 
   // The range: the address (`?from=&to=`, or an older `?window=`), else the boot's.
@@ -171,11 +175,14 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     nextSteps: null,
   };
 
-  let detailHandle: DetailHandle | null = null;
-  // The metric the detail overlay is currently open on — so a clean that
-  // finishes after the user closed and re-opened the overlay reloads the LIVE
-  // one, not a detached iframe captured when the clean started.
-  let detailMetric: string | null = null;
+  // The page shown under the header: a place, a metric page or an incident page
+  // (RFC 0004). `?metric=<name>&tab=` and `?incident=<id>` hold it, so Back, a reload
+  // and an alert's link all reopen it.
+  type Page =
+    | { kind: 'place' }
+    | { kind: 'metric'; handle: MetricPageHandle }
+    | { kind: 'incident'; id: string; el: HTMLElement };
+  let page: Page = { kind: 'place' };
   let editorHandle: MetricEditorHandle | null = null;
   let jobsPollHandle: number | undefined;
   let jobDetailHandle: number | undefined;
@@ -299,7 +306,12 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   nav.className = 'dtk-ui-nav';
   nav.setAttribute('aria-label', 'Places');
   function goTo(value: Place): void {
-    if (view === value) return;
+    if (view === value && page.kind === 'place') return;
+    const fromPage = page.kind !== 'place';
+    if (!leavePage()) return;
+    // leaving a page adds a history entry, so Back returns to it; the setQuery
+    // calls below then edit that new entry in place
+    if (fromPage) history.pushState({ dtk: true }, '', location.href);
     view = value;
     nav.querySelectorAll<HTMLElement>('[data-place]').forEach((b) => {
       const on = b.dataset.place === value;
@@ -307,6 +319,9 @@ function render(boot: BootPayload, mount: HTMLElement): void {
       if (on) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
+    setQuery('metric', null);
+    setQuery('tab', null);
+    setQuery('incident', null);
     setQuery('view', value === 'overview' ? null : value);
     setQuery('tab', value === 'relations' && relState.tab !== 'families' ? relState.tab : null);
     setQuery('blips', value === 'incidents' && incState.showBlips ? '1' : null);
@@ -321,11 +336,15 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     btn.dataset.place = value;
     btn.className = 'dtk-ui-nav-btn' + (view === value ? ' on' : '');
     if (view === value) btn.setAttribute('aria-current', 'page');
-    btn.textContent = placeHeading(value).label;
+    btn.innerHTML =
+      `<svg class="dtk-ui-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ` +
+      `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PLACE_ICON[value]}</svg>` +
+      `<span>${esc(placeHeading(value).label)}</span>`;
     btn.title = placeHeading(value).purpose;
     btn.onclick = (): void => goTo(value);
     nav.appendChild(btn);
   }
+  nav.style.setProperty('--dock-n', String(places.length));
   header.insertBefore(nav, headerRight);
 
   // ---- the place bar: the place's heading, and the shared time range beside it ----
@@ -343,7 +362,8 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   function applyRange(r: TimeRange): void {
     state.range = r;
     state.windowPreset = windowText(r);
-    if (detailHandle) detailHandle.setWindow(state.windowPreset);
+    rangeCtl.set(r);
+    if (page.kind === 'metric') page.handle.setRange(r);
     // Keep the range in the address so a reload or a shared link reopens it.
     const q = toQuery(r);
     setQuery('window', null);
@@ -368,18 +388,31 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     return { label: 'Around the incident you opened', range: { kind: 'abs', start: a - pad, end } };
   }
 
-  // The range applies to Overview and Incidents; Relations and Activity don't read it.
+  // The range applies to Overview, Incidents and the metric page; Relations and
+  // Activity don't read it, and an incident page shows the incident it was opened on.
   function syncRangeControl(): void {
-    rangeCtl.el.style.display = view === 'relations' || view === 'activity' ? 'none' : '';
-    placeHead.replaceChildren(buildPlaceHeading(view));
+    const hide =
+      page.kind === 'incident' ||
+      (page.kind === 'metric' && !['chart', 'incidents'].includes(page.handle.tab())) ||
+      (page.kind === 'place' && (view === 'relations' || view === 'activity'));
+    rangeCtl.el.style.display = hide ? 'none' : '';
+    if (page.kind === 'metric') placeHead.replaceChildren(page.handle.head);
+    else if (page.kind === 'incident') placeHead.replaceChildren();
+    else placeHead.replaceChildren(buildPlaceHeading(view));
+    placeBar.classList.toggle('dtk-place-bar-page', page.kind !== 'place');
+    nav.querySelectorAll<HTMLElement>('[data-place]').forEach((b) => {
+      const here = page.kind === 'metric' ? 'overview' : page.kind === 'incident' ? 'incidents' : view;
+      b.classList.toggle('on', b.dataset.place === here);
+    });
   }
 
   // A live range refreshes every minute while the page is visible.
   window.setInterval(() => {
     rangeCtl.refresh();
     if (!isLive(state.range) || document.visibilityState !== 'visible') return;
-    if (view === 'overview') void loadOverview(true);
-    if (view === 'incidents' && incState.expanded.size === 0) void loadIncidents();
+    if (page.kind === 'incident') return;
+    if (view === 'overview' || page.kind === 'metric') void loadOverview(true);
+    if (page.kind === 'place' && view === 'incidents' && incState.expanded.size === 0) void loadIncidents();
   }, 60_000);
 
   const refreshBtn = document.createElement('button');
@@ -455,7 +488,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   function paintNextSteps(): void {
     renderNextSteps(nextStepsBox, state.nextSteps, {
       onLoad: (metric) => void submitNextStepsLoad(metric),
-      onTune: (metric) => void submitTune(metric),
+      onTune: (metric) => openMetric(metric, 'tune'),
       onFollow: (jobId) => followJob(jobId),
       onDismiss: (): void => {
         state.nextSteps = null;
@@ -507,6 +540,17 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   root.appendChild(content);
 
   function renderContent(): void {
+    // A page keeps its element across repaints (rows landing, a job tick): rebuilding
+    // it would drop the chart, the tuner or an editor in the middle of an edit.
+    if (page.kind === 'metric') {
+      if (!content.contains(page.handle.el)) content.replaceChildren(page.handle.el);
+      page.handle.setRow();
+      return;
+    }
+    if (page.kind === 'incident') {
+      if (!content.contains(page.el)) content.replaceChildren(page.el);
+      return;
+    }
     content.innerHTML = '';
 
     if (view === 'activity') {
@@ -533,7 +577,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     if (view === 'relations') {
       content.appendChild(
         buildRelationsView(relState, {
-          onOpenMetric: (name) => openDetail(name),
+          onOpenMetric: (name) => openMetric(name),
           onCheckDerived: () => void loadRelations(true),
           onTab: (tab) => {
             relState.tab = tab;
@@ -554,7 +598,8 @@ function render(boot: BootPayload, mount: HTMLElement): void {
         buildIncidentsView(
           incState,
           {
-            onOpenMetric: (name) => openDetail(name),
+            onOpenMetric: (name) => openMetric(name),
+            onOpenIncident: (id) => openIncident(id),
             onToggleBlips: () => {
               incState.showBlips = !incState.showBlips;
               setQuery('blips', incState.showBlips ? '1' : null);
@@ -607,6 +652,28 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     // Tiles get every row (the metrics enabled/total count is config-derived
     // and correct immediately; buildTiles skips pending rows for the stat
     // aggregates itself); the tag rollup reflects only landed rows.
+    // "Right now" (the phone's first card, RFC 0004): what is alerting, and one way on.
+    const alertingNow = landed.filter((m) => m.health?.status === 'alerting').length;
+    const now = document.createElement('div');
+    now.className = 'dtk-now' + (alertingNow ? ' alerting' : '');
+    now.innerHTML =
+      `<div class="dtk-now-k">Right now</div>` +
+      `<div class="dtk-now-v">${
+        landed.length < total
+          ? 'Checking every metric…'
+          : alertingNow
+            ? `${alertingNow} metric${alertingNow === 1 ? '' : 's'} alerting`
+            : 'Nothing is alerting'
+      }</div>`;
+    if (alertingNow) {
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'dtk-ui-runbtn';
+      go.textContent = 'Open the incidents';
+      go.onclick = (): void => goTo('incidents');
+      now.appendChild(go);
+    }
+    content.appendChild(now);
     content.appendChild(buildTiles(state.metrics));
     content.appendChild(
       buildTags(landed, state.tagFilter, (tag) => {
@@ -622,19 +689,15 @@ function render(boot: BootPayload, mount: HTMLElement): void {
             state.tagFilter === UNTAGGED ? m.tags.length === 0 : m.tags.includes(state.tagFilter as string),
           );
 
-    const writeActions = writable
-      ? {
-          onTune: (name: string) => void submitTune(name),
-          onRun: (name: string) => openRunPanel(name),
-          onEdit: (name: string) => void openMetricEditorEdit(name),
-        }
-      : {
-          ...(platformTune ? { onTune: (name: string) => platformTune(name) } : {}),
-          ...(canRun ? { onRun: (name: string) => openRunPanel(name) } : {}),
-          ...(canEdit ? { onEdit: (name: string) => void openMetricEditorEdit(name) } : {}),
-        };
+    const writeActions = {
+      onTune: (name: string) => openMetric(name, 'tune'),
+      ...(canRun ? { onRun: (name: string) => openRunPanel(name) } : {}),
+      ...(canEdit ? { onEdit: (name: string) => openMetric(name, 'settings') } : {}),
+    };
     const tableResult = buildMetricsTable(filtered, state.sort, Date.now(), {
-      onOpen: openDetail,
+      onOpen: (name: string) => openMetric(name),
+      onOpenTab: (name: string, tab: string) => openMetric(name, metricTabFrom(tab)),
+      watchOf: (name: string) => metricsList.find((m) => m.name === name)?.watch,
       ...writeActions,
       onSortChange: (key: SortKey) => {
         state.sort =
@@ -648,48 +711,195 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     tableResult.paint();
   }
 
-  // ---- detail overlay ---------------------------------------------------------
-  function openDetail(name: string): void {
-    if (!closeEditorIfAllowed()) return; // dirty editor: user chose to keep editing
-    if (detailHandle) detailHandle.close();
-    detailMetric = name;
-    const writeActions = writable
-      ? {
-          onTune: (n: string) => void submitTune(n),
-          onCleanPreview: (n: string) => cleanPreview(n),
-          onCleanExecute: (n: string) => cleanExecute(n),
-        }
-      : canClean
-        ? {
-            ...(platformTune ? { onTune: (n: string) => platformTune(n) } : {}),
-            onCleanPreview: (n: string) => cleanPreview(n),
-            onCleanExecute: (n: string) => cleanExecute(n),
-          }
-        : platformTune
-          ? { onTune: (n: string) => platformTune(n) }
-          : {};
-    detailHandle = openDetailOverlay(root, name, state.windowPreset, {
-      onClose: () => {
-        detailHandle = null;
-        detailMetric = null;
-        // An alert's link opened this metric (`?metric=`): closing it lands on the page.
-        const here = new URL(location.href);
-        if (here.searchParams.has('metric')) {
-          here.searchParams.delete('metric');
-          history.replaceState(null, '', here.toString());
-        }
-      },
-      loadRelated: async (n: string) => {
-        try {
-          return await fetchRelated(n);
-        } catch {
-          return null; // the strip is a hint: a failure just hides it
-        }
-      },
-      onOpenMetric: (n: string) => openDetail(n),
-      ...writeActions,
-    });
+  // ---- pages: the metric page and the incident page (RFC 0004) ------------------
+  /** Leave the current page; false when an editor with unsaved edits asked to stay. */
+  function leavePage(): boolean {
+    if (page.kind === 'metric' && !page.handle.leave()) return false;
+    page = { kind: 'place' };
+    return true;
   }
+
+  /** Point the address at a page; `push` adds a history entry so Back returns. */
+  function writeAddress(params: Record<string, string | null>, push: boolean): void {
+    const here = new URL(location.href);
+    for (const [k, v] of Object.entries(params)) {
+      if (v === null) here.searchParams.delete(k);
+      else here.searchParams.set(k, v);
+    }
+    if (push) history.pushState({ dtk: true }, '', here.toString());
+    else history.replaceState(history.state, '', here.toString());
+  }
+
+  function showPage(): void {
+    syncRangeControl();
+    renderContent();
+    window.scrollTo({ top: 0 });
+  }
+
+  function openMetric(name: string, tab: MetricTab = 'chart', push = true): void {
+    if (!metricsList.some((m) => m.name === name)) {
+      toast(root, 'error', `Unknown metric: ${name}`);
+      return;
+    }
+    if (page.kind === 'metric' && page.handle.name === name) {
+      page.handle.setTab(tab);
+      return;
+    }
+    if (!closeEditorIfAllowed() || !leavePage()) return;
+    writeAddress({ metric: name, tab: tab === 'chart' ? null : tab, incident: null, view: null, blips: null }, push);
+    const handle = buildMetricPage({
+      name,
+      tab,
+      boot: () => metricsList.find((m) => m.name === name),
+      row: () => state.metrics.find((m) => m.name === name),
+      all: () => metricsList,
+      range: () => state.range,
+      onRange: (r) => applyRange(r),
+      onTab: (t) => {
+        writeAddress({ tab: t === 'chart' ? null : t }, false);
+        // the tab changes before the call returns; the range shows on Chart and Incidents
+        window.setTimeout(syncRangeControl, 0);
+      },
+      onBack: () => goTo('overview'),
+      onOpenMetric: (n) => openMetric(n),
+      onOpenIncident: (id) => openIncident(id),
+      ...(canRun ? { onRun: (n: string) => openRunPanel(n) } : {}),
+      platformTuneUrl: platformTuneUrl(name),
+      ...(canEdit ? { mountEditor: (host: HTMLElement, n: string) => mountInlineEditor(host, n) } : {}),
+      ...(canClean
+        ? { onCleanPreview: (n: string) => cleanPreview(n), onCleanExecute: (n: string) => cleanExecute(n) }
+        : {}),
+      onApplied: () => {
+        void fetchMetricsList()
+          .then((res) => refreshMetricRow(name, res.metrics))
+          .catch(() => undefined);
+      },
+    });
+    page = { kind: 'metric', handle };
+    showPage();
+  }
+
+  function openIncident(id: string, push = true): void {
+    if (!closeEditorIfAllowed() || !leavePage()) return;
+    writeAddress({ incident: id, metric: null, tab: null, view: null }, push);
+    const el = buildIncidentPage(id, {
+      loadDetail: (i) => fetchEvent(i, state.windowPreset),
+      loadDeviation: (i) => fetchDeviation(i, state.windowPreset),
+      loadGroups: async () => (await fetchAlertGroups(state.windowPreset, false)).groups,
+      onBack: () => goTo('incidents'),
+      onOpenMetric: (n) => openMetric(n),
+      onOpenIncident: (i) => openIncident(i),
+      ...(canEdit
+        ? {
+            canJoinFamily: (m: string) => {
+              const bm = metricsList.find((x) => x.name === m);
+              return !!bm && !bm.measure;
+            },
+            onAddToFamily: (m: string, measure: string) => {
+              pendingFamily = { metric: m, measure };
+              openMetric(m, 'settings');
+            },
+          }
+        : {}),
+    });
+    page = { kind: 'incident', id, el };
+    showPage();
+  }
+
+  /** "Add to this family" on an incident page: the next Settings editor for that metric starts with it. */
+  let pendingFamily: { metric: string; measure: string } | null = null;
+
+  /** The Settings tab's editor: the same Builder + YAML, mounted in the tab. */
+  async function mountInlineEditor(
+    host: HTMLElement,
+    name: string,
+  ): Promise<{ requestClose(): boolean; close(): void } | null> {
+    host.innerHTML = '<div class="dtk-inc-muted">Loading the config…</div>';
+    let src;
+    try {
+      src = await fetchMetricSource(name);
+    } catch (e) {
+      host.innerHTML = `<div class="dtk-ui-banner">${esc((e as Error).message)}</div>`;
+      return null;
+    }
+    if (!host.isConnected) return null;
+    host.innerHTML = '';
+    // "Add to this family": prefill lineage when the file declares none (never overwrite one)
+    const join = pendingFamily && pendingFamily.metric === name ? pendingFamily : null;
+    pendingFamily = null;
+    let text = src.text;
+    let data = src.data ?? null;
+    let joined = false;
+    if (join && data && !('lineage' in data) && !/^lineage\s*:/m.test(text)) {
+      data = { ...data, lineage: { measure: join.measure } };
+      text = `${text.replace(/\s*$/, '')}\nlineage:\n  measure: ${join.measure}\n`;
+      joined = true;
+      const note = document.createElement('div');
+      note.className = 'dtk-mp-note';
+      note.innerHTML =
+        `Added <span class="mono">lineage: measure: ${esc(join.measure)}</span> below. Review it, then ` +
+        (configMode === 'pr' ? 'save to open a pull request.' : 'save to write the file.');
+      host.appendChild(note);
+    }
+    const handle = openMetricEditor(
+      root,
+      {
+        mode: 'edit',
+        name: src.name,
+        file: src.file,
+        text,
+        digest: src.digest,
+        data,
+        parseError: src.parse_error ?? null,
+        meta: formMeta,
+        proposal: configMode,
+        canDelete,
+        inline: host,
+        dirty: joined,
+      },
+      {
+        onSaved: (res, mode) => {
+          onEditorSaved(res, mode);
+          if (res.pull_request || page.kind !== 'metric') return;
+          if (res.name === page.handle.name) {
+            page.handle.reload(); // the editor re-reads the saved file (a fresh digest)
+          } else {
+            // renamed: the page follows the new name
+            page.handle.leave(true);
+            page = { kind: 'place' };
+            openMetric(res.name, 'settings', false);
+          }
+        },
+        onDeleted: (res) => {
+          onEditorDeleted(res);
+          if (res.pull_request || page.kind !== 'metric') return;
+          page.handle.leave(true);
+          page = { kind: 'place' };
+          goTo('overview');
+        },
+        onClose: () => undefined,
+      },
+    );
+    return handle;
+  }
+
+  /** Back / Forward between pages: the address is the truth. */
+  function route(push: boolean): void {
+    const q = new URLSearchParams(location.search);
+    const metric = q.get('metric');
+    const incident = q.get('incident');
+    if (metric && metricsList.some((m) => m.name === metric)) {
+      openMetric(metric, metricTabFrom(q.get('tab')), push);
+    } else if (incident) {
+      openIncident(incident, push);
+    } else if (page.kind !== 'place') {
+      if (!leavePage()) return;
+      view = placeFromQuery(q.get('view'), places);
+      ensureViewData(view);
+      showPage();
+    }
+  }
+  window.addEventListener('popstate', () => route(false));
 
   // ---- metric editor overlay (create / edit / delete) -------------------------
   /**
@@ -705,57 +915,12 @@ function render(boot: BootPayload, mount: HTMLElement): void {
 
   function openMetricEditorCreate(): void {
     if (!closeEditorIfAllowed()) return;
-    if (detailHandle) {
-      detailHandle.close();
-      detailHandle = null;
-    }
     editorHandle = openMetricEditor(
       root,
       { mode: 'create', text: NEW_METRIC_TEMPLATE, meta: formMeta, proposal: configMode },
       {
         onSaved: (res, mode) => onEditorSaved(res, mode),
         onDeleted: () => {}, // unreachable in create mode (no delete button)
-        onClose: () => {
-          editorHandle = null;
-        },
-      },
-    );
-  }
-
-  async function openMetricEditorEdit(name: string): Promise<void> {
-    // Resolve the dirty-editor question BEFORE the fetch: if the user keeps
-    // their edits nothing is fetched, and an overlay opened while the fetch
-    // was in flight can't be silently closed by its resolution below.
-    if (!closeEditorIfAllowed()) return;
-    let src;
-    try {
-      src = await fetchMetricSource(name);
-    } catch (e) {
-      toast(root, 'error', (e as Error).message);
-      return;
-    }
-    if (!closeEditorIfAllowed()) return; // an editor opened during the fetch wins
-    if (detailHandle) {
-      detailHandle.close();
-      detailHandle = null;
-    }
-    editorHandle = openMetricEditor(
-      root,
-      {
-        mode: 'edit',
-        name: src.name,
-        file: src.file,
-        text: src.text,
-        digest: src.digest,
-        data: src.data ?? null,
-        parseError: src.parse_error ?? null,
-        meta: formMeta,
-        proposal: configMode,
-        canDelete,
-      },
-      {
-        onSaved: (res, mode) => onEditorSaved(res, mode),
-        onDeleted: (res) => onEditorDeleted(res),
         onClose: () => {
           editorHandle = null;
         },
@@ -892,7 +1057,6 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   // enforces this too (atomic pipeline gate, per-metric tune dedup) — these
   // guards just keep the honest path quiet instead of surfacing a 400 toast.
   let pipelineSubmitPending = false;
-  const pendingTunes = new Set<string>();
 
   async function submitRun(req: RunRequestDraft): Promise<void> {
     if (pipelineSubmitPending) return;
@@ -933,21 +1097,6 @@ function render(boot: BootPayload, mount: HTMLElement): void {
       toast(root, 'error', (e as Error).message);
     } finally {
       pipelineSubmitPending = false;
-    }
-  }
-
-  async function submitTune(metric: string): Promise<void> {
-    if (pendingTunes.has(metric)) return;
-    pendingTunes.add(metric);
-    toast(root, 'info', `Opening tuner for ${metric}…`);
-    try {
-      const res = await postTune({ metric });
-      trackSpawnedJob('tune', `tune --select ${metric}`, res.job_id, res.url);
-      window.open(res.url, '_blank');
-    } catch (e) {
-      toast(root, 'error', (e as Error).message);
-    } finally {
-      pendingTunes.delete(metric);
     }
   }
 
@@ -1025,7 +1174,6 @@ function render(boot: BootPayload, mount: HTMLElement): void {
         // Reload the LIVE detail overlay (if still open for this metric, even
         // after a close/re-open) so only current-config series remain, and
         // refresh the row so its stale chip clears.
-        if (detailHandle && detailMetric === metric) detailHandle.reload();
         refreshMetricRow(metric, metricsList);
       } else {
         toast(root, 'error', `clean --select ${metric} failed — see the jobs drawer for the log.`);
@@ -1351,9 +1499,9 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   renderContent();
   runPanel.refreshOptions();
   ensureViewData(view);
-  // `?metric=<name>`: the link an alert carries (project `web_url`) opens that metric.
-  const linkedMetric = new URLSearchParams(location.search).get('metric');
-  if (linkedMetric && metricsList.some((m) => m.name === linkedMetric)) openDetail(linkedMetric);
+  // `?metric=<name>` (the link an alert carries — project `web_url`) opens that
+  // metric's page; `?incident=<id>` an incident's.
+  route(false);
   void loadOverview();
   if (canRun) void refreshJobs();
 }

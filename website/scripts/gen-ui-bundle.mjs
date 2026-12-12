@@ -23,22 +23,34 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const WEBSITE = path.resolve(here, '..');
 const REPO = path.resolve(WEBSITE, '..');
 const ENTRY = path.join(WEBSITE, 'src', 'scripts', 'ui', 'ui.ts');
+const WORKER_ENTRY = path.join(WEBSITE, 'src', 'scripts', 'report', 'tune.worker.ts');
 const OUT_DIR = path.join(REPO, 'detectkit', 'ui', 'assets');
 const OUT_FILE = path.join(OUT_DIR, 'ui.js');
+
+const COMMON = {
+  bundle: true,
+  write: false,
+  format: 'iife',
+  platform: 'browser',
+  target: 'es2019',
+  minify: true,
+  legalComments: 'none',
+  logLevel: 'info',
+};
 
 async function main() {
   await fs.mkdir(OUT_DIR, { recursive: true });
 
+  // The metric page's Tune tab mounts the tune cockpit (RFC 0004), which runs its
+  // detector in a worker: bundle the worker on its own and inject its source the way
+  // gen-tune-bundle.mjs does, so ui.js stays one self-contained file.
+  const workerRes = await build({ ...COMMON, entryPoints: [WORKER_ENTRY] });
+  const workerCode = workerRes.outputFiles[0].text;
+
   const result = await build({
+    ...COMMON,
     entryPoints: [ENTRY],
-    bundle: true,
-    write: false,
-    format: 'iife',
-    platform: 'browser',
-    target: 'es2019',
-    minify: true,
-    legalComments: 'none',
-    logLevel: 'info',
+    define: { __DTK_WORKER_SRC__: JSON.stringify(workerCode) },
   });
 
   const code = result.outputFiles[0].text;

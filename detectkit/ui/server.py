@@ -34,7 +34,7 @@ from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from detectkit import __version__
 from detectkit.control import actions, drafts, queries
@@ -45,7 +45,7 @@ from detectkit.control.errors import ControlError
 from detectkit.control.jobs import JobManager
 from detectkit.control.overview import ALL_WINDOW_PRESETS
 from detectkit.control.project import ProjectHandle
-from detectkit.ui.html import render_ui_html
+from detectkit.ui.html import icon_bytes, manifest_json, render_ui_html
 from detectkit.utils.datetime_utils import now_utc_naive
 
 if TYPE_CHECKING:
@@ -126,6 +126,12 @@ class _UiServer(ThreadingHTTPServer):
         return self.session.lock
 
 
+# The install icons carry nothing about the project; a phone's home screen fetches
+# them without the page's token. Everything else, the manifest included (its start
+# URL holds the token), stays behind it.
+_PUBLIC_PATHS = frozenset({"/icon-192.png", "/icon-512.png"})
+
+
 class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *args: Any) -> None:  # silence default stderr logging
         return
@@ -134,7 +140,10 @@ class _Handler(BaseHTTPRequestHandler):
         return cast(_UiServer, self.server)
 
     def _authorized(self, srv: _UiServer) -> bool:
-        query = parse_qs(urlparse(self.path).query)
+        parsed = urlparse(self.path)
+        if parsed.path in _PUBLIC_PATHS:
+            return True
+        query = parse_qs(parsed.query)
         return query.get("token", [""])[0] == srv.token
 
     def do_GET(self) -> None:
@@ -185,6 +194,39 @@ class _Handler(BaseHTTPRequestHandler):
         elif path.startswith("/metric/"):
             name = unquote(path[len("/metric/") :])
             self._reply_html(queries.metric_report_html(project, name, window))
+        elif path.startswith("/api/report/"):
+            # The metric page's chart (RFC 0004): the report's data, mounted in the page.
+            name = unquote(path[len("/api/report/") :])
+            self._reply_json(queries.metric_report_payload(project, name, window))
+        elif path.startswith("/api/history/"):
+            name = unquote(path[len("/api/history/") :])
+            self._reply_json(queries.metric_history(project, name))
+        elif path.startswith("/api/history-file/"):
+            name = unquote(path[len("/api/history-file/") :])
+            file = query.get("file", [""])[0]
+            self._reply_json(queries.metric_history_file(project, name, file))
+        elif path.startswith("/api/tune-payload/"):
+            # The Tune tab mounts the cockpit in the page; its buttons post back here.
+            from detectkit.control import tune  # noqa: PLC0415
+
+            name = unquote(path[len("/api/tune-payload/") :])
+            base = f"/api/tune/{quote(name, safe='')}"
+            token = f"?token={quote(srv.token, safe='')}"
+            payload = tune.tune_payload(
+                project,
+                name,
+                save_url=f"{base}/apply{token}",
+                labels_save_url=f"{base}/labels{token}",
+                autotune_url=f"{base}/autotune{token}",
+            )
+            self._reply_json(payload)
+        elif path == "/manifest.webmanifest":
+            self._reply_bytes(
+                manifest_json(project.project_config.name, srv.token).encode("utf-8"),
+                "application/manifest+json",
+            )
+        elif path in ("/icon-192.png", "/icon-512.png"):
+            self._reply_bytes(icon_bytes(path[1:]), "image/png")
         elif path == "/api/jobs":
             self._reply_json({"jobs": srv.jobs.list_snapshots()})
         elif path.startswith("/api/job/"):
@@ -212,6 +254,9 @@ class _Handler(BaseHTTPRequestHandler):
                     query.get("include_unalerted", ["false"])[0] == "true",
                 )
             )
+        elif path.startswith("/api/event/") and path.endswith("/deviation"):
+            event_id = unquote(path[len("/api/event/") : -len("/deviation")])
+            self._reply_json(queries.event_deviation(project, event_id, window))
         elif path.startswith("/api/event/"):
             event_id = unquote(path[len("/api/event/") :])
             self._reply_json(queries.get_anomaly_event(project, event_id, window))
@@ -276,6 +321,25 @@ class _Handler(BaseHTTPRequestHandler):
                     project, jobs, _ACTOR, metric=p.get("metric"), url_timeout=srv.tune_url_timeout
                 )
             )
+        elif path.startswith("/api/tune/") and path.count("/") == 4:
+            # The Tune tab's three buttons: /api/tune/<metric>/{apply,labels,autotune}.
+            from detectkit.control import tune  # noqa: PLC0415
+
+            rest = path[len("/api/tune/") :]
+            name, _, action = rest.rpartition("/")
+            name = unquote(name)
+            if action == "apply":
+                result = tune.apply_tuned(project, _ACTOR, name, body)
+                srv.echo(f"  [ui] tuned metric '{name}' (archived at {result['archived']})")
+                self._reply_json({**result, "metrics": queries.metric_entries(project)})
+            elif action == "labels":
+                result = tune.save_labels(project, _ACTOR, name, body)
+                srv.echo(f"  [ui] saved incident labels for '{name}' ({result['saved']})")
+                self._reply_json(result)
+            elif action == "autotune":
+                self._reply_json(tune.run_autotune(project, name, body, srv.echo))
+            else:
+                self._reply_error(404, "not found")
         elif path.startswith("/api/job/") and path.endswith("/stop"):
             job_id = path[len("/api/job/") : -len("/stop")].rstrip("/")
             self._reply_json(actions.stop_job(project, jobs, _ACTOR, job_id))
@@ -333,6 +397,13 @@ class _Handler(BaseHTTPRequestHandler):
         body = html.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _reply_bytes(self, body: bytes, content_type: str) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -464,7 +535,10 @@ def build_ui_server(
     server.form_meta = resolved_form_meta
     server.echo = echo
     server.tune_url_timeout = tune_url_timeout
-    server.html = render_ui_html(_boot_payload(project, initial_window, resolved_form_meta))
+    server.html = render_ui_html(
+        _boot_payload(project, initial_window, resolved_form_meta),
+        manifest_href=f"manifest.webmanifest?token={token}",
+    )
     return server, f"http://127.0.0.1:{port}/?token={token}"
 
 

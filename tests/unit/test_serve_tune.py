@@ -1,6 +1,7 @@
 """The tune cockpit on the platform (RFC 0001 phase 4d).
 
-Pinned here: ``/tune/{project}/{metric}`` serves the ``dtk tune`` cockpit over the
+Pinned here: ``/tune/{project}/{metric}?payload=1`` serves the ``dtk tune`` cockpit's
+payload (the metric page's Tune tab mounts it; a plain visit redirects there) over the
 served state database, with Apply only for editors on a server that takes config
 changes and Save incidents only for an identified viewer; anyone else gets a preview.
 Apply posts the cockpit's own body to ``…/metrics/{m}/tune/apply``, which merges the
@@ -12,7 +13,6 @@ advisory job over the shown window, and its poll answers in ``dtk tune``'s shape
 from __future__ import annotations
 
 import json
-import re
 import sys
 import time
 from pathlib import Path
@@ -45,13 +45,10 @@ def client(tmp_path: Path, monkeypatch):
 
 def _payload(c: TestClient, who: str | None, metric: str = "orders") -> dict[str, Any]:
     headers = {**AUTH, **({HEADER: who} if who else {})}
-    res = c.get(f"/tune/alpha/{metric}", headers=headers)
+    res = c.get(f"/tune/alpha/{metric}?payload=1", headers=headers)
     assert res.status_code == 200, res.text
-    found = re.search(r"window\.__DTK_TUNE_PAYLOAD__\s*=\s*(\{.*?\});\s*</script>", res.text, re.S)
-    if found is None:  # the renderer's own boot shape
-        found = re.search(r'<script type="application/json"[^>]*>(.*?)</script>', res.text, re.S)
-    assert found, res.text[:400]
-    return json.loads(found.group(1).replace("<\\/", "</"))
+    assert res.headers["content-type"].startswith("application/json")
+    return json.loads(res.text)
 
 
 def test_an_editor_gets_apply_and_save_incidents(client) -> None:
@@ -84,9 +81,16 @@ def test_without_config_changes_the_cockpit_is_a_preview(tmp_path: Path, monkeyp
 def test_unknown_metric_and_bad_paths(client) -> None:
     c, _root = client
     h = {**AUTH, HEADER: EDITOR}
-    assert c.get("/tune/alpha/nope", headers=h).status_code == 404
+    assert c.get("/tune/alpha/nope?payload=1", headers=h).status_code == 404
     assert c.get("/tune/alpha", headers=h).status_code == 404
     assert c.get("/tune/alpha/orders", headers={HEADER: EDITOR}).status_code == 401
+
+
+def test_a_plain_visit_lands_on_the_metric_page_tune_tab(client) -> None:
+    c, _root = client
+    res = c.get("/tune/alpha/orders", headers={**AUTH, HEADER: EDITOR}, follow_redirects=False)
+    assert res.status_code == 307
+    assert res.headers["location"] == "/ui/alpha?metric=orders&tab=tune"
 
 
 def test_apply_merges_the_knobs_through_the_store(client) -> None:

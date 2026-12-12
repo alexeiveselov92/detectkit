@@ -6,7 +6,7 @@ recursive-include detectkit/cli/assets *.md
 recursive-include detectkit/agent *.md
 recursive-include detectkit/reporting/assets *.js *.css
 recursive-include detectkit/tuning/assets *.js
-recursive-include detectkit/ui/assets *.js
+recursive-include detectkit/ui/assets *.js *.png
 recursive-exclude tests *
 recursive-exclude * __pycache__
 recursive-exclude * *.pyc

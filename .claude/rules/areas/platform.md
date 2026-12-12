@@ -289,8 +289,13 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   shape); `tune.ts` `pollAutotune` follows it every 1.5 s.
   Apply runs `write_tools.propose_tuned_config` (raw body → the tune server's
   `_parse_tuned_detectors`; `proposals.plan_tuned`, which `plan_autotune` now wraps);
-  labels map `{yaml, name}` to `save_incident_labels`. The dashboard's Tune (row and
-  detail) opens `platform.tune_base + project/metric` in a new tab for every viewer.
+  labels map `{yaml, name}` to `save_incident_labels`. Since v0.99.0 (RFC 0004 phase 3)
+  a plain visit to `/tune/{p}/{m}` 307s to `/ui/{p}?metric={m}&tab=tune`, and
+  `?payload=1` answers the payload as JSON (`json_dumps_sorted`, NaN → null; 409 with no
+  points): the metric page's Tune tab mounts `tune.ts` in the page over it. The page
+  also reads `…/metrics/{m}/report-payload`, `…/history`, `…/history-file?file=` and
+  `…/events/{id}/deviation` (`api_v1.py`, over `control.queries`), and `/ui/{p}/`
+  serves `manifest.webmanifest` + `icon-192/512.png` (`web.py` `_APP_FILES`).
 - **The overview cache** (`overview_cache.py`, phase 4b·2, opt-in
   `--overview-refresh N`). `OverviewCache` holds one `ProjectOverview` per project,
   each with its own daemon thread (started and stopped in the app lifespan). Per window

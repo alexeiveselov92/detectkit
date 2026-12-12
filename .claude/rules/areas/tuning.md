@@ -394,3 +394,15 @@ bundles and fails on any stale bundle (`git diff --exit-code`), converting what
 were manual release-checklist steps into a code-enforced gate. (It does not
 byte-diff `golden.json` — that regenerates locally via `gen-demo-golden.py`; the
 parity check catches a golden that no longer matches the port.)
+
+**Embedded in the metric page (v0.99.0, RFC 0004 phase 3).** `tune.ts` exports
+`renderTune`; the ui bundle imports it (and `report.ts`'s `renderReport`), so
+`gen-ui-bundle.mjs` builds `tune.worker.ts` first and injects `__DTK_WORKER_SRC__`.
+`TuneHooks.embedded` hides the cockpit's own header (`dtk-tune-embedded`, a
+viewport-height root) and `onApplied` fires after a successful local Apply so the page
+re-reads the metric. On `dtk ui` the payload comes from `control/tune.py`
+`tune_payload` (`GET /api/tune-payload/<m>`, `apply_mode = "local"`, save/labels/
+autotune URLs under `/api/tune/<m>/…`); Apply = `control.tune.apply_tuned`
+(`apply_tuned_config` + the handle's metric list refreshed, a `metric_tune_apply`
+`ActionEvent`), labels = `save_labels`, autotune = `run_autotune` over the tune server's
+`_run_autotune`. No `dtk tune` subprocess is spawned for the tab; the CLI is unchanged.

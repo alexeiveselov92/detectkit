@@ -97,6 +97,13 @@ export interface MetricEditorSeed {
   proposal?: string | null;
   /** Whether to offer Delete (the platform's admin role). Default true. */
   canDelete?: boolean;
+  /**
+   * Mount in this element instead of a full-screen overlay: the metric page's
+   * Settings tab (RFC 0004). No backdrop, no Esc, no ✕; a save keeps it open.
+   */
+  inline?: HTMLElement;
+  /** The seed already differs from the file (a prefilled change): leaving asks first. */
+  dirty?: boolean;
 }
 
 export interface MetricEditorCallbacks {
@@ -150,6 +157,14 @@ export function summarizeParseError(msg: string): string {
   return `${m[1]}${second.trim()} — ${reason}${suffix}`;
 }
 
+/** The editor's chrome inside a page section: the same modal box, no backdrop or Esc. */
+function inlineShell(host: HTMLElement): { modal: HTMLElement; close(): void } {
+  const modal = document.createElement('div');
+  modal.className = 'dtk-ui-overlay-modal dtk-ui-editor-modal dtk-ui-editor-inline';
+  host.appendChild(modal);
+  return { modal, close: (): void => modal.remove() };
+}
+
 /** Open the full-screen metric editor overlay, appended under `root`. */
 export function openMetricEditor(
   root: HTMLElement,
@@ -163,7 +178,7 @@ export function openMetricEditor(
   // parse error as the disabled tab's tooltip.
   const builderAvailable = isCreate || (seed.data !== null && seed.data !== undefined);
 
-  let dirty = false;
+  let dirty = seed.dirty === true;
   let saving = false;
   // Per-tab "edited since the two views last agreed" flags — they drive the
   // sync-on-switch rules and decide which representation Save posts, so an
@@ -173,12 +188,14 @@ export function openMetricEditor(
   let tab: EditorTab = builderAvailable ? 'builder' : 'yaml';
 
   // ---- chrome: the shared overlay skeleton (Esc/backdrop close + focus trap) --
-  const overlay = openOverlay(root, {
-    modalClass: 'dtk-ui-editor-modal',
-    onRequestClose: (): void => {
-      requestClose();
-    },
-  });
+  const overlay = seed.inline
+    ? inlineShell(seed.inline)
+    : openOverlay(root, {
+        modalClass: 'dtk-ui-editor-modal',
+        onRequestClose: (): void => {
+          requestClose();
+        },
+      });
   const { modal } = overlay;
 
   const head = document.createElement('div');
@@ -227,7 +244,7 @@ export function openMetricEditor(
   closeBtn.onclick = (): void => {
     requestClose();
   };
-  head.appendChild(closeBtn);
+  if (!seed.inline) head.appendChild(closeBtn);
   modal.appendChild(head);
 
   const body = document.createElement('div');
@@ -563,7 +580,8 @@ export function openMetricEditor(
         : await postMetricUpdate(seed.name ?? '', { text, digest: seed.digest });
       dirty = false;
       cb.onSaved(res, seed.mode);
-      close();
+      // inline (the Settings tab) the host re-mounts on the saved source; an overlay closes
+      if (!seed.inline) close();
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -609,7 +627,9 @@ export function openMetricEditor(
   }
 
   applyTabVisuals();
-  if (tab === 'builder' && form) form.focusFirst();
+  if (seed.inline) {
+    // a page tab: no focus grab (it would scroll the page to the first field)
+  } else if (tab === 'builder' && form) form.focusFirst();
   else textarea.focus();
   scheduleValidate(); // seed the chip immediately — an invalid open state should show before any edit
 

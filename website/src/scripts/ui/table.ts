@@ -18,7 +18,7 @@ import {
   groupBy,
 } from './format';
 import { paintSpark } from './spark';
-import type { BootMetric, HealthStatus, OverviewMetric } from './payload';
+import type { BootMetric, HealthStatus, OverviewMetric, WatchSummary } from './payload';
 
 /** Muted stand-in for a stat cell whose per-metric fetch hasn't landed yet. */
 const PENDING_CELL = '<span class="dtk-ui-pending">···</span>';
@@ -105,7 +105,14 @@ export interface TableCallbacks {
   onRun?(name: string): void;
   onEdit?(name: string): void;
   onSortChange(key: SortKey): void;
+  /** How the metric is watched (the boot list's describer); absent on older servers. */
+  watchOf?(name: string): WatchSummary | undefined;
+  /** Open one tab of the metric page (the expanded row's "Tune it" / "All settings"). */
+  onOpenTab?(name: string, tab: string): void;
 }
+
+/** Rows opened with the chevron; kept across repaints (the table rebuilds on every change). */
+const EXPANDED = new Set<string>();
 
 interface Freshness {
   color: string;
@@ -145,7 +152,7 @@ function tagChips(tags: string[]): string {
 }
 
 /** The headline status chip + (when labels exist) a muted recall/FDR line. */
-function statusCell(m: OverviewMetric): string {
+export function statusCell(m: OverviewMetric): string {
   const h = m.health;
   const chip = h
     ? `<span class="dtk-ui-status st-${h.status}" title="${esc(h.reason)}">${esc(STATUS_LABEL[h.status] ?? h.status)}</span>`
@@ -183,11 +190,44 @@ interface SparkJob {
   anoms: number[];
 }
 
+/** The expanded row: the describer's sentences, the config keys under them, and two ways on. */
+function buildWatchRow(m: OverviewMetric, watch: WatchSummary | undefined, cb: TableCallbacks): HTMLTableRowElement {
+  const tr = document.createElement('tr');
+  tr.className = 'dtk-ui-watchrow';
+  const td = document.createElement('td');
+  td.colSpan = HEADERS.length;
+  const lines = (watch?.lines ?? [])
+    .map(
+      (l) =>
+        `<div class="dtk-ui-watchline"><dt>${esc(l.key)}</dt><dd>${esc(l.text)}` +
+        `<span class="dtk-ui-watchcfg">${esc(l.cfg)}</span></dd></div>`,
+    )
+    .join('');
+  td.innerHTML =
+    `<dl class="dtk-ui-watch">${lines || '<div class="dtk-ui-watchline"><dd>Open the metric for its settings.</dd></div>'}</dl>` +
+    `<div class="dtk-ui-watchlinks">` +
+    `<button type="button" class="dtk-ui-linkbtn" data-tab="chart">Open the chart</button>` +
+    (cb.onOpenTab ? `<button type="button" class="dtk-ui-linkbtn" data-tab="tune">Tune it</button>` : '') +
+    (cb.onOpenTab ? `<button type="button" class="dtk-ui-linkbtn" data-tab="settings">All settings</button>` : '') +
+    `</div>`;
+  td.onclick = (e): void => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]');
+    if (!b) return;
+    const tab = b.dataset.tab as string;
+    if (tab === 'chart' || !cb.onOpenTab) cb.onOpen(m.name);
+    else cb.onOpenTab(m.name, tab);
+  };
+  tr.appendChild(td);
+  return tr;
+}
+
 function buildRow(
   m: OverviewMetric,
   now: number,
   cb: TableCallbacks,
   sparkQueue: SparkJob[],
+  watch: WatchSummary | undefined,
+  onToggle: () => void,
 ): HTMLTableRowElement {
   const tr = document.createElement('tr');
   tr.className =
@@ -195,6 +235,24 @@ function buildRow(
     (m.enabled ? '' : ' disabled') +
     (m.error ? ' errored' : '') +
     (m.pending ? ' pending' : '');
+
+  const open = EXPANDED.has(m.name);
+  const tdChev = document.createElement('td');
+  tdChev.className = 'dtk-ui-chevcell';
+  const chev = document.createElement('button');
+  chev.type = 'button';
+  chev.className = 'dtk-ui-chev';
+  chev.textContent = open ? '▾' : '▸';
+  chev.setAttribute('aria-expanded', String(open));
+  chev.title = open ? 'Hide how it is watched' : 'How it is watched';
+  chev.onclick = (e): void => {
+    e.stopPropagation();
+    if (EXPANDED.has(m.name)) EXPANDED.delete(m.name);
+    else EXPANDED.add(m.name);
+    onToggle();
+  };
+  tdChev.appendChild(chev);
+  tr.appendChild(tdChev);
 
   const fresh = freshness(m);
   const tdDot = document.createElement('td');
@@ -214,12 +272,18 @@ function buildRow(
         `stored for this metric — Open it and use 'Clean stale' to prune them">${staleN} stale</span>`
       : '';
   tdName.title = nameTitle(m);
-  tdName.innerHTML = `<span class="dtk-ui-name">${esc(m.name)}</span>${errBadge}${staleChip}${tagChips(m.tags)}`;
+  tdName.innerHTML =
+    `<button type="button" class="dtk-ui-name">${esc(m.name)}</button>${errBadge}${staleChip}${tagChips(m.tags)}`;
+  (tdName.firstElementChild as HTMLElement).onclick = (): void => cb.onOpen(m.name);
   tr.appendChild(tdName);
 
-  const tdInterval = document.createElement('td');
-  tdInterval.innerHTML = `<span class="dtk-ui-interval">${esc(fmtInterval(m.interval_seconds))}</span>`;
-  tr.appendChild(tdInterval);
+  // "Watched by": the describer's short label, and the grid it reads
+  const tdWatch = document.createElement('td');
+  tdWatch.className = 'dtk-ui-watchcell';
+  tdWatch.innerHTML =
+    `<span class="dtk-ui-watchshort">${esc(watch?.short ?? (m.detectors.join(' + ') || '—'))}</span>` +
+    `<span class="dtk-ui-interval">every ${esc(fmtInterval(m.interval_seconds))}</span>`;
+  tr.appendChild(tdWatch);
 
   const tdSpark = document.createElement('td');
   tdSpark.className = 'dtk-ui-sparkcell';
@@ -289,12 +353,6 @@ function buildRow(
 
   const tdActions = document.createElement('td');
   tdActions.className = 'dtk-ui-actionscell';
-  const openBtn = document.createElement('button');
-  openBtn.type = 'button';
-  openBtn.className = 'dtk-ui-actionbtn';
-  openBtn.textContent = 'Open';
-  openBtn.onclick = (): void => cb.onOpen(m.name);
-  tdActions.appendChild(openBtn);
   const writeActions: Array<[string, ((name: string) => void) | undefined]> = [
     ['Tune', cb.onTune],
     ['Run', cb.onRun],
@@ -350,16 +408,17 @@ function sortRows(rows: OverviewMetric[], sort: SortState): OverviewMetric[] {
 // widths, so columns line up across blocks regardless of each block's longest
 // name, and the actions column can never be shoved off the right edge.
 const HEADERS: Array<{ label: string; key: SortKey | null; width?: string }> = [
+  { label: '', key: null, width: '26px' },
   { label: '●', key: 'freshness', width: '22px' },
   { label: 'Name', key: 'name' },
-  { label: 'Interval', key: null, width: '84px' },
-  { label: 'Trend', key: null, width: '160px' },
-  { label: 'Alerts', key: 'alerts', width: '96px' },
-  { label: 'Last alert', key: null, width: '104px' },
-  { label: 'In alert', key: 'inalert', width: '78px' },
-  { label: 'Status', key: 'status', width: '150px' },
+  { label: 'Watched by', key: null, width: '170px' },
+  { label: 'Trend', key: null, width: '150px' },
+  { label: 'Alerts', key: 'alerts', width: '88px' },
+  { label: 'Last alert', key: null, width: '96px' },
+  { label: 'In alert', key: 'inalert', width: '74px' },
+  { label: 'Status', key: 'status', width: '146px' },
   { label: '', key: null, width: '44px' },
-  { label: '', key: null, width: '244px' },
+  { label: '', key: null, width: '150px' },
 ];
 
 /**
@@ -447,7 +506,32 @@ export function buildMetricsTable(
     table.appendChild(thead);
 
     const tbody = document.createElement('tbody');
-    for (const m of sortRows(rows, sort)) tbody.appendChild(buildRow(m, now, cb, sparkQueue));
+    for (const m of sortRows(rows, sort)) {
+      const watch = cb.watchOf?.(m.name);
+      let detail: HTMLTableRowElement | null = null;
+      const row = buildRow(m, now, cb, sparkQueue, watch, () => {
+        const btn = row.querySelector<HTMLElement>('.dtk-ui-chev');
+        const open = EXPANDED.has(m.name);
+        if (btn) {
+          btn.textContent = open ? '▾' : '▸';
+          btn.setAttribute('aria-expanded', String(open));
+        }
+        row.classList.toggle('expanded', open);
+        if (open && !detail) {
+          detail = buildWatchRow(m, watch, cb);
+          row.after(detail);
+        } else if (!open && detail) {
+          detail.remove();
+          detail = null;
+        }
+      });
+      tbody.appendChild(row);
+      if (EXPANDED.has(m.name)) {
+        row.classList.add('expanded');
+        detail = buildWatchRow(m, watch, cb);
+        tbody.appendChild(detail);
+      }
+    }
     table.appendChild(tbody);
 
     groupWrap.appendChild(table);

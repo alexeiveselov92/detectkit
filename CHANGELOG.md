@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.99.0] - 2026-12-11
+
+### Added
+
+- **A page per metric in `dtk ui` and `dtk serve`** (RFC 0004 phase 3). Click a
+  metric's name, or follow an alert's link, to open `?metric=<name>` with five tabs:
+  **Chart** (the metric's report drawn in the page — values, bands, anomalies, alerts —
+  with Now / Alerts / Time in alert / Watched by tiles; zooming or panning the chart
+  moves the time range), **Tune** (the `dtk tune` cockpit in the page; Apply rewrites
+  the YAML in place with the usual `.history` archive), **Settings** (the Builder +
+  YAML editor, inline; read-only YAML for viewers), **Incidents** (this metric's) and
+  **History** (archived YAML versions, saved labels, autotune runs, with a viewer).
+- **The incident page** (RFC 0004 2c). An incident opens `?incident=<id>`: a chart of
+  how far each member fell from its own expected value (so metrics on different
+  scales share one axis) with the alerts marked, why the metrics are in one incident,
+  the steps in order, and the metrics that broke at the same time but aren't part of
+  it. For an editor, **Add to the … family** opens such a metric's Settings with
+  `lineage: measure:` filled in.
+- **"Watched by"** on the Overview: a column that says how each metric is checked
+  (`mad + bounds · by hour of day`, `every 10min`); the row's chevron opens it as
+  sentences — expected value, hard limits, when it alerts, data and delivery — each
+  with the knobs it came from. The same words sit on the metric page.
+- **Phone layout and install** (RFC 0004 phase 4). Under 720 px the places move to a
+  bottom dock, rows become cards, targets are 44 px and the page respects safe areas.
+  The page links a web manifest and icons and sets `theme-color`, so it can be added
+  to a home screen.
+- New reads: `dtk ui` `GET /api/report/<m>`, `/api/history/<m>`,
+  `/api/history-file/<m>`, `/api/tune-payload/<m>`, `/api/event/<id>/deviation` and
+  `POST /api/tune/<m>/{apply,labels,autotune}`; `dtk serve` `/api/v1/…/metrics/{m}/
+  report-payload`, `…/history`, `…/history-file`, `…/events/{id}/deviation`.
+
+### Changed
+
+- A row's **Tune** opens the metric page's Tune tab instead of spawning `dtk tune` in a
+  new browser tab, and **Edit** opens its Settings tab. The detail overlay is gone; its
+  report, Related strip and **Clean stale** are on the Chart tab. `dtk tune` from a
+  terminal is unchanged.
+- `dtk serve`: a plain visit to `/tune/{project}/{metric}` redirects to the metric
+  page's Tune tab; `?payload=1` returns the cockpit's data as JSON.
+
 ## [0.98.0] - 2026-12-11
 
 ### Added

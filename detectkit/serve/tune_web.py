@@ -35,25 +35,9 @@ _EDITORS = ("editor", "operator", "admin")
 
 def _seeds(root: Any, metric: str, interval_seconds: int) -> dict[str, Any]:
     """The newest ``incidents/<metric>/`` labels, as ``dtk tune`` seeds them (best effort)."""
-    from detectkit.autotune.labels import (  # noqa: PLC0415
-        load_alert_reviews,
-        load_capture_windows,
-        load_incidents_for_display,
-        newest_labels_file,
-    )
+    from detectkit.control.tune import label_seeds  # noqa: PLC0415
 
-    newest = newest_labels_file(root / "incidents" / metric)
-    if newest is None:
-        return {}
-    kw = {"interval_seconds": interval_seconds, "metric_name": metric}
-    try:
-        return {
-            "incidents": load_incidents_for_display(newest, **kw),
-            "capture_windows": load_capture_windows(newest, **kw),
-            "alert_reviews": load_alert_reviews(newest, **kw),
-        }
-    except Exception:  # noqa: BLE001 - a bad labels file just seeds nothing
-        return {}
+    return label_seeds(root, metric, interval_seconds)
 
 
 def tune_payload(

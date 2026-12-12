@@ -13,6 +13,17 @@
 // Boot payload
 // ----------------------------------------------------------------------------
 
+/** One "Watched by" sentence: the words for anyone, the config keys under them. */
+export interface WatchLine {
+  key: string;
+  text: string;
+  cfg: string;
+}
+/** How a metric is watched (`control/describe.py`): the column label and its lines. */
+export interface WatchSummary {
+  short: string;
+  lines: WatchLine[];
+}
 export interface BootMetric {
   name: string;
   dir: string;
@@ -20,6 +31,67 @@ export interface BootMetric {
   tags: string[];
   interval_seconds: number;
   enabled: boolean;
+  /** newer servers (v0.99): the YAML `description`, the lineage measure, the describer */
+  description?: string | null;
+  measure?: string | null;
+  watch?: WatchSummary;
+}
+
+/** One archived file under `metrics/.history/<m>/` or `incidents/<m>/`. */
+export interface HistoryFileEntry {
+  file: string;
+  name: string;
+  kind: 'version' | 'deleted';
+  modified_at: string | null;
+  bytes: number;
+}
+export interface AutotuneRunEntry {
+  run_id: string | null;
+  created_at: string | null;
+  status: string | null;
+  mode: string | null;
+  scoring_metric: string | null;
+  score: number | null;
+  chosen_detector_type: string | null;
+  chosen_detector_params: Record<string, unknown> | null;
+  error_message: string | null;
+}
+/** The metric page's History tab (`metric_history`). */
+export interface MetricHistoryResponse {
+  metric: string;
+  versions: HistoryFileEntry[];
+  labels: HistoryFileEntry[];
+  autotune: AutotuneRunEntry[];
+  last_run: string | null;
+}
+export interface HistoryFileText {
+  metric: string;
+  file: string;
+  text: string;
+}
+
+/** The incident page's chart (`event_deviation`): each member's gap from expected. */
+export interface DeviationMember {
+  metric: string;
+  role: string;
+  kind: 'anomaly' | 'no_data';
+  start: string;
+  end: string;
+  deviation: number | null;
+  interval_seconds: number;
+  /** [ms, (value − expected) / |expected| | null] */
+  points: Array<[number, number | null]>;
+}
+export interface DeviationResponse {
+  id: string;
+  from: string;
+  to: string;
+  start: string;
+  end: string;
+  open: boolean;
+  members: DeviationMember[];
+  /** ms instants an alert went out for a member */
+  alerts: number[];
 }
 
 export type WindowPreset = '24h' | '7d' | '30d' | '90d' | 'all';

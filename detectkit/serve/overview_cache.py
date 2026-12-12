@@ -147,8 +147,8 @@ class ProjectOverview:
     def refresh_once(self) -> int:
         """One pass over every wanted window; returns how many rows changed."""
         handle = self.handle
-        if handle.internal is None:
-            return 0
+        if not handle.refresh_ready() or handle.internal is None:
+            return 0  # no state yet: this tick's probe is what heals a cold start
         try:
             with handle.lock:
                 activity = handle.internal.get_metric_activity()

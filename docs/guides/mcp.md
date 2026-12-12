@@ -196,7 +196,9 @@ Every timestamp crossing the tool boundary is an ISO-8601 UTC string
 - **No DDL.** It never calls `ensure_tables()`. If the internal `_dtk_*`
   tables don't exist yet (no `dtk run` has ever completed for this project),
   every data tool answers with a clear "no data yet — run `dtk run` first"
-  error instead of creating them or leaking a raw driver error.
+  error instead of creating them or leaking a raw driver error. The server
+  checks again on the next call (at most every 10 seconds), so once the first
+  `dtk run` lands it answers with data — no restart needed.
 - **No pipeline execution.** It never runs load/detect/alert, and it holds
   the `dtk run` pipeline lock at no point — a live `dtk run` and a live
   `dtk mcp` session can coexist without contention (the server serializes its
@@ -234,7 +236,8 @@ argument at call time can't widen that later.
   broken.** A fresh project (or one you haven't run `dtk run` on yet) answers
   every data tool with the friendly error described above. `get_server_info`
   reports `tables_ready: false` so an assistant can check this proactively
-  before calling anything else.
+  before calling anything else; it turns `true` by itself once the tables
+  exist and the server can read them.
 - **No ephemeral/in-memory state to worry about.** Unlike a demo MCP server
   backed by `:memory:` storage, `dtk mcp` reads your project's real,
   persistent `_dtk_*` tables through the same profile `dtk run` uses —

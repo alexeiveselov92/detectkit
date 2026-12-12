@@ -1754,10 +1754,12 @@ parameter/return reference and client setup (Claude Code, Claude Desktop).
 
 #### Behavior
 
-- Table presence is probed once at startup (`tables_ready` in
+- Table presence is probed at startup (`tables_ready` in
   `get_server_info`); on a project with no data yet, every data tool answers
   with a clear "no data yet — run `dtk run` first" error instead of creating
-  schema or leaking a raw driver error.
+  schema or leaking a raw driver error. Until the tables are there the server
+  probes again on use (at most every 10 seconds), so it picks up the first
+  `dtk run` without a restart.
 - One database connection for the whole session, serialized across tool
   calls (the same rationale as `dtk ui`'s `db_lock`) — concurrent calls from
   one client queue rather than race.

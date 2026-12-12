@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.101.1] - 2026-12-12
+
+### Fixed
+
+- **`dtk serve` and `dtk mcp` no longer need a restart after starting before
+  their state could be read.** A server that started while the database was
+  down, before the database user's grant was in place, or before the project's
+  first `dtk run` answered "no data yet" until it was restarted, while
+  `/health` stayed green. It now checks the `_dtk_*` tables again on the next
+  request that needs them, at most every 10 seconds, and with
+  `--overview-refresh` on every warm-up tick, so it starts answering with data
+  by itself. A local DuckDB state file that didn't exist yet is reopened the
+  same way. Once readable, a project stays ready: a later outage is a query
+  error, not "no data yet".
+- **`/health` reports `tables_ready` per project**, the last known answer (it
+  still touches no database and still answers `200`), so a deployment can see a
+  project that can't read its state yet.
+
 ## [0.101.0] - 2026-12-12
 
 ### Changed

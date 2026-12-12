@@ -7,9 +7,10 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.100.0** on PyPI (2026-12-12) and as the image
-  `ghcr.io/alexeiveselov92/detectkit:0.100.0`. **v0.101.0** (faster `autoreg` + clamp)
-  is on `perf/autoreg-clamp`. Each tag went on a green `main`
+- **Released: v0.101.0** on PyPI (2026-12-12) and as the image
+  `ghcr.io/alexeiveselov92/detectkit:0.101.0`. **v0.101.1** (a server that started
+  before its state was readable heals without a restart) is on
+  `fix/serve-reprobe-tables`. Each tag went on a green `main`
   (merge → main CI green → tag → publish → PyPI).
 - **RFC 0004 (web redesign) is fully shipped** (v0.95.0–v0.99.0). **RFC 0001** is shipped
   through phase 4 (phase 5, own runs, deferred). **RFC 0002** and **RFC 0003** are shipped.
@@ -18,7 +19,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 - Everything since 0.68.0 is opt-in or read-only. No `detector_id` and no existing
   `alert_config_id` changed.
 
-## What shipped recently (v0.95.0 – v0.100.0)
+## What shipped recently (v0.95.0 – v0.101.0)
 
 - **v0.95.0 · light and dark themes** (#226, RFC 0004 phase 1): one token file
   (`website/src/styles/tokens.css`) for `dtk ui`, `dtk tune`, reports and their
@@ -36,6 +37,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 - **v0.100.0 · `dtk init-claude` removed** (RFC 0005 phase 3): a hidden stub prints the
   `dtk mcp` pointer and the files safe to delete, exits 2, writes nothing.
+- **v0.101.0 · faster `autoreg` and clamp** (#235): batched `autoreg`, point-by-point
+  stepping after a clamp flag; bit-identical; `search` autotune 30.3 s → 20.2 s.
 
 ## This session
 
@@ -46,10 +49,13 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   The site deployed on merge.
 - RFC 0005 phase 3 → v0.100.0: renderer, packaged `CLAUDE.md` section and their tests
   deleted; `INIT_CLAUDE_REMOVED` stub in `cli/main.py`; docs and rules say "removed".
-- v0.101.0 (`perf/autoreg-clamp`): batched `autoreg` (`_autoreg_fast.py`) and
-  point-by-point stepping after a clamp in all three batched paths (`_score_point`,
-  `_baseline_point`). Bit-identical; `search` autotune 30.3 s → 20.2 s. Numbers in
-  `benchmarks/README.md` ("Detection speed, part 2"); new `benchmarks/autotune_speed.py`.
+- Shipped v0.101.0 (#235): batched `autoreg` (`_autoreg_fast.py`) and point-by-point
+  stepping after a clamp. Numbers in `benchmarks/README.md` ("Detection speed, part 2").
+- v0.101.1 (`fix/serve-reprobe-tables`), found while preparing a real `dtk serve`
+  deployment: a handle opened before its `_dtk_*` tables were readable answered "no
+  data yet" until a restart while `/health` stayed green. `ProjectHandle.refresh_ready()`
+  now re-probes on use (throttled to 10 s, `reopen` rebuilds a missing manager), the
+  overview warm-up probes each tick, and `/health` reports `tables_ready` per project.
 
 ## How it was verified
 
@@ -61,7 +67,9 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 - **v0.100.0:** 2250 unit tests, ruff/black clean; the stub exits 2 and creates nothing.
 - **v0.101.0:** 2301 unit tests (parity: dense clamp flags, 30 autoreg configs, edge
   series, a singular block); 132 configs byte-equal to v0.100.0's output; the same
-  autotune winner and score.
+  autotune winner and score; main CI green before the tag; 0.101.0 on PyPI.
+- **v0.101.1:** 2307 unit tests, including a `dtk serve` end-to-end test that starts
+  before its DuckDB state exists, answers "no data yet", then data, with no restart.
 - **Not verified on real state:** events, learned links, the lint, grouping, incidents,
   detector scope and the new metric/incident pages never ran on production state or in a
   real Slack / Mattermost. "Add to the family" was checked by tests only.
@@ -71,7 +79,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 | Workstream | Status | Where |
 |---|---|---|
 | Real-data check: events, links, lint, grouping, scope, the new pages on prod state | Waits on the author | private STATE |
-| A real `dtk serve` deployment behind a proxy | Waits on the author | `docs/guides/hosted-platform.md` |
+| A real `dtk serve` deployment behind the company gateway | Handed to DevOps (prepared in the config repo) | private STATE |
 | Moving production state behind the gateway (no state copy; reprocess with `--steps load,detect`) | Waits on the author | private STATE |
 
 ## The next step

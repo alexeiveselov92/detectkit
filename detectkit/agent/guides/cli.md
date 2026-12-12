@@ -484,7 +484,10 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
 - The state database must be served (ClickHouse, PostgreSQL, MySQL/MariaDB,
   MotherDuck). A local DuckDB or SQLite file is refused unless `--allow-local-state` is
   passed (local trial only).
-- `GET /health` takes no auth and touches no database.
+- `GET /health` takes no auth and touches no database; its `tables_ready` map says,
+  per project, whether the state could be read at the last check. A project started
+  before its state was readable checks again on use (at most every 10 s) and heals
+  without a restart.
 - With `--enable-writes`, each write tool is also a `POST` under `/api/v1`
   (`…/jobs/run`, `…/unlock/preview` → `…/unlock`, `…/metrics/{m}/proposals`, …) with
   a JSON body. The roles, confirmation tokens and audit are the same as over MCP.

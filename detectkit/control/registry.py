@@ -66,7 +66,7 @@ class ProjectRegistry:
                 {
                     "name": handle.name,
                     "metric_count": len(handle.metric_names),
-                    "tables_ready": handle.tables_ready,
+                    "tables_ready": handle.refresh_ready(),
                     "backend_type": profile.type if profile is not None else None,
                     "selector": handle.selector,
                 }

@@ -275,3 +275,31 @@ def test_serve_modules_import_without_the_sdk() -> None:
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=120
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_a_project_opened_before_its_state_heals_without_a_restart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Started before the first `dtk run`: "no data yet", then data — same process."""
+    from detectkit.config.profile import ProfilesConfig
+    from detectkit.control.project import ProjectHandle
+    from detectkit.database.internal_tables import InternalTablesManager
+
+    monkeypatch.setattr(ProjectHandle, "PROBE_INTERVAL_SECONDS", 0.0)
+    state = tmp_path / "a" / "state.duckdb"
+    root = _write_project(tmp_path / "a", "alpha", state_path=str(state))
+    with _client(_settings(root)) as client:
+        assert client.get("/health").json()["tables_ready"] == {"alpha": False}
+        cold = _call(client, "query_datapoints", {"metric": "orders"})["result"]
+        assert cold["isError"] is True and "no restart is needed" in cold["content"][0]["text"]
+
+        profile = ProfilesConfig.from_yaml(root / "profiles.yml").get_profile(None)
+        writer = profile.create_manager()
+        InternalTablesManager(writer).ensure_tables()  # what the first `dtk run` does
+        writer.close()
+
+        info = _call(client, "get_server_info")["result"]["structuredContent"]
+        assert info["tables_ready"] is True
+        warm = _call(client, "query_datapoints", {"metric": "orders"})["result"]
+        assert warm["isError"] is False
+        assert client.get("/health").json()["tables_ready"] == {"alpha": True}

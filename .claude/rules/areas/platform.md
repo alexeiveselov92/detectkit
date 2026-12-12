@@ -149,7 +149,13 @@ third over the same calls. The pipeline never imports it
   **read-only** handle (no `ensure_tables`, `create_manager(ensure_locations=False)`,
   relative DuckDB paths resolved against the root, a missing DuckDB state file
   degraded to `internal=None`); `dtk ui` instead wraps the read-write manager its
-  command opened.
+  command opened. **Readiness heals (v0.101.1):** until `tables_ready`,
+  `refresh_ready()` re-probes on use, throttled to `PROBE_INTERVAL_SECONDS` (10)
+  by the handle's `clock`, under `handle.lock` (no caller holds it while asking
+  for the manager), rebuilding a missing manager through `reopen` (set by
+  `load_project`). `require_internal`, `get_server_info`, `list_projects`, the
+  derived-lint helpers and the overview warm-up all go through it; once ready a
+  handle never flips back. `/health` reports the cached flags, never a probe.
 - **Queries** (`queries.py`) come in two families: the agent-facing reads
   (`list_metrics` … `get_server_info`, ISO-8601 timestamps and JSON-safe numbers
   via `serialize.py`, scope-checked through `require_metric`) and the cockpit

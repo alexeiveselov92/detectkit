@@ -901,7 +901,7 @@ def lint_project_derived(
 
 def _derived_for(project: ProjectHandle, name: str) -> list[dict[str, Any]]:
     """*name*'s "looks derived" flags over the last 30 days (``[]`` without state)."""
-    if project.internal is None or not project.tables_ready:
+    if not project.refresh_ready():
         return []
     out = []
     for pair in lint_project_derived(project, "30d", only=name)["pairs"]:
@@ -976,7 +976,7 @@ def get_server_info(project: ProjectHandle) -> dict[str, Any]:
         "backend_type": profile.type if profile is not None else None,
         "selector": project.selector,
         "metric_count": len(project.metric_names),
-        "tables_ready": project.tables_ready,
+        "tables_ready": project.refresh_ready(),
         "read_only": True,
     }
 

@@ -87,7 +87,7 @@ def _learned(project: ProjectHandle) -> list[dict[str, Any]]:
 def _looks_derived(project: ProjectHandle) -> list[dict[str, Any]]:
     from detectkit.control.queries import lint_project_derived  # noqa: PLC0415
 
-    if project.internal is None or not project.tables_ready:
+    if not project.refresh_ready():
         return []
     pairs = lint_project_derived(project, "30d")["pairs"]
     return [

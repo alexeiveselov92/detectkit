@@ -90,6 +90,71 @@ def test_handle_lookup_scope_and_not_ready(tmp_path: Path) -> None:
         project.require_internal()
 
 
+class _Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_a_not_ready_handle_probes_again_after_the_interval(tmp_path, monkeypatch) -> None:
+    probes: list[object] = []
+    answers = iter([False, True])
+
+    def probe(internal: object) -> bool:
+        probes.append(internal)
+        return next(answers)
+
+    monkeypatch.setattr("detectkit.control.project.tables_ready", probe)
+    project = _project(tmp_path, ["orders"])
+    clock = _Clock()
+    project.internal, project.clock = object(), clock  # type: ignore[assignment]
+
+    with pytest.raises(NotReadyError, match="no restart is needed"):
+        project.require_internal()  # probe 1: still missing
+    with pytest.raises(NotReadyError):
+        project.require_internal()  # inside the interval: no probe
+    assert len(probes) == 1
+
+    clock.now += ProjectHandle.PROBE_INTERVAL_SECONDS
+    assert project.require_internal() is project.internal  # probe 2: there now
+    assert project.tables_ready is True
+    clock.now += 3600
+    project.require_internal()
+    assert len(probes) == 2  # ready stays ready: no more probes
+
+
+def test_a_handle_without_a_manager_reopens_it(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("detectkit.control.project.tables_ready", lambda _internal: True)
+    manager = object()
+    attempts: list[int] = []
+
+    def reopen() -> object:
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise OSError("state file does not exist")
+        return manager
+
+    project = _project(tmp_path, ["orders"])
+    clock = _Clock()
+    project.reopen, project.clock = reopen, clock  # type: ignore[assignment]
+    assert project.refresh_ready() is False
+    with pytest.raises(NotReadyError, match="not reachable"):
+        project.require_internal()
+    clock.now += ProjectHandle.PROBE_INTERVAL_SECONDS
+    assert project.require_internal() is manager
+    assert len(attempts) == 2
+
+
+def test_server_info_reports_a_healed_handle(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("detectkit.control.project.tables_ready", lambda _internal: True)
+    project = _project(tmp_path, ["orders"])
+    project.internal = object()  # type: ignore[assignment]
+    project.profiles_config = None
+    assert queries.get_server_info(project)["tables_ready"] is True
+
+
 def test_replace_metrics_swaps_the_list(tmp_path: Path) -> None:
     project = _project(tmp_path, ["orders", "signups"])
     project.replace_metrics(project.metrics[1:])

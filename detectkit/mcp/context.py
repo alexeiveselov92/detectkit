@@ -13,9 +13,11 @@ read by every tool call for the life of the process. Two read-only-specific
 deviations from that build order:
 
 - **No** ``internal_manager.ensure_tables()`` call — a read-only server must
-  never create schema/DDL. Table presence is probed once
-  (:data:`McpContext.tables_ready`) so tools can fail with a clear "no data
-  yet" message instead of a raw driver error. The database manager itself is
+  never create schema/DDL. Table presence is probed at
+  start (:data:`McpContext.tables_ready`) and again on use until the tables are
+  there (``ProjectHandle.refresh_ready``), so tools fail with a clear "no data
+  yet" message instead of a raw driver error, and pick up the first ``dtk run``
+  without a restart. The database manager itself is
   built with ``ensure_locations=False`` (:meth:`ProfileConfig.create_manager`)
   so even *connecting* can't create a database/schema — every backend
   constructor otherwise does that as a side effect. For a file-backed DuckDB

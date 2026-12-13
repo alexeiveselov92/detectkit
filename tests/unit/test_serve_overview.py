@@ -201,3 +201,14 @@ def test_the_refresh_setting_is_validated(tmp_path: Path) -> None:
 
     with pytest.raises(ServeError, match="overview-refresh"):
         ServeSettings(projects=(tmp_path,), token=TOKEN, overview_refresh=0.5)
+
+
+def test_the_warm_up_heals_a_cold_start_with_no_traffic(tmp_path: Path) -> None:
+    """A pod nobody has asked anything yet still finds its tables on the next tick."""
+    handle, _internal = _project(tmp_path)
+    handle.tables_ready = False  # opened before the grant / the first `dtk run`
+    clock = _Clock()
+    handle.clock = clock
+    ov = _overview(handle, clock)
+    assert ov.refresh_once() == 2  # the tick's probe found the tables, then built
+    assert handle.tables_ready is True

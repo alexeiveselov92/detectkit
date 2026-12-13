@@ -501,10 +501,21 @@ are no pull requests in this mode, so `list_proposals` is always empty.
 and the project names, for liveness and readiness probes:
 
 ```json
-{"status": "ok", "version": "0.73.0", "projects": ["monitoring"], "writes": false}
+{"status": "ok", "version": "0.101.1", "projects": ["monitoring"], "writes": false,
+ "tables_ready": {"monitoring": true}}
 ```
 
-The container image's `HEALTHCHECK` uses it.
+The container image's `HEALTHCHECK` uses it. It answers `200` whatever
+`tables_ready` says: a project without readable state yet is a working server
+that answers "no data yet", not a broken one.
+
+`tables_ready` is the last known answer, never a fresh probe. A project that
+started before its state could be read — no `dtk run` yet, the database down,
+the database user's grant not yet in place — is probed again on the next
+request that needs it (at most every 10 seconds) and, with
+`--overview-refresh`, on every warm-up tick, so it starts answering with data
+by itself. No restart is needed. Watch `tables_ready` turn `true` here after
+fixing access.
 
 ## Settings
 

@@ -205,10 +205,19 @@ class TestGetMetricStatus:
         with pytest.raises(McpProjectError):
             tools.get_metric_status(project, "api_errors", "bogus")
 
-    def test_no_data_yet_raises_friendly_error(self, project: McpContext) -> None:
+    def test_no_data_yet_raises_friendly_error(
+        self, project: McpContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("detectkit.control.project.tables_ready", lambda _internal: False)
         project.tables_ready = False
         with pytest.raises(McpProjectError, match="dtk run"):
             tools.get_metric_status(project, "api_errors", "all")
+
+    def test_a_cold_start_heals_without_a_restart(self, project: McpContext) -> None:
+        project.tables_ready = False  # e.g. started before the grant was in place
+        result = tools.get_metric_status(project, "api_errors", "all")
+        assert result["name"] == "api_errors"
+        assert project.tables_ready is True
 
 
 class TestGetProjectStatus:

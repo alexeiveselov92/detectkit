@@ -93,6 +93,10 @@ class _Gate:
                     "version": __version__,
                     "projects": self._registry.names,
                     "writes": self._writes,
+                    # The last known answer, never a probe: /health touches no DB.
+                    "tables_ready": {
+                        name: self._registry.get(name).tables_ready for name in self._registry.names
+                    },
                 },
             )
             return

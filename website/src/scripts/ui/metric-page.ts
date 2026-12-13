@@ -24,6 +24,7 @@ import {
   fetchHistoryFile,
   fetchMetricText,
   fetchRelated,
+  fetchReportEvents,
   fetchReportPayload,
   fetchTunePayload,
   fetchAlertGroups,
@@ -32,7 +33,7 @@ import { relatedHtml } from './detail';
 import { esc, fmtAgo, fmtPct, fmtPerWeek, fmtStamp } from './format';
 import { buildIncidentsView, newIncidentsState } from './incidents';
 import { buildReadOnlyMetricForm } from './metric-form';
-import { bounds, isLive, windowText, type TimeRange } from './range';
+import { bounds, isLive, readableSeconds, windowText, type TimeRange } from './range';
 import { statusCell } from './table';
 import type {
   BootMetric,
@@ -310,11 +311,20 @@ export function buildMetricPage(deps: MetricPageDeps): MetricPageHandle {
             const live = isLive(deps.range()) && b >= lastT - payload.interval_seconds * 1500;
             deps.onRange(
               live
-                ? { kind: 'last', seconds: Math.max(60, Math.round((Date.now() - a) / 1000)) }
+                ? { kind: 'last', seconds: readableSeconds((Date.now() - a) / 1000) }
                 : { kind: 'abs', start: Math.round(a), end: Math.round(b) },
             );
           },
         });
+        // the "part of anomaly events" line scans the whole project: it follows the chart
+        const shown = report;
+        const { start: pStart, end: pEnd } = payload.period;
+        fetchReportEvents(name, windowText(wide))
+          .then((events) => {
+            if (gen !== chartGen || report !== shown || !shown) return;
+            shown.setEvents(events.filter((e) => e.end >= pStart && e.start <= pEnd));
+          })
+          .catch(() => undefined);
         const cap = document.createElement('p');
         cap.className = 'dtk-mp-cap';
         cap.textContent =

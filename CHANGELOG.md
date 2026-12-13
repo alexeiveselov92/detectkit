@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.103.0] - 2026-12-13
+
+### Changed
+
+- **A metric page opens in about a second.** Its chart no longer waits for the "part
+  of anomaly events" line, which scans the whole project: the page draws the chart
+  and fetches that line afterwards (`report-payload?events=false` and the new
+  `GET /api/v1/…/metrics/{m}/report-events`; `dtk ui`: `/api/report/<m>?events=0`,
+  `/api/report-events/<m>`). The default payload still carries the events. On a
+  remote ClickHouse state of 14 metrics the chart went from about 5 s to under 1 s.
+- **The project's events scan is reused for a minute** (per window, until a metric's
+  config changes), so going from metric to metric, or back to Incidents, doesn't
+  rescan the project.
+- **The related strip reads every series in one query.** Its "looks derived" check
+  compares 30 days of every metric; that read is now batched and kept for five
+  minutes: 5.6 s → 1.3 s the first time, 0.4 s after.
+- **Settings open without waiting for the database.** Reading a metric's YAML no
+  longer queues behind a long database read; metric files are now written
+  atomically (a temporary file, then one rename), so a read never sees half a file.
+
+### Fixed
+
+- **A zoomed range reads in days, not minutes.** Zooming the chart while live set
+  ranges like "Last 60474 minutes"; the length is now rounded to whole days from two
+  days and whole hours from two hours, and an odd length typed by hand reads as
+  "~42 days".
+
 ## [0.102.0] - 2026-12-13
 
 ### Changed

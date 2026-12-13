@@ -24,6 +24,8 @@ the handle's lock (the manager holds one connection).
 from __future__ import annotations
 
 import json
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -682,7 +684,11 @@ def _event_episodes(
 
 
 def _batched_window_reads(
-    internal: Any, configs: list[Any], window: str, now: datetime
+    internal: Any,
+    configs: list[Any],
+    window: str,
+    now: datetime,
+    with_detections: bool = True,
 ) -> dict[str, tuple[datetime, datetime, dict[str, Any], list[dict[str, Any]]]] | None:
     """Every metric's window datapoints and detections in three queries, not 2-3 per metric.
 
@@ -692,13 +698,23 @@ def _batched_window_reads(
     detection rows)}``, a metric with no datapoints left out. On a remote state
     database the per-metric round trips were most of an incidents page's wait.
     ``None`` for ``all`` (each metric's own lookback) or a single metric: the caller
-    then reads per metric.
+    then reads per metric. ``with_detections=False`` skips the detections read (the
+    rows come back empty), for a read that needs only the values.
     """
     from detectkit.control.overview import _configured_detector_ids  # noqa: PLC0415
 
     parsed = parse_window(window, now)
     if parsed.start is None or len(configs) < 2:
         return None
+    if not all(
+        hasattr(internal, attr)
+        for attr in (
+            "get_last_datapoint_timestamps",
+            "load_datapoint_values",
+            "load_detections_many",
+        )
+    ):
+        return None  # a manager without the batched reads (a test stub): per metric
     start = parsed.start
     lasts = internal.get_last_datapoint_timestamps([c.name for c in configs])
     spans: dict[str, tuple[datetime, datetime]] = {}
@@ -712,7 +728,11 @@ def _batched_window_reads(
         return {}
     names = list(spans)
     upper = max(to_exclusive for _end, to_exclusive in spans.values())
-    ids_of = {c.name: _configured_detector_ids(c) for c in configs if c.name in spans}
+    ids_of = (
+        {c.name: _configured_detector_ids(c) for c in configs if c.name in spans}
+        if with_detections
+        else {name: [] for name in spans}
+    )
     # One id list for the whole read, unless some metric's ids can't be derived
     # (then that metric reads every id, like the per-metric fallback).
     union = (
@@ -721,7 +741,9 @@ def _batched_window_reads(
         else sorted({i for v in ids_of.values() for i in v})
     )
     points = internal.load_datapoint_values(names, start, upper)
-    detections = internal.load_detections_many(names, union, start, upper)
+    detections = (
+        internal.load_detections_many(names, union, start, upper) if with_detections else {}
+    )
     out: dict[str, tuple[datetime, datetime, dict[str, Any], list[dict[str, Any]]]] = {}
     for name, (end, to_exclusive) in spans.items():
         dp = points[name]
@@ -741,7 +763,49 @@ def _batched_window_reads(
     return out
 
 
+# The project-wide events scan behind the Incidents page and every metric page's
+# "part of anomaly events" line, kept briefly so clicking from metric to metric
+# doesn't rescan the project each time. Keyed by the handle, the metric configs
+# (a saved edit replaces the config object), the window and the selector.
+_EVENTS_TTL_SECONDS = 60.0
+_EVENTS_CACHE_MAX = 32
+_events_cache: dict[tuple[Any, ...], tuple[float, tuple[list[Any], int]]] = {}
+_events_cache_lock = threading.Lock()
+
+
 def _anomaly_events(project: ProjectHandle, window: str, selector: str) -> tuple[list[Any], int]:
+    key = (
+        id(project),
+        tuple(id(config) for _p, config in project.metrics),
+        window,
+        selector,
+    )
+    now = time.monotonic()
+    with _events_cache_lock:
+        hit = _events_cache.get(key)
+        if hit is not None and now - hit[0] < _EVENTS_TTL_SECONDS:
+            return hit[1]
+    result = _scan_anomaly_events(project, window, selector)
+    with _events_cache_lock:
+        if len(_events_cache) >= _EVENTS_CACHE_MAX:
+            for stale in sorted(_events_cache, key=lambda k: _events_cache[k][0])[
+                : len(_events_cache) - _EVENTS_CACHE_MAX + 1
+            ]:
+                del _events_cache[stale]
+        _events_cache[key] = (now, result)
+    return result
+
+
+def clear_events_cache() -> None:
+    """Forget every cached events scan (tests; a forced refresh)."""
+    with _events_cache_lock:
+        _events_cache.clear()
+        _series_cache.clear()
+
+
+def _scan_anomaly_events(
+    project: ProjectHandle, window: str, selector: str
+) -> tuple[list[Any], int]:
     from detectkit.config.lineage import structural_relations  # noqa: PLC0415
     from detectkit.control.events import build_events  # noqa: PLC0415
     from detectkit.control.relations import relation_pairs, scope_peers  # noqa: PLC0415
@@ -915,8 +979,7 @@ def lint_project_derived(
     naming a metric the project doesn't define.
     """
     from detectkit.config.lineage import structural_relations  # noqa: PLC0415
-    from detectkit.control.derived import Series, lint_derived  # noqa: PLC0415
-    from detectkit.control.overview import _resolve_metric_window  # noqa: PLC0415
+    from detectkit.control.derived import lint_derived  # noqa: PLC0415
     from detectkit.control.relations import scope_peers  # noqa: PLC0415
 
     internal = project.require_internal()
@@ -938,18 +1001,8 @@ def lint_project_derived(
     }
     correlation = project.project_config.correlation
     confirmed = correlation.independent_pairs()
-    now = now_utc_naive()
-    series: dict[str, Series] = {}
-    for config in wanted:
-        interval = config.get_interval().seconds
-        with project.lock:
-            start, end = _resolve_metric_window(internal, config.name, interval, window, now)
-            if start is None or end is None:
-                continue
-            dp = internal.load_datapoints(config.name, start, end + timedelta(seconds=interval))
-        ts = np.asarray(dp["timestamp"]).astype("datetime64[s]").astype(np.int64)
-        values = np.array([num_or_none(v) for v in dp["value"]], dtype=float)
-        series[config.name] = Series(ts=ts, values=values, interval=interval)
+    loaded = _derived_series(project, internal, wanted, window)
+    series = {c.name: loaded[c.name] for c in wanted if c.name in loaded}
     pairs, compared = lint_derived(
         series,
         lambda a, b: frozenset({a, b}) in family
@@ -964,6 +1017,59 @@ def lint_project_derived(
         "pairs_compared": compared,
         "stale_confirmations": stale,
     }
+
+
+_SERIES_TTL_SECONDS = 300.0
+_series_cache: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
+
+
+def _derived_series(
+    project: ProjectHandle, internal: Any, configs: list[Any], window: str
+) -> dict[str, Any]:
+    """Each metric's stored values over *window* as lint ``Series``, cached a few minutes.
+
+    The lint compares long windows (30 days for every metric page's related strip), so
+    the read is batched (:func:`_batched_window_reads`, values only) and kept for
+    :data:`_SERIES_TTL_SECONDS`: opening metric after metric reuses it.
+    """
+    from detectkit.control.derived import Series  # noqa: PLC0415
+    from detectkit.control.overview import _resolve_metric_window  # noqa: PLC0415
+
+    key = (id(project), tuple(sorted((c.name, id(c)) for c in configs)), window)
+    stamp = time.monotonic()
+    with _events_cache_lock:
+        hit = _series_cache.get(key)
+        if hit is not None and stamp - hit[0] < _SERIES_TTL_SECONDS:
+            return hit[1]
+    now = now_utc_naive()
+    reads: dict[str, tuple[Any, Any, dict[str, Any]]] = {}
+    with project.lock:
+        batched = _batched_window_reads(internal, configs, window, now, with_detections=False)
+        if batched is not None:
+            reads = {n: (s, e, dp) for n, (s, e, dp, _rows) in batched.items()}
+        else:
+            for config in configs:
+                interval = config.get_interval().seconds
+                start, end = _resolve_metric_window(internal, config.name, interval, window, now)
+                if start is None or end is None:
+                    continue
+                to = end + timedelta(seconds=interval)
+                reads[config.name] = (start, end, internal.load_datapoints(config.name, start, to))
+    out: dict[str, Any] = {}
+    for config in configs:
+        if config.name not in reads:
+            continue
+        dp = reads[config.name][2]
+        ts = np.asarray(dp["timestamp"]).astype("datetime64[s]").astype(np.int64)
+        values = np.array([num_or_none(v) for v in dp["value"]], dtype=float)
+        out[config.name] = Series(ts=ts, values=values, interval=config.get_interval().seconds)
+    with _events_cache_lock:
+        for stale in [
+            k for k, (t, _v) in _series_cache.items() if stamp - t >= _SERIES_TTL_SECONDS
+        ]:
+            del _series_cache[stale]
+        _series_cache[key] = (stamp, out)
+    return out
 
 
 def _derived_for(project: ProjectHandle, name: str) -> list[dict[str, Any]]:
@@ -1151,11 +1257,16 @@ def metric_report_html(project: ProjectHandle, name: str, window: str) -> str:
     return render_report_html(metric_report_payload(project, name, window))
 
 
-def metric_report_payload(project: ProjectHandle, name: str, window: str) -> dict[str, Any]:
+def metric_report_payload(
+    project: ProjectHandle, name: str, window: str, events: bool = True
+) -> dict[str, Any]:
     """The report's data as JSON: what the metric page's chart mounts (RFC 0004).
 
     The same payload :func:`metric_report_html` inlines, so the page's chart and the
-    ``dtk run --report`` file are one renderer over one builder.
+    ``dtk run --report`` file are one renderer over one builder. ``events=False``
+    leaves out the "part of anomaly events" line, which scans the whole project: the
+    metric page draws the chart first and asks :func:`metric_report_events_payload`
+    for that line afterwards.
     """
     _path, config = _find_or_404(project, name)
     start, end = report_window(window)
@@ -1171,7 +1282,7 @@ def metric_report_payload(project: ProjectHandle, name: str, window: str) -> dic
             project_loading_delay=project.project_config.loading_delay,
         )
     period = payload.get("period") or {}
-    if period.get("end"):
+    if events and period.get("end"):
         try:
             events = metric_report_events(project, name, window)
         except Exception:  # noqa: BLE001 - the report never fails over its events line
@@ -1181,6 +1292,20 @@ def metric_report_payload(project: ProjectHandle, name: str, window: str) -> dic
             payload["events"] = events
     # JSON-safe for every door (NaN → null, numpy → plain): the report's own serializer
     return json.loads(json_dumps_sorted(payload))
+
+
+def metric_report_events_payload(project: ProjectHandle, name: str, window: str) -> dict[str, Any]:
+    """``{"events": [...]}``: the report's "part of anomaly events" line on its own.
+
+    What :func:`metric_report_payload` adds as ``events`` (ms epoch, newest first),
+    for a page that drew the chart without it; the page keeps the ones inside the
+    period it shows. Never fails over a scan error: no line is an empty list.
+    """
+    _find_or_404(project, name)
+    try:
+        return {"events": metric_report_events(project, name, window)}
+    except Exception:  # noqa: BLE001 - the line is never worth an error
+        return {"events": []}
 
 
 def metric_history(project: ProjectHandle, name: str) -> dict[str, Any]:
@@ -1367,9 +1492,10 @@ def event_deviation(project: ProjectHandle, event_id: str, window: str = "7d") -
 def metric_source(project: ProjectHandle, name: str) -> dict[str, Any]:
     """The raw YAML text of one metric's file, for the editor, plus its Builder seed.
 
-    Read under the handle's lock like the metric-file actions: an update
-    overwrites the same file in place (truncate-and-write), so an unserialized
-    read could return a torn file. ``digest`` is the optimistic-concurrency token
+    Read without the handle's lock: every metric-file write replaces the file
+    atomically (``metric_io.write_text_atomic``), so a read sees the old text or the
+    new one, and it never waits behind a long database read. ``digest`` is the
+    optimistic-concurrency token
     the editor echoes back on save. ``data`` / ``parse_error`` seed the Builder
     tab: a live metric normally validates (``data`` = its parsed mapping); a
     file hand-edited into a broken state gets ``data: None`` plus the message,
@@ -1377,10 +1503,9 @@ def metric_source(project: ProjectHandle, name: str) -> dict[str, Any]:
     """
     from detectkit.control.drafts import parse_metric_source
 
-    with project.lock:
-        entry = _find_or_404(project, name)
-        mpath = project.abs_path(entry[0])
-        text = mpath.read_text(encoding="utf-8")
+    entry = _find_or_404(project, name)
+    mpath = project.abs_path(entry[0])
+    text = mpath.read_text(encoding="utf-8")
     dir_str, file_str = resolve_metric_location(
         mpath, project.project_root, project.project_root / "metrics"
     )

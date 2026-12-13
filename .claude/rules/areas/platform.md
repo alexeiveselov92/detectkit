@@ -164,6 +164,10 @@ third over the same calls. The pipeline never imports it
   line. A DuckDB/SQLite state file that doesn't exist yet is still "no data yet"
   (`reopen` re-raises it as `FileNotFoundError`). `/health` never carries the text
   (it takes no auth).
+  **Lock-free YAML reads (v0.103.0):** `metric_source` reads the file without
+  `handle.lock`; every metric-file write (`metric_files` create/update, `dtk tune`
+  Apply) goes through `metric_io.write_text_atomic` (hidden temp file + `os.replace`),
+  so Settings never queue behind a long database read.
 - **Queries** (`queries.py`) come in two families: the agent-facing reads
   (`list_metrics` … `get_server_info`, ISO-8601 timestamps and JSON-safe numbers
   via `serialize.py`, scope-checked through `require_metric`) and the cockpit

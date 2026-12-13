@@ -25,7 +25,12 @@ from typing import Any
 import yaml
 
 from detectkit.config.metric_config import MetricConfig
-from detectkit.config.metric_io import archive_metric_text, metric_stamp, unwrap_metric_mapping
+from detectkit.config.metric_io import (
+    archive_metric_text,
+    metric_stamp,
+    unwrap_metric_mapping,
+    write_text_atomic,
+)
 from detectkit.detectors.factory import DetectorFactory
 
 # The detector types the interactive tuner can emit: the windowed statistical
@@ -309,7 +314,7 @@ def apply_tuned_config(
     new_text = (
         f"{_header(metric_name, archive_rel, stamp, updated_types, preserved_types)}\n{yaml_body}"
     )
-    original_path.write_text(new_text, encoding="utf-8")
+    write_text_atomic(original_path, new_text)
 
     return AppliedConfig(
         metric=metric_name,

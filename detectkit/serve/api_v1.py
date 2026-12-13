@@ -25,7 +25,8 @@ the web is multi-project — and ``GET /api/v1/projects`` lists them.
     GET /api/v1/projects/{p}/events                        list_anomaly_events
     GET /api/v1/projects/{p}/events/{id}                   get_anomaly_event
     GET /api/v1/projects/{p}/events/{id}/deviation         event_deviation (the incident chart)
-    GET /api/v1/projects/{p}/metrics/{m}/report-payload    the report's data (the metric page chart)
+    GET /api/v1/projects/{p}/metrics/{m}/report-payload    the report's data (the metric page chart; ?events=false skips the events line)
+    GET /api/v1/projects/{p}/metrics/{m}/report-events     that events line on its own
     GET /api/v1/projects/{p}/metrics/{m}/history           archived versions, labels, autotune runs
     GET /api/v1/projects/{p}/metrics/{m}/history-file      one archived file's text (?file=)
     GET /api/v1/projects/{p}/alert-groups                  list_alert_groups
@@ -156,8 +157,13 @@ def _metric_routes() -> list[_Route]:
         # The metric page (RFC 0004): the report's data for the mounted chart, and History.
         _Route(
             (*base, "report-payload"),
+            (("window", "str", "7d"), ("events", "bool", True)),
+            lambda h, a, p: q.metric_report_payload(h, a["metric"], p["window"], p["events"]),
+        ),
+        _Route(
+            (*base, "report-events"),
             (("window", "str", "7d"),),
-            lambda h, a, p: q.metric_report_payload(h, a["metric"], p["window"]),
+            lambda h, a, p: q.metric_report_events_payload(h, a["metric"], p["window"]),
         ),
         _Route((*base, "history"), (), lambda h, a, p: q.metric_history(h, a["metric"])),
         _Route(

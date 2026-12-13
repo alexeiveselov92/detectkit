@@ -93,6 +93,12 @@ validates every metric and prints the families. Exit 0 / 1 / 2.
   metric; the answer is identical (test-locked against the per-metric path). On a remote
   ClickHouse state of 14 metrics: 6.2 s → 1.7 s for 7 days, 7.6 s → 3.4 s for 21 days.
   `all` (a per-metric lookback) and a single metric keep the per-metric path.
+- **Cached (v0.103.0).** `_anomaly_events` keeps each scan 60 s keyed by (handle id,
+  the config objects' ids, window, selector) — an edit replaces a config object, so it
+  misses; `clear_events_cache()` resets it (an autouse fixture in
+  `tests/unit/conftest.py`). The derived lint's series (`_derived_series`, values-only
+  `_batched_window_reads(with_detections=False)`) are kept 300 s. A manager without the
+  batched reads (a test stub) falls back to per-metric reads.
 - **The web view.** `website/src/scripts/ui/incidents.ts` renders the **Incidents**
   place of the `dtk ui` bundle (`?view=incidents`; the old `events` / `groups` names
   map to it). It reads `GET /api/events` + `/api/event/<id>` and joins

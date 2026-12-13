@@ -18,7 +18,9 @@ No imports from the rest of detectkit — safe to use from any layer.
 
 from __future__ import annotations
 
+import os
 import re
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -88,3 +90,20 @@ def archive_metric_text(
         counter += 1
     archive_path.write_text(text, encoding="utf-8")
     return archive_path
+
+
+def write_text_atomic(path: Path, text: str) -> None:
+    """Write *text* to *path* so a reader sees the old file or the new one, never half.
+
+    The text goes to a hidden temporary file beside *path* (metric discovery skips
+    hidden names) that then replaces it in one ``os.replace``; a failure leaves the
+    old file as it was.
+    """
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise

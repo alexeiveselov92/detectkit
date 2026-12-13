@@ -492,6 +492,7 @@ def test_the_batched_project_read_answers_what_the_per_metric_read_does(
         "_batched_window_reads",
         lambda *a, **k: calls.append("batched") or None,
     )
+    queries.clear_events_cache()
     per_metric = queries.list_anomaly_events(h, window, include_unalerted=True)
     assert calls == ["batched"]
     assert batched == per_metric
@@ -531,3 +532,36 @@ def test_the_batched_read_keeps_each_metrics_own_detector_ids(tmp_path: Path) ->
             DetectorFactory.detector_id_for_config(config.detectors[0])
         }
         assert all(r["timestamp"] <= end for r in rows)
+
+
+def test_the_events_scan_is_reused_until_the_configs_change(tmp_path: Path, monkeypatch) -> None:
+    from detectkit.control import queries
+
+    h = _project(tmp_path)
+    scans: list[str] = []
+    real = queries._scan_anomaly_events
+    monkeypatch.setattr(
+        queries, "_scan_anomaly_events", lambda *a: scans.append(a[1]) or real(*a)
+    )
+    first = queries.list_anomaly_events(h, "all")
+    assert queries.list_anomaly_events(h, "all") == first
+    assert queries.metric_report_events(h, "orders", "all")
+    assert scans == ["all"]
+    queries.list_anomaly_events(h, "2026-01-01T00:00:00Z..now")
+    assert scans == ["all", "2026-01-01T00:00:00Z..now"]
+    # an edited metric replaces its config object: the next read scans again
+    h.metrics_by_name = dict(h.metrics_by_name)
+    name, (path, config) = next(iter(h.metrics_by_name.items()))
+    h.metrics_by_name[name] = (path, config.model_copy())
+    queries.list_anomaly_events(h, "all")
+    assert scans[-1] == "all" and len(scans) == 3
+
+
+def test_the_chart_payload_can_leave_the_events_line_for_later(tmp_path: Path) -> None:
+    from detectkit.control.queries import metric_report_events_payload, metric_report_payload
+
+    h = _project(tmp_path)
+    full = metric_report_payload(h, "orders", "all")
+    bare = metric_report_payload(h, "orders", "all", events=False)
+    assert full["events"] and "events" not in bare
+    assert metric_report_events_payload(h, "orders", "all")["events"] == full["events"]

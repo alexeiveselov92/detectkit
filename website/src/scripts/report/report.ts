@@ -115,6 +115,8 @@ export interface ReportOptions {
 
 export interface ReportHandle {
   setView(start: number, end: number): void;
+  /** Show (or replace) the "part of anomaly events" list: a page that loads it after the chart. */
+  setEvents(events: ReportEvent[]): void;
   destroy(): void;
 }
 
@@ -235,15 +237,22 @@ function render(payload: ReportPayload, mount: HTMLElement, opts: ReportOptions 
   presets.appendChild(zeroLabel);
 
   // --- anomaly events shared with other metrics (dtk ui / dtk serve only) ----
-  if (payload.events && payload.events.length > 0) {
-    root.appendChild(
-      buildEventsList(payload.events, (ev) => {
+  // A slot, so a page that fetches the events after the chart (they scan the whole
+  // project) can fill it in place through the handle's setEvents.
+  const eventsSlot = document.createElement('div');
+  root.appendChild(eventsSlot);
+  const showEvents = (events: ReportEvent[]): void => {
+    eventsSlot.replaceChildren();
+    if (events.length === 0) return;
+    eventsSlot.appendChild(
+      buildEventsList(events, (ev) => {
         const pad = Math.max(6 * payload.interval_seconds * 1000, 0.2 * (ev.end - ev.start));
         chart.setView(ev.start - pad, ev.end + pad);
         presets.querySelectorAll('.dtk-preset').forEach((b) => b.classList.remove('active'));
       }),
     );
-  }
+  };
+  showEvents(payload.events ?? []);
 
   // --- alerts list -----------------------------------------------------------
   root.appendChild(buildAlertsList(payload, (al) => chart.focusAlert(al)));
@@ -264,6 +273,7 @@ function render(payload: ReportPayload, mount: HTMLElement, opts: ReportOptions 
   const offTheme = onThemeChange(() => chart.repaint());
   return {
     setView: (a, b) => chart.setView(a, b),
+    setEvents: (events) => showEvents(events),
     destroy: (): void => {
       abort.abort();
       offTheme();

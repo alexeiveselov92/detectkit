@@ -32,6 +32,7 @@ from detectkit.config.metric_io import (
     archive_metric_text,
     safe_metric_stem,
     unwrap_metric_mapping,
+    write_text_atomic,
 )
 from detectkit.config.validator import discover_metric_files
 from detectkit.detectors.factory import DetectorFactory
@@ -223,7 +224,7 @@ def create_metric_file(*, project_root: Path, text: str, folder: str = "") -> Me
         raise ValueError(f"file already exists: {_rel(path, project_root)}")
     _ensure_unique_name(metrics_dir, config.name, exclude=None)
     target_dir.mkdir(parents=True, exist_ok=True)
-    path.write_text(_normalized(text), encoding="utf-8")
+    write_text_atomic(path, _normalized(text))
     return MetricWrite(path=path, config=config)
 
 
@@ -255,7 +256,7 @@ def update_metric_file(
     _ensure_unique_name(metrics_dir, config.name, exclude=path)
     old_name = _lenient_name_from_text(original_text) or path.stem
     archived = archive_metric_text(project_root, old_name, original_text)
-    path.write_text(_normalized(text), encoding="utf-8")
+    write_text_atomic(path, _normalized(text))
     return MetricWrite(path=path, config=config, archived=archived)
 
 

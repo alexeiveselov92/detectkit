@@ -59,11 +59,24 @@ export function durationText(seconds: number): string {
   return `${Math.max(1, Math.round(seconds / MIN))}min`;
 }
 
-/** "7 days" / "6 hours" / "1 hour" / "90 minutes". */
+/**
+ * A length the chart's zoom produced, rounded to what a person would type: whole days
+ * from two days, whole hours from two hours, else whole minutes ("42 days", never
+ * "60474 minutes").
+ */
+export function readableSeconds(seconds: number): number {
+  if (seconds >= 2 * DAY) return Math.round(seconds / DAY) * DAY;
+  if (seconds >= 2 * HOUR) return Math.round(seconds / HOUR) * HOUR;
+  return Math.max(MIN, Math.round(seconds / MIN) * MIN);
+}
+
+/** "7 days" / "6 hours" / "1 hour" / "90 minutes"; an odd length reads rounded ("~42 days"). */
 export function durationWords(seconds: number): string {
   const unit = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
   if (seconds % DAY === 0 && seconds > DAY) return unit(seconds / DAY, 'day');
   if (seconds % HOUR === 0) return unit(seconds / HOUR, 'hour');
+  if (seconds >= 2 * DAY) return `~${unit(Math.round(seconds / DAY), 'day')}`;
+  if (seconds >= 2 * HOUR) return `~${unit(Math.round(seconds / HOUR), 'hour')}`;
   return unit(Math.max(1, Math.round(seconds / MIN)), 'minute');
 }
 

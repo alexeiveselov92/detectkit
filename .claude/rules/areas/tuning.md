@@ -383,9 +383,12 @@ only extra layer is a data-**generator** toolbar (rhythm / noise / trend / inter
   `.dtk-tune` under `[data-theme='dark']` in its own CSS. The theme toggle
   (`core/theme.ts`) mounts only on an app shell (`<html data-dtk-shell>`), so the
   playground keeps the site's own switch and the bundle never touches the site's
-  `data-theme`. The chart's `--chart-*` tokens are undefined on the site, so
-  `token()` falls back to `--term-bg` / the old dark hexes: the site's chart is
-  unchanged.
+  `data-theme`. The landing's charts define no `--chart-*` tokens, so `token()`
+  falls back to `--term-bg` / the old dark hexes there; the playground sets the
+  light values of `tokens.css` under its light theme, so its chart follows the page
+  like `dtk tune`'s. Below 520 px the cockpit's mode buttons share one row
+  (`tune/style.ts`) and the playground's slim header keeps only the logo, the
+  theme switch and Get started.
 
 The "playground can't drift from the product" property is then made hard by the
 `website` CI job (see the contributing rule): it runs the parity checks (the TS

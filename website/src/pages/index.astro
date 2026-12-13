@@ -14,10 +14,12 @@ const startHref = '/getting-started/installation/';
 
 // ---- live social proof, fetched at build time. No fake fallbacks: if a source
 // is unreachable the stat is simply omitted, so the hero never shows a made-up
-// number. Re-fetched on every build/deploy. The PyPI figure is pypistats'
-// trailing-30-day download count (mirror-excluded) — raw PyPI *downloads*
-// (CI/bots included, as with every download badge), not distinct installs, so
-// it's labelled "downloads/mo" and links to the source for verification. ----
+// number. Re-fetched on every build/deploy. The PyPI figure counts only the
+// last 30 days' downloads whose installer reported an operating system
+// (pypistats' `system` breakdown minus its `null` row). Raw PyPI downloads are
+// mostly scanners and mirrors fetching every release with no OS in their user
+// agent — about nine in ten for this package — so the honest number is the
+// pip/uv installs. CI runs still count; it links to the source. ----
 const fmtCompact = (n: unknown): string | null => {
   if (typeof n !== 'number' || !isFinite(n) || n < 0) return null;
   if (n < 1000) return String(n);
@@ -36,9 +38,19 @@ const fetchJson = async (url: string): Promise<any> => {
   }
 };
 const ghData = await fetchJson('https://api.github.com/repos/alexeiveselov92/detectkit');
-const pypiData = await fetchJson('https://pypistats.org/api/packages/detectkit/recent');
+const pypiSystems = await fetchJson('https://pypistats.org/api/packages/detectkit/system');
+const installsLastMonth = (rows: unknown): number | null => {
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+  let total = 0;
+  for (const r of rows) {
+    if (r?.category && r.category !== 'null' && typeof r.date === 'string' && r.date >= since)
+      total += Number(r.downloads) || 0;
+  }
+  return total;
+};
 const starsLabel = fmtCompact(ghData?.stargazers_count);
-const downloadsLabel = fmtCompact(pypiData?.data?.last_month);
+const downloadsLabel = fmtCompact(installsLastMonth(pypiSystems?.data));
 const heroStats = [
   starsLabel ? { kind: 'stars', label: starsLabel } : null,
   downloadsLabel ? { kind: 'downloads', label: downloadsLabel } : null,
@@ -912,7 +924,7 @@ const dxExplainer = (() => {
                 )}
                 {s.kind === 'downloads' && (
                   <a class="hs-item hs-link" href={pypiStats}>
-                    <strong>{s.label}</strong> downloads/mo
+                    <strong>{s.label}</strong> installs/mo
                   </a>
                 )}
                 {s.kind === 'license' && <span class="hs-item">MIT licensed</span>}
@@ -1463,8 +1475,8 @@ const dxExplainer = (() => {
       <h2>The whole project on one screen.</h2>
       <p class="sub">
         <code>dtk ui</code> opens a localhost cockpit over the project: every metric's alert
-        frequency and freshness at a glance (quality chips once incidents are labeled), the full
-        HTML report one click away, <strong>run / autotune / tune</strong> driven as real
+        frequency and freshness at a glance with one health status each (alerting, noisy, stale,
+        quiet, ok), a page per metric with its chart and the tuning cockpit, <strong>run / autotune / tune</strong> driven as real
         <code>dtk</code> subprocesses — and a built-in editor to <strong>create, edit and
         delete</strong> metric YAMLs, validated before any write, previous versions archived to
         <code>metrics/.history/</code>.
@@ -1482,32 +1494,32 @@ const dxExplainer = (() => {
             <text class="ui-head" x="44" y="50">NAME</text>
             <text class="ui-head" x="228" y="50">TREND</text>
             <text class="ui-head" x="356" y="50">ALERTS</text>
-            <text class="ui-head" x="412" y="50">QUALITY</text>
+            <text class="ui-head" x="412" y="50">STATUS</text>
             <circle cx="28" cy="68" r="4" style="fill: var(--st-recovery)"></circle>
             <text class="ui-txt" x="44" y="72">checkout_orders</text>
             <path class="ui-spark" d="M220,70 L235,68 L250,71 L265,66 L280,69 L295,64 L310,54 L325,50 L340,60"></path>
             <circle class="hc-halo" cx="325" cy="50" r="6"></circle>
             <circle class="hc-anom" cx="325" cy="50" r="3"></circle>
             <text class="ui-alert-n" x="360" y="72">3</text>
-            <text class="ui-mut" x="412" y="72">R 100% · FDR 4%</text>
+            <text class="ui-mut" x="412" y="72">ok</text>
             <circle cx="28" cy="100" r="4" style="fill: var(--st-nodata)"></circle>
             <text class="ui-txt" x="44" y="104">api_latency</text>
             <path class="ui-spark" d="M220,102 L240,100 L260,103 L280,98 L300,101 L320,96 L340,99"></path>
             <text class="ui-alert-n" x="360" y="104">1</text>
-            <text class="ui-mut" x="412" y="104">R 89% · FDR 8%</text>
+            <text class="ui-mut" x="412" y="104" style="fill: var(--st-nodata)">stale</text>
             <circle cx="28" cy="132" r="4" style="fill: var(--st-recovery)"></circle>
             <text class="ui-txt" x="44" y="136">signups_daily</text>
             <path class="ui-spark" d="M220,134 L240,133 L260,134 L280,133 L300,134 L320,133 L340,134"></path>
             <text class="ui-zero" x="360" y="136">0</text>
-            <text class="ui-mut" x="412" y="136">—</text>
+            <text class="ui-mut" x="412" y="136">quiet</text>
             <circle cx="28" cy="164" r="4" style="fill: var(--st-anomaly)"></circle>
             <text class="ui-txt" x="44" y="168">payments_errors</text>
             <path class="ui-spark" d="M220,168 L240,166 L255,167 L270,152 L285,146 L300,152 L320,163 L340,165"></path>
             <circle class="hc-halo" cx="285" cy="146" r="6"></circle>
             <circle class="hc-anom" cx="285" cy="146" r="3"></circle>
             <text class="ui-alert-n" x="360" y="168">5</text>
-            <text class="ui-mut" x="412" y="168">R 96% · FDR 5%</text>
-            <text class="ui-mut" x="44" y="192">Open · Tune · Run · Edit — per metric, one click</text>
+            <text class="ui-mut" x="412" y="168" style="fill: var(--st-anomaly)">alerting</text>
+            <text class="ui-mut" x="44" y="192">Chart · Tune · Settings · Incidents — a page per metric</text>
           </svg>
         </div>
         <div class="pg-teaser-cta">
@@ -1730,7 +1742,7 @@ const dxExplainer = (() => {
         <span class="cred-item">MIT licensed</span>
         <span class="cred-item">numpy-only core · no pandas</span>
         <span class="cred-item">your data never leaves your infra</span>
-        <span class="cred-item">live stars + downloads, omitted if a source is down</span>
+        <span class="cred-item">live stars + pip installs, omitted if a source is down</span>
       </div>
     </section>
 

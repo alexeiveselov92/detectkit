@@ -191,6 +191,11 @@ export function injectStyle(): void {
   .dtk-tune-chart{flex:0 0 auto;height:54vh;min-height:320px;}
   .dtk-rail-open{display:none!important;}
 }
+/* Phones: the four mode buttons share the row instead of pushing the page sideways. */
+@media (max-width:520px){
+  .dtk-tune-modes{display:flex;max-width:100%;}
+  .dtk-mode-btn{flex:1 1 auto;padding:7px 8px;font-size:12.5px;white-space:nowrap;}
+}
 `;
   const style = document.createElement('style');
   style.textContent = css;

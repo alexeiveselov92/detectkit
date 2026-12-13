@@ -116,7 +116,8 @@ function extractTitle(content, override) {
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(/^#\s+(.+?)\s*$/);
     if (m) {
-      if (!title) title = m[1].trim();
+      // A frontmatter title is plain text: inline-code backticks would show literally.
+      if (!title) title = m[1].trim().replace(/`([^`]+)`/g, '$1');
       lines.splice(i, 1);
       if (lines[i] !== undefined && lines[i].trim() === '') lines.splice(i, 1);
       break;

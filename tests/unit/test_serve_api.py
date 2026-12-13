@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,7 @@ from detectkit.database.duckdb_manager import DuckDBDatabaseManager  # noqa: E40
 from detectkit.database.internal_tables import InternalTablesManager  # noqa: E402
 from detectkit.serve.app import build_app  # noqa: E402
 from detectkit.serve.settings import ServeSettings  # noqa: E402
+from detectkit.utils.datetime_utils import now_utc_naive  # noqa: E402
 
 TOKEN = "api-s3cret"
 HEADER = "X-User-Email"
@@ -122,15 +124,20 @@ def api(tmp_path: Path):
         yield c, alpha, log
 
 
-_CLOCK_KEYS = {"lag_seconds", "generated_at"}  # wall-clock fields tick between two calls
+@pytest.fixture()
+def frozen_clock(monkeypatch) -> datetime:
+    """Stop the wall clock for every loaded ``detectkit`` module.
 
-
-def _without_clock(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {k: _without_clock(v) for k, v in value.items() if k not in _CLOCK_KEYS}
-    if isinstance(value, list):
-        return [_without_clock(v) for v in value]
-    return value
+    A route and its control query each read ``now_utc_naive()``. Anything derived from
+    it (``lag_seconds``, ``generated_at``, a health reason rounded to 0.1 h) differs
+    whenever the two calls straddle a tick, so the parity test compares under one
+    instant instead of stripping the fields it knows about.
+    """
+    frozen = now_utc_naive()
+    for name, module in list(sys.modules.items()):
+        if name.startswith("detectkit") and getattr(module, "now_utc_naive", None) is not None:
+            monkeypatch.setattr(module, "now_utc_naive", lambda: frozen)
+    return frozen
 
 
 def _get(client: TestClient, path: str, **headers: str):
@@ -219,13 +226,15 @@ def test_projects_lists_every_project_and_identity_is_logged(api) -> None:
         ),
     ],
 )
-def test_each_route_answers_what_its_control_query_returns(api, path, expected) -> None:
+def test_each_route_answers_what_its_control_query_returns(
+    api, frozen_clock, path, expected
+) -> None:
     client, alpha, _log = api
     resp = _get(client, path)
     assert resp.status_code == 200, resp.text
     assert resp.headers["content-type"] == "application/json"
     want = json.loads(json.dumps(expected(alpha)))
-    assert _without_clock(resp.json()) == _without_clock(want)
+    assert resp.json() == want
 
 
 def test_detections_and_alerts_carry_the_seeded_anomaly(api) -> None:

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.101.2] - 2026-12-13
+
 ### Fixed
 
 - **The tuning cockpit fits a phone.** Below 520 px its four mode buttons (Tune,

@@ -7,8 +7,8 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
 
 ## Where we are
 
-- **Released: v0.101.1** on PyPI (2026-12-13) and as the image
-  `ghcr.io/alexeiveselov92/detectkit:0.101.1`. Every tag went on a green `main`
+- **Released: v0.101.2** on PyPI (2026-12-13) and as the image
+  `ghcr.io/alexeiveselov92/detectkit:0.101.2`. Every tag went on a green `main`
   (merge → main CI green → tag → publish → PyPI).
 - **Every RFC is shipped:** RFC 0001 through phase 4 (phase 5, own runs, deferred), RFC 0002,
   RFC 0003, RFC 0004 (web redesign, v0.95.0–v0.99.0), RFC 0005 (agent knowledge over MCP,
@@ -19,7 +19,7 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   to DevOps (details private). It is read-only, behind the company MCP gateway and an SSO
   proxy, over the existing `_dtk_*` state.
 
-## What shipped this session (v0.99.0 – v0.101.1)
+## What shipped recently (v0.99.0 – v0.101.2)
 
 - **v0.99.0 · the metric page and the incident page** (#232, RFC 0004 2c + 3 + 4).
 - **Docs: "Connect your AI agent"** (#233, RFC 0005 phase 2): the page, the README and the
@@ -33,11 +33,15 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   restart. `ProjectHandle.refresh_ready()` re-probes on use (throttled to 10 s; `reopen`
   rebuilds a missing manager), the overview warm-up probes each tick, `/health` reports
   `tables_ready` per project (cached, still 200). Found while preparing the deployment.
-- **Site: a fresh look** (#238, open): honest "installs/mo" (downloads with a reported OS,
+- **Site: a fresh look** (#238, merged; the cockpit part released in v0.101.2): honest "installs/mo" (downloads with a reported OS,
   ~1 in 9 of raw), readable badge names, the `dtk ui` mock on today's overview, a
   playground that fits a phone and follows the light theme, cockpit mode buttons on one row
-  below 520 px (`tune.js` / `ui.js`; under `[Unreleased]`), plain-text doc titles, "Top of
-  page" in the table of contents.
+  below 520 px (`tune.js` / `ui.js`), plain-text doc titles, "Top of page" in the table
+  of contents.
+- **v0.101.2 · the cockpit fits a phone** (the #238 bundles) and a steady `/api/v1`
+  parity test: it froze no clock, so a health reason rounded to 0.1 h ("newest point is
+  N h behind") differed when the route and its query straddled a 6-minute tick. The
+  test now stops `now_utc_naive` for every `detectkit` module and compares exactly.
 
 ## How it was verified
 
@@ -89,7 +93,6 @@ it; real evidence is 8 similar metrics (Case C-002). Where bulk onboarding may f
    baseline; a project/channel-level alert budget; a scheduled clamp run reading its clamp
    history from `_dtk_detections` (changes incremental flags: needs a decision); lean
    autotune results; Prophet/TimesFM (RFC).
-3. Optional: harden the flaky clock comparison in `test_serve_api`.
 
 ## Open issues
 
@@ -105,7 +108,6 @@ None open.
    (`.claude/rules/detectkit/`, `.claude/skills/dtk-*`, the managed `CLAUDE.md` block).
 4. **Declare `lineage`** on the partition slices in prod (grouping and families need it).
 5. **Around New Year,** suppress alerts on holiday-sensitive metrics (`suppress_until`).
-6. **Merge #238 (the site) and this close PR** after green CI; the site deploys on merge.
 
 ## What not to do
 

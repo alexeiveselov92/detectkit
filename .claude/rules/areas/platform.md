@@ -168,6 +168,17 @@ third over the same calls. The pipeline never imports it
   `handle.lock`; every metric-file write (`metric_files` create/update, `dtk tune`
   Apply) goes through `metric_io.write_text_atomic` (hidden temp file + `os.replace`),
   so Settings never queue behind a long database read.
+- **Shared reads** (`memo.py`, v0.104.0). Each handle has a `ReadMemo`: computed answers
+  keyed by the `_dtk_tasks` activity stamps they depend on (`get_metric_activity`, re-read
+  at most every 15 s; `set_activity` adopts a fresher read, `forget_activity` drops it —
+  `dtk ui`'s `JobManager(on_exit=…)` calls it when a spawned job exits). `queries._shared`
+  wraps `metric_stats`, `get_metric_status` (the overview cache passes `shared=False`) and
+  `metric_report_payload` (per metric; with `events=True` the whole
+  project) and `_anomaly_events` (the whole project). A key always includes the config
+  object's `id` (an edit replaces it). An answer is dropped after 300 s even without a run
+  (a range ending now slides), at most 256 per project (LRU), and two callers on one key
+  compute once (a per-key lock). No version — no stamps, or a metric no run has touched —
+  means no caching: it computes every time, as before.
 - **Queries** (`queries.py`) come in two families: the agent-facing reads
   (`list_metrics` … `get_server_info`, ISO-8601 timestamps and JSON-safe numbers
   via `serialize.py`, scope-checked through `require_metric`) and the cockpit
@@ -331,6 +342,13 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   `ui.ts` `loadCachedOverview` paints the snapshot, polls `?since=` (1.5 s while rows
   are pending, then `refresh_seconds`; a hidden tab skips), and falls back to the
   per-metric pool if the first read fails.
+  **The page warm-up (v0.104.0):** after each pass `_warm_pages` takes the metrics whose
+  stamp moved since they were last warmed and computes, into the handle's shared reads,
+  `list_anomaly_events` for every board window plus its chart window, and
+  `metric_report_payload(…, page_chart_window(w), events=False)` per moved metric
+  (≤ `WARM_CHARTS_MAX` = 100 a pass). `page_chart_window` spells 3× the window exactly
+  as `range.ts` `durationText` does (`7d` → `3w`, `24h` → `3d`), so the page's request
+  hits the warmed key. The pass hands its activity read to `memo.set_activity`.
 - **The gate** (`app.py`) is a pure-ASGI wrapper: `/health` answers without
   auth or DB (version + project names; the image's `HEALTHCHECK`), everything
   else needs `Authorization: Bearer <token>` (`hmac.compare_digest`; 401 +

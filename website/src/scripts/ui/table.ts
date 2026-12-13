@@ -234,7 +234,8 @@ function buildRow(
     'dtk-ui-row' +
     (m.enabled ? '' : ' disabled') +
     (m.error ? ' errored' : '') +
-    (m.pending ? ' pending' : '');
+    (m.pending ? ' pending' : '') +
+    (m.refreshing ? ' refreshing' : '');
 
   const open = EXPANDED.has(m.name);
   const tdChev = document.createElement('td');

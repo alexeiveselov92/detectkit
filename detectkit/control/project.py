@@ -29,6 +29,7 @@ from detectkit.config.metric_config import MetricConfig
 from detectkit.config.profile import ProfileConfig, ProfilesConfig
 from detectkit.config.project_config import ProjectConfig
 from detectkit.control.errors import ControlError, InvalidRequestError, NotFoundError, NotReadyError
+from detectkit.control.memo import ReadMemo
 from detectkit.database.internal_tables import InternalTablesManager
 from detectkit.database.tables import TABLE_DATAPOINTS
 
@@ -79,6 +80,9 @@ class ProjectHandle:
     #: tables were simply missing, or once they could be read.
     probe_error: str | None = field(default=None, init=False)
     _probe_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+    #: Computed reads shared by every viewer until the pipeline touches the metric
+    #: again (``control/memo.py``).
+    memo: ReadMemo = field(default_factory=ReadMemo, init=False, repr=False)
 
     @property
     def name(self) -> str:

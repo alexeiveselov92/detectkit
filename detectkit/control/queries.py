@@ -203,20 +203,30 @@ def get_metric(project: ProjectHandle, name: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # 3. get_metric_status
 # ---------------------------------------------------------------------------
-def get_metric_status(project: ProjectHandle, name: str, window: str = "7d") -> dict[str, Any]:
+def get_metric_status(
+    project: ProjectHandle, name: str, window: str = "7d", shared: bool = True
+) -> dict[str, Any]:
+    """One metric's status row. ``shared=False`` always computes (the overview cache,
+    which keeps its own rows and rebuilds them for the clock-dependent fields)."""
     path, config = project.require_metric(name)
     internal = project.require_internal()
     _require_window(window)
-    with project.lock:
-        row = build_metric_row(
-            project_config=project.project_config,
-            project_root=project.project_root,
-            metric_path=path,
-            config=config,
-            internal=internal,
-            window_preset=window,
-        )
-    return _status_row_public(row)
+
+    def build() -> dict[str, Any]:
+        with project.lock:
+            row = build_metric_row(
+                project_config=project.project_config,
+                project_root=project.project_root,
+                metric_path=path,
+                config=config,
+                internal=internal,
+                window_preset=window,
+            )
+        return _status_row_public(row)
+
+    if not shared:
+        return build()
+    return dict(_shared(project, ("status", name, id(config), window), [name], build))
 
 
 # ---------------------------------------------------------------------------
@@ -773,7 +783,41 @@ _events_cache: dict[tuple[Any, ...], tuple[float, tuple[list[Any], int]]] = {}
 _events_cache_lock = threading.Lock()
 
 
+def _stamps(project: ProjectHandle) -> dict[str, str]:
+    """Each metric's last pipeline activity, shared and re-read at most every 15 s."""
+    internal = project.internal
+    if internal is None or not callable(getattr(internal, "get_metric_activity", None)):
+        return {}
+
+    def read() -> dict[str, Any]:
+        with project.lock:
+            stamps = internal.get_metric_activity()
+        return stamps if isinstance(stamps, dict) else {}
+
+    return project.memo.activity(read)
+
+
+def _shared(
+    project: ProjectHandle, key: tuple[Any, ...], names: list[str] | None, compute: Any
+) -> Any:
+    """``compute()``, shared by every viewer until a run touches ``names`` (all: None)."""
+    return project.memo.get(key, _stamps(project), names, compute)
+
+
 def _anomaly_events(project: ProjectHandle, window: str, selector: str) -> tuple[list[Any], int]:
+    configs = tuple(id(config) for _p, config in project.metrics)
+    shared = _shared(
+        project,
+        ("events", configs, window, selector),
+        None,
+        lambda: _anomaly_events_ttl(project, window, selector),
+    )
+    return shared  # type: ignore[no-any-return]
+
+
+def _anomaly_events_ttl(
+    project: ProjectHandle, window: str, selector: str
+) -> tuple[list[Any], int]:
     key = (
         id(project),
         tuple(id(config) for _p, config in project.metrics),
@@ -1251,15 +1295,20 @@ def metric_stats(project: ProjectHandle, name: str, window: str) -> dict[str, An
     metric_path, config = _find_or_404(project, name)
     _require_window(window)
     internal = project.require_internal()
-    with project.lock:
-        return build_metric_row(
-            project_config=project.project_config,
-            project_root=project.project_root,
-            metric_path=metric_path,
-            config=config,
-            internal=internal,
-            window_preset=window,
-        )
+
+    def build() -> dict[str, Any]:
+        with project.lock:
+            return build_metric_row(
+                project_config=project.project_config,
+                project_root=project.project_root,
+                metric_path=metric_path,
+                config=config,
+                internal=internal,
+                window_preset=window,
+            )
+
+    row = _shared(project, ("stats", name, id(config), window), [name], build)
+    return dict(row)
 
 
 def report_window(window: str) -> tuple[datetime | None, datetime | None]:
@@ -1296,6 +1345,24 @@ def metric_report_payload(
     _path, config = _find_or_404(project, name)
     start, end = report_window(window)
     internal = project.require_internal()
+    return _shared(  # type: ignore[no-any-return]
+        project,
+        ("report", name, id(config), window, events),
+        None if events else [name],
+        lambda: _build_report_payload(project, name, config, internal, window, start, end, events),
+    )
+
+
+def _build_report_payload(
+    project: ProjectHandle,
+    name: str,
+    config: Any,
+    internal: Any,
+    window: str,
+    start: datetime | None,
+    end: datetime | None,
+    events: bool,
+) -> dict[str, Any]:
     with project.lock:
         payload = build_report_payload(
             metric_config=config,

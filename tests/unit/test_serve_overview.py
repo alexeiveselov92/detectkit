@@ -93,9 +93,9 @@ def test_only_a_metric_that_ran_is_rebuilt_and_sent(tmp_path: Path, monkeypatch)
     built: list[str] = []
     real = queries.get_metric_status
 
-    def counting(h: Any, name: str, window: str = "7d") -> dict[str, Any]:
+    def counting(h: Any, name: str, window: str = "7d", **kw: Any) -> dict[str, Any]:
         built.append(name)
-        return real(h, name, window)
+        return real(h, name, window, **kw)
 
     monkeypatch.setattr(oc.q, "get_metric_status", counting)
     assert ov.refresh_once() == 0 and built == []  # nothing ran, nothing aged
@@ -114,7 +114,7 @@ def test_an_aged_row_is_rebuilt_but_unchanged_rows_are_not_resent(
     clock = _Clock()
     ov = _overview(handle, clock)
     monkeypatch.setattr(
-        oc.q, "get_metric_status", lambda h, name, window="7d": {"name": name, "w": window}
+        oc.q, "get_metric_status", lambda h, name, window="7d", **_kw: {"name": name, "w": window}
     )
     ov.refresh_once()
     cursor = ov.snapshot("7d")["cursor"]
@@ -127,7 +127,7 @@ def test_a_failing_metric_is_that_rows_error(tmp_path: Path, monkeypatch) -> Non
     handle, _internal = _project(tmp_path)
     ov = _overview(handle, _Clock())
 
-    def boom(h: Any, name: str, window: str = "7d") -> dict[str, Any]:
+    def boom(h: Any, name: str, window: str = "7d", **_kw: Any) -> dict[str, Any]:
         if name == "signups":
             raise RuntimeError("connection reset")
         return {"name": name}
@@ -143,7 +143,7 @@ def test_windows_are_warmed_on_demand_and_dropped_when_idle(tmp_path: Path, monk
     handle, _internal = _project(tmp_path)
     clock = _Clock()
     ov = _overview(handle, clock)
-    monkeypatch.setattr(oc.q, "get_metric_status", lambda h, name, window="7d": {"name": name})
+    monkeypatch.setattr(oc.q, "get_metric_status", lambda h, name, window="7d", **_kw: {"name": name})
     ov.snapshot("30d")
     ov.refresh_once()
     assert ov.snapshot("30d")["complete"]
@@ -159,7 +159,7 @@ def test_windows_are_warmed_on_demand_and_dropped_when_idle(tmp_path: Path, monk
 def test_a_cursor_from_before_a_restart_gets_the_full_table(tmp_path: Path, monkeypatch) -> None:
     handle, _internal = _project(tmp_path)
     ov = _overview(handle, _Clock())
-    monkeypatch.setattr(oc.q, "get_metric_status", lambda h, name, window="7d": {"name": name})
+    monkeypatch.setattr(oc.q, "get_metric_status", lambda h, name, window="7d", **_kw: {"name": name})
     ov.refresh_once()
     snap = ov.snapshot("7d", since=999)
     assert snap["full"] and len(snap["rows"]) == 2
@@ -212,3 +212,27 @@ def test_the_warm_up_heals_a_cold_start_with_no_traffic(tmp_path: Path) -> None:
     ov = _overview(handle, clock)
     assert ov.refresh_once() == 2  # the tick's probe found the tables, then built
     assert handle.tables_ready is True
+
+
+def test_the_pass_computes_moved_metrics_pages_ahead(tmp_path: Path, monkeypatch) -> None:
+    handle, internal = _project(tmp_path)
+    ov = _overview(handle, _Clock())
+    charts: list[tuple[str, str]] = []
+    scans: list[str] = []
+    monkeypatch.setattr(
+        oc.q,
+        "metric_report_payload",
+        lambda h, name, window, events=True: charts.append((name, window)) or {},
+    )
+    monkeypatch.setattr(oc.q, "list_anomaly_events", lambda h, window="7d": scans.append(window))
+    _seed(internal, "signups")
+    _run(internal, "signups")
+    ov.refresh_once()
+    assert ("signups", "3w") in charts and set(scans) == {"7d", "3w"}
+    charts.clear()
+    scans.clear()
+    ov.refresh_once()
+    assert charts == [] and scans == []  # nothing ran since: nothing recomputed
+    _run(internal, "signups")
+    ov.refresh_once()
+    assert charts == [("signups", "3w")]

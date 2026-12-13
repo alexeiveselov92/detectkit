@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -38,6 +39,33 @@ from detectkit.control.registry import ProjectRegistry
 from detectkit.utils.datetime_utils import now_utc_naive
 
 WARM_WINDOW = "7d"
+#: At most this many metric charts are computed ahead per pass (the rest on demand).
+WARM_CHARTS_MAX = 100
+
+_UNIT_SECONDS = {"min": 60, "h": 3600, "d": 86400, "w": 7 * 86400}
+
+
+def page_chart_window(window: str) -> str | None:
+    """The window a metric page loads its chart at for ``window``: three times as long.
+
+    Spelled as the page spells it (``range.ts`` ``durationText``), so a warmed chart
+    and the page's request share one key: ``7d`` → ``3w``, ``24h`` → ``3d``,
+    ``30d`` → ``90d``. ``None`` for anything else (``all``, an absolute range).
+    """
+    m = re.fullmatch(r"(\d+)(min|h|d|w)", window)
+    if not m:
+        return None
+    seconds = int(m.group(1)) * _UNIT_SECONDS[m.group(2)] * 3
+    week, day, hour = 7 * 86400, 86400, 3600
+    if seconds % week == 0 and seconds >= 2 * week and seconds % (30 * day) != 0:
+        return f"{seconds // week}w"
+    if seconds % day == 0 and seconds > day:
+        return f"{seconds // day}d"
+    if seconds % hour == 0:
+        return f"{seconds // hour}h"
+    return f"{max(1, round(seconds / 60))}min"
+
+
 MAX_AGE_SECONDS = 300.0
 IDLE_SECONDS = 3600.0
 
@@ -91,6 +119,8 @@ class ProjectOverview:
         self._clock = clock
         self._lock = threading.Lock()
         self._boards: dict[str, _Board] = {WARM_WINDOW: _Board(WARM_WINDOW, clock())}
+        # each metric's activity stamp when its pages were last computed ahead
+        self._warmed: dict[str, str | None] = {}
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -155,6 +185,7 @@ class ProjectOverview:
         except Exception as exc:  # noqa: BLE001 - a missing table / a blip: try next tick
             self._log(f"  [serve] overview: activity read failed: {type(exc).__name__}: {exc}")
             return 0
+        handle.memo.set_activity(activity)  # the shared reads key on the same stamps
         now = self._clock()
         with self._lock:
             for window in [w for w, b in self._boards.items() if w != WARM_WINDOW]:
@@ -168,7 +199,40 @@ class ProjectOverview:
                 if self._stop.is_set():
                     return changed
                 changed += self._rebuild(board, name, activity)
+        self._warm_pages(activity, [b.window for b in boards])
         return changed
+
+    def _warm_pages(self, activity: dict[str, Any], windows: list[str]) -> None:
+        """Compute what a page asks for next, once per run, before anybody asks.
+
+        After the pipeline touched a metric, its chart (at the range the page loads
+        for a window: three times as long) and the project's incidents are computed
+        here, into the handle's shared reads (``control/memo.py``), so the first
+        viewer gets them ready instead of waiting. Only what moved since the last
+        pass; at most :data:`WARM_CHARTS_MAX` charts per pass.
+        """
+        stamps = {k: str(v) for k, v in activity.items()}
+        moved = sorted(n for n in self.handle.metric_names if self._warmed.get(n) != stamps.get(n))
+        if not moved:
+            return
+        chart_windows = [w for w in (page_chart_window(w) for w in windows) if w]
+        # the Incidents page reads the range; a chart's events line reads its wider one
+        for window in dict.fromkeys(windows + chart_windows):
+            if self._stop.is_set():
+                return
+            try:
+                q.list_anomaly_events(self.handle, window)
+            except Exception as exc:  # noqa: BLE001 - a warm-up never breaks the pass
+                self._log(f"  [serve] warm-up: incidents {window}: {type(exc).__name__}: {exc}")
+        for name in moved[:WARM_CHARTS_MAX]:
+            for window in chart_windows:
+                if self._stop.is_set():
+                    return
+                try:
+                    q.metric_report_payload(self.handle, name, window, events=False)
+                except Exception:  # noqa: BLE001 - that chart computes on demand instead
+                    pass
+            self._warmed[name] = stamps.get(name)
 
     def _work(self, board: _Board, activity: dict[str, Any], now: float) -> list[str]:
         """The metrics to (re)build, cold ones first."""
@@ -194,7 +258,7 @@ class ProjectOverview:
         row: dict[str, Any] | None = None
         error: str | None = None
         try:
-            row = q.get_metric_status(self.handle, name, board.window)
+            row = q.get_metric_status(self.handle, name, board.window, shared=False)
         except NotReadyError as exc:
             error = str(exc)
         except Exception as exc:  # noqa: BLE001 - one metric's failure is that row's error

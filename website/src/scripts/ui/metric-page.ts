@@ -268,6 +268,7 @@ export function buildMetricPage(deps: MetricPageDeps): MetricPageHandle {
       'small',
     );
     tilesEl.innerHTML = now + alerts + inAlert + det;
+    tilesEl.classList.toggle('dtk-mp-refreshing', !!row?.refreshing);
   }
 
   function viewOf(r: TimeRange): [number, number] | null {

@@ -92,7 +92,12 @@ class _UiServer(ThreadingHTTPServer):
         self.form_meta: dict[str, Any] = {"channels": [], "profiles": [], "default_profile": None}
         self.echo: Callable[[str], None] = print
         self.tune_url_timeout: float = _DEFAULT_TUNE_URL_TIMEOUT
-        self.jobs = JobManager()
+        # a finished job may have written state: shared reads re-check their stamps
+        self.jobs = JobManager(on_exit=lambda _job: self._state_moved())
+
+    def _state_moved(self) -> None:
+        if self.project is not None:
+            self.project.memo.forget_activity()
 
     def handle_error(self, request: Any, client_address: Any) -> None:
         """Keep the terminal clean: a client dropping its socket is routine.

@@ -1354,9 +1354,14 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     // again with a fresh generation), so one invocation stays consistent.
     const metrics = metricsList;
 
-    // a soft reload (the live range's minute tick) keeps the rows until new ones land
+    // a soft reload (the live range's minute tick) keeps the rows until new ones land;
+    // any other reload keeps each row's last values on screen, dimmed, instead of blanking it
     if (!soft || state.metrics.length !== metrics.length) {
-      state.metrics = metrics.map(buildPendingRow);
+      const before = new Map(state.metrics.map((m) => [m.name, m]));
+      state.metrics = metrics.map((bm) => {
+        const old = before.get(bm.name);
+        return old && !old.pending && !old.error ? { ...old, refreshing: true } : buildPendingRow(bm);
+      });
       setLoadProgress(0, metrics.length);
       renderContent();
     }

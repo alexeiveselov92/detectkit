@@ -72,7 +72,7 @@ class Job:
     result: Any = None  # parsed from a RESULT_PREFIX line, when the job prints one
 
 
-def _pump(job: Job) -> None:
+def _pump(job: Job, on_exit: Callable[[Job], None] | None = None) -> None:
     """Read *job*'s merged stdout line by line into its buffer until it exits."""
     assert job.proc.stdout is not None
     try:
@@ -102,12 +102,19 @@ def _pump(job: Job) -> None:
             else:
                 job.status = "done" if returncode == 0 else "failed"
             job.finished_at = _now_ms()
+        if on_exit is not None:
+            try:
+                on_exit(job)
+            except Exception:  # noqa: BLE001 - a hook never breaks the pump
+                pass
 
 
 class JobManager:
     """In-memory registry of spawned CLI subprocesses (last :data:`_MAX_JOBS`)."""
 
-    def __init__(self) -> None:
+    def __init__(self, on_exit: Callable[[Job], None] | None = None) -> None:
+        #: called once a spawned process exited (``dtk ui``: the state may have moved)
+        self._on_exit = on_exit
         self._lock = threading.Lock()
         # Serializes the check-and-spawn of pipeline jobs (run/autotune/unlock)
         # so two near-simultaneous POSTs can't both pass the single-job gate
@@ -165,7 +172,7 @@ class JobManager:
                     if not still_running:
                         self._jobs.pop(i)
                         break
-        threading.Thread(target=_pump, args=(job,), daemon=True).start()
+        threading.Thread(target=_pump, args=(job, self._on_exit), daemon=True).start()
         return job
 
     def get(self, job_id: str) -> Job | None:

@@ -464,3 +464,25 @@ live and replay.
   switch drops no hint the user had.
 - **Known gap:** `profile` is quieter than the hand configs (0.3–2.3 a week). The
   budget (`alert_budget_per_week`) is the knob; not changed without labels to judge.
+
+## 2026-12-13 · A server heals its readiness; `/health` reports it but stays 200
+
+- **What:** a read-only handle that couldn't read its `_dtk_*` tables at start re-probes
+  on use (throttled to 10 s) and on each overview warm-up tick; once ready it stays ready.
+  `/health` carries the cached `tables_ready` per project and still answers 200.
+- **Why:** a pod that starts before its network policy or database grant is in place
+  answered "no data yet" until restarted, with green probes — invisible and manual.
+- **Rejected:** failing `/health` on `tables_ready: false` (a project before its first
+  `dtk run` is a working server; probes would kill it); a background prober thread per
+  project (the warm-up thread and requests already cover it); probing on `/health`
+  (it must touch no database).
+
+## 2026-12-13 · Bulk onboarding: wait for real failures before building more
+
+- **What:** no new work on the risks of onboarding many diverse metrics (holidays, short
+  history, sparse counts, level shifts, direction, alert volume, run time, drift) until
+  real metrics show which ones matter. The list lives in `STATE.md`.
+- **Why:** the `profile` engine's evidence is a synthetic set written with its recipes
+  plus 8 similar real metrics; guessing which gaps matter would build the wrong things.
+- **Rejected for now:** a stress audit on synthetic "bad" shapes; holidays in the
+  baseline; a project-level alert budget; `--threads`. Each stays a candidate.

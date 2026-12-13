@@ -350,7 +350,12 @@ leaving a page clears those keys, and a dirty Settings editor or tune session as
   the range; a user zoom/pan (debounced, `userMoved`) calls `onView` → `applyRange`, so
   the chart and the range control are one state. Tune mounts `renderTune` (tuning rule).
   Settings mounts the editor **inline** (`MetricEditorSeed.inline`: no backdrop/✕, a
-  save keeps it open; `dirty` seeds a prefilled change) or read-only YAML for viewers.
+  save keeps it open; `dirty` seeds a prefilled change). A viewer (no `mountEditor`: a
+  read-only `dtk serve`, a reader role) gets `readOnlySettings`: the same Builder,
+  `buildReadOnlyMetricForm` (`metric-form.ts`: every control disabled, add/remove/compile
+  buttons hidden, placeholders cleared, inert callbacks), seeded from the source route's
+  `data`, with a Form · YAML switch; a file that doesn't parse opens on the YAML.
+  `deps.formMeta` gives it the channel and profile names.
   History = `queries.metric_history` / `metric_history_file` (only files directly in
   `metrics/.history/<m>/` or `incidents/<m>/`, else `NotFoundError`). The range control
   hides on Tune / Settings / History. Row Tune / Edit open those tabs; the old detail
@@ -366,6 +371,13 @@ leaving a page clears those keys, and a dirty Settings editor or tune session as
   incident* and, for editors when the incident has a lineage family and the neighbour
   declares none, *Add to the … family* — opens its Settings with `lineage: measure:`
   prefilled (a proposal on `dtk serve` `pr` mode).
+- **Class names are per bundle.** The ui bundle mounts the tune cockpit and the report in
+  the same document, and their injected stylesheets stay after a tab switch, so a class
+  name may mean one thing only: the cockpit's incident-label list is `dtk-tlab-*`
+  (v0.102.0; as `dtk-inc-row {display:flex}` it turned the Incidents table's rows into
+  one stacked column after the Tune tab had been opened). Tab bars that scroll sideways
+  (`.dtk-mp-tabs`, the narrow `.dtk-ui-nav`) hide their scrollbar and keep the underline
+  inside (`bottom:0`): a 1 px overflow showed a classic Windows scrollbar's arrows.
 - **Phone + PWA** (`page-style.ts`, ≤ 720 px): a fixed bottom dock with icons, card
   rows, one scrolling tag row, 44 px targets, safe-area insets. `html.py` adds the
   manifest link, `apple-touch-icon`, `theme-color` (light/dark) and `viewport-fit=cover`;

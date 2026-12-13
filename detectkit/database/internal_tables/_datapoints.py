@@ -133,6 +133,77 @@ class _DatapointsMixin(_InternalTablesBase):
             "seasonality_columns": seasonality_columns,
         }
 
+    def get_last_datapoint_timestamps(self, metric_names: list[str]) -> dict[str, datetime]:
+        """The newest stored timestamp of each of *metric_names* in one query.
+
+        The batched twin of :meth:`get_last_datapoint_timestamp`; a metric with no
+        rows is absent from the result.
+        """
+        if not metric_names:
+            return {}
+        full_table_name = self._manager.get_full_table_name(TABLE_DATAPOINTS, use_internal=True)
+        query = f"""
+        SELECT metric_name, max(timestamp) AS last_ts
+        FROM {full_table_name}
+        WHERE metric_name IN %(metric_names)s
+        GROUP BY metric_name
+        """
+        rows = self._manager.execute_query(query, {"metric_names": tuple(metric_names)})
+        out: dict[str, datetime] = {}
+        for row in rows:
+            last = self._normalize_max_timestamp(row.get("last_ts"))
+            if last is not None:
+                out[str(row["metric_name"])] = last
+        return out
+
+    def load_datapoint_values(
+        self,
+        metric_names: list[str],
+        from_timestamp: datetime,
+        to_timestamp: datetime,
+    ) -> dict[str, dict[str, np.ndarray]]:
+        """``timestamp`` + ``value`` of several metrics over ``[from, to)`` in one query.
+
+        The batched, values-only twin of :meth:`load_datapoints` (same rows, same
+        order, no seasonality columns), for reads that scan a whole project at once:
+        one round trip instead of one per metric. Every requested metric gets an
+        entry, empty when it has no rows in the range.
+        """
+        full_table_name = self._manager.get_full_table_name(TABLE_DATAPOINTS, use_internal=True)
+        query = f"""
+        SELECT metric_name, timestamp, value
+        FROM {full_table_name}
+        WHERE metric_name IN %(metric_names)s
+          AND timestamp >= %(from_timestamp)s
+          AND timestamp < %(to_timestamp)s
+        ORDER BY metric_name, timestamp
+        """
+        rows = (
+            self._manager.execute_query(
+                query,
+                {
+                    "metric_names": tuple(metric_names),
+                    "from_timestamp": from_timestamp,
+                    "to_timestamp": to_timestamp,
+                },
+            )
+            if metric_names
+            else []
+        )
+        grouped: dict[str, tuple[list[datetime], list[Any]]] = {n: ([], []) for n in metric_names}
+        for row in rows:
+            bucket = grouped.get(str(row["metric_name"]))
+            if bucket is not None:
+                bucket[0].append(to_naive_utc(row["timestamp"]))
+                bucket[1].append(row["value"])
+        return {
+            name: {
+                "timestamp": np.array(ts, dtype="datetime64[ms]"),
+                "value": np.array(values, dtype=np.float64),
+            }
+            for name, (ts, values) in grouped.items()
+        }
+
     def delete_datapoints(
         self,
         metric_name: str,

@@ -572,12 +572,16 @@ export async function fetchTunePayload(name: string, tuneUrl: string | null): Pr
 }
 
 /** The metric's YAML text, read-only (the Settings tab for a viewer who can't edit). */
-export async function fetchMetricText(name: string): Promise<{ text: string; file: string }> {
+export async function fetchMetricText(
+  name: string,
+): Promise<{ text: string; file: string; data: Record<string, unknown> | null }> {
   const m = encodeURIComponent(name);
   if (platformApiBase !== null) {
-    const src = await platformGet<{ text: string; path?: string; file?: string }>(`/metrics/${m}/source`);
-    return { text: src.text, file: src.path ?? src.file ?? '' };
+    const src = await platformGet<{ text: string; path?: string; file?: string; data?: Record<string, unknown> | null }>(
+      `/metrics/${m}/source`,
+    );
+    return { text: src.text, file: src.path ?? src.file ?? '', data: src.data ?? null };
   }
   const src = await apiGet<MetricSourceResponse>(`/api/metric-source/${m}`);
-  return { text: src.text, file: src.file };
+  return { text: src.text, file: src.file, data: src.data ?? null };
 }

@@ -209,6 +209,13 @@ const description =
         flex-direction: column;
         overflow: hidden;
       }
+      /* The app below runs edge to edge, so the header does too: the landing's
+         centred 1180px column would leave the logo floating mid-screen on a wide
+         window, out of line with the toolbar and the chart under it. */
+      .pg-body .site-header .wrap {
+        max-width: none;
+        padding: 0 20px;
+      }
       .pg-app {
         flex: 1 1 auto;
         min-height: 0;

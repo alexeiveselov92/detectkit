@@ -156,6 +156,14 @@ third over the same calls. The pipeline never imports it
   `load_project`). `require_internal`, `get_server_info`, `list_projects`, the
   derived-lint helpers and the overview warm-up all go through it; once ready a
   handle never flips back. `/health` reports the cached flags, never a probe.
+  **The probe's error is kept (v0.102.0):** `probe_tables` returns `(ready, error)` and
+  the handle's `probe_error` holds `error_summary(exc)` (the message up to `Stack
+  trace:` on one line, ≤ 300 chars) when the probe or a `reopen` raised;
+  `require_internal` then answers `Can't read the state database: …` instead of "no
+  data yet, run `dtk run`", and `dtk serve` / `dtk mcp` print it under the start-up
+  line. A DuckDB/SQLite state file that doesn't exist yet is still "no data yet"
+  (`reopen` re-raises it as `FileNotFoundError`). `/health` never carries the text
+  (it takes no auth).
 - **Queries** (`queries.py`) come in two families: the agent-facing reads
   (`list_metrics` … `get_server_info`, ISO-8601 timestamps and JSON-safe numbers
   via `serialize.py`, scope-checked through `require_metric`) and the cockpit

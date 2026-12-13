@@ -237,7 +237,9 @@ argument at call time can't widen that later.
   every data tool with the friendly error described above. `get_server_info`
   reports `tables_ready: false` so an assistant can check this proactively
   before calling anything else; it turns `true` by itself once the tables
-  exist and the server can read them.
+  exist and the server can read them. When the database itself refuses (a
+  wrong password, a setting a read-only user may not change), the error says
+  `Can't read the state database: …` with the database's own message instead.
 - **No ephemeral/in-memory state to worry about.** Unlike a demo MCP server
   backed by `:memory:` storage, `dtk mcp` reads your project's real,
   persistent `_dtk_*` tables through the same profile `dtk run` uses —

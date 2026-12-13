@@ -841,13 +841,13 @@ function render(
   thGapInput.step = '1';
   thGapInput.value = '0';
   const thScope = el('span', 'dtk-th-scope');
-  const thWinReset = el('button', 'dtk-inc-btn', '↺ whole view');
+  const thWinReset = el('button', 'dtk-tlab-btn', '↺ whole view');
   thWinReset.type = 'button';
   thWinReset.style.display = 'none';
   const thAdd = el('button', 'dtk-apply-btn dtk-th-add', 'Add 0 spans');
   thAdd.type = 'button';
   thAdd.disabled = true;
-  const thDone = el('button', 'dtk-inc-btn', 'Done');
+  const thDone = el('button', 'dtk-tlab-btn', 'Done');
   thDone.type = 'button';
   const thGrp = (labelText: string, control: HTMLElement): HTMLElement => {
     const w = el('label', 'dtk-th-grp');
@@ -868,7 +868,7 @@ function render(
   // ---- lasso bar (live capture readout + done) ------------------------------
   const lassoBar = el('div', 'dtk-th-bar');
   const lassoInfo = el('span', 'dtk-th-scope', 'draw a loop around the anomaly dots on the chart below');
-  const lassoDone = el('button', 'dtk-inc-btn', 'Done');
+  const lassoDone = el('button', 'dtk-tlab-btn', 'Done');
   lassoDone.type = 'button';
   lassoBar.appendChild(lassoInfo);
   lassoBar.appendChild(lassoDone);
@@ -892,7 +892,7 @@ function render(
     for (const [s, e] of lastFireSpans) if (!reviewFor(s, e)) setReview(s, e, 'valid');
     repaintAlerts();
   };
-  const clearReviewBtn = el('button', 'dtk-inc-btn', 'Clear verdicts');
+  const clearReviewBtn = el('button', 'dtk-tlab-btn', 'Clear verdicts');
   clearReviewBtn.type = 'button';
   clearReviewBtn.onclick = (): void => {
     reviews.length = 0;
@@ -1638,7 +1638,7 @@ function render(
         'it, or remove it. Save the set below to incidents/<metric>/ — the same store dtk autotune reads.',
     ),
   );
-  const incidentsList = el('div', 'dtk-inc-list');
+  const incidentsList = el('div', 'dtk-tlab-list');
   incidentsWrap.appendChild(incidentsList);
   labelGroup.appendChild(incidentsWrap);
 
@@ -1681,23 +1681,23 @@ function render(
     ].sort((a, b) => a.iv.start - b.iv.start);
     if (!rows.length) {
       incidentsList.appendChild(
-        el('div', 'dtk-inc-empty', 'None yet — switch to Label mode and drag across the chart, or confirm alerts in Review mode.'),
+        el('div', 'dtk-tlab-empty', 'None yet — switch to Label mode and drag across the chart, or confirm alerts in Review mode.'),
       );
       return;
     }
     for (const { iv, kind } of rows) {
-      const row = el('div', 'dtk-inc-row' + (kind === 'alert' ? ' dtk-inc-fromalert' : ''));
-      row.appendChild(el('span', 'dtk-inc-span', `${fmtTs(iv.start)} → ${fmtTs(iv.end)}`));
-      row.appendChild(el('span', 'dtk-inc-dur', fmtDur(Math.max(0, iv.end - iv.start))));
+      const row = el('div', 'dtk-tlab-row' + (kind === 'alert' ? ' dtk-tlab-fromalert' : ''));
+      row.appendChild(el('span', 'dtk-tlab-span', `${fmtTs(iv.start)} → ${fmtTs(iv.end)}`));
+      row.appendChild(el('span', 'dtk-tlab-dur', fmtDur(Math.max(0, iv.end - iv.start))));
       if (kind === 'alert') {
         // Confirmed-from-alert: a static badge (the verdict, not a free label) +
         // an ✕ that clears the verdict instead of editing a hand-marked span.
-        const badge = el('span', 'dtk-inc-badge', '✓ confirmed alert');
+        const badge = el('span', 'dtk-tlab-badge', '✓ confirmed alert');
         badge.title = 'A fired alert you confirmed valid (in Review mode). It counts as a real ' +
           'incident — remove it here to un-confirm the alert.';
         row.appendChild(badge);
       } else {
-        const lbl = el('input', 'dtk-inc-label');
+        const lbl = el('input', 'dtk-tlab-label');
         lbl.type = 'text';
         lbl.value = iv.label || '';
         lbl.placeholder = 'label (optional)';
@@ -1706,11 +1706,11 @@ function render(
         };
         row.appendChild(lbl);
       }
-      const focus = el('button', 'dtk-inc-btn', 'focus');
+      const focus = el('button', 'dtk-tlab-btn', 'focus');
       focus.type = 'button';
       focus.onclick = (): void => focusIncident(iv);
       row.appendChild(focus);
-      const del = el('button', 'dtk-inc-btn dtk-inc-del', '✕');
+      const del = el('button', 'dtk-tlab-btn dtk-tlab-del', '✕');
       del.type = 'button';
       del.title = kind === 'alert' ? 'un-confirm this alert' : 'remove this incident';
       del.onclick = (): void => (kind === 'alert' ? unconfirmAlert(iv) : deleteIncident(iv));

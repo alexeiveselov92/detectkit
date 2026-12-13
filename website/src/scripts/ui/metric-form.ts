@@ -1999,3 +1999,28 @@ export function buildMetricForm(
     focusFirst: (): void => basics.focusName(),
   };
 }
+
+/**
+ * The Builder as a read-only view: the same sections a local editor sees, every
+ * control disabled and every add/remove/compile button hidden. A viewer (a read-only
+ * `dtk serve`, a reader role) reads the config in the form it was written for,
+ * instead of only as YAML text. Nothing it builds can post: the callbacks are inert.
+ */
+export function buildReadOnlyMetricForm(data: Record<string, unknown>, meta: FormMeta): HTMLElement {
+  const inert: MetricFormCallbacks = {
+    onDirty: () => undefined,
+    osiInspect: () => Promise.reject(new Error('read-only')),
+    osiImport: () => Promise.reject(new Error('read-only')),
+  };
+  const form = buildMetricForm(data, meta, inert, { mode: 'edit' });
+  form.el.classList.add('dtk-ui-form-ro');
+  for (const node of form.el.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement>(
+    'input, select, textarea, button',
+  )) {
+    node.disabled = true;
+    node.tabIndex = -1;
+    // "e.g. 10min (optional)" invites typing; an unset field should just read as unset
+    if (!(node instanceof HTMLSelectElement) && !(node instanceof HTMLButtonElement)) node.placeholder = '';
+  }
+  return form.el;
+}

@@ -471,3 +471,63 @@ def test_a_range_in_the_past_cuts_events_there_and_never_calls_them_still_going(
     # a range before the break sees nothing
     before = list_anomaly_events(h, "2026-01-01T00:00..2026-01-01T01:00", include_unalerted=True)
     assert before["events_total"] == 0
+
+
+@pytest.mark.parametrize(
+    "window",
+    ["2026-01-01T00:00:00Z..now", "2026-01-01T01:00:00Z..2026-01-01T01:50:00Z", "2026-01-02T00:00:00Z..now"],
+)
+def test_the_batched_project_read_answers_what_the_per_metric_read_does(
+    tmp_path: Path, monkeypatch, window: str
+) -> None:
+    """Three queries for the whole project, the same events as 2-3 queries per metric."""
+    from detectkit.control import queries
+
+    h = _project(tmp_path)
+    batched = queries.list_anomaly_events(h, window, include_unalerted=True)
+    calls: list[str] = []
+    real = queries._batched_window_reads
+    monkeypatch.setattr(
+        queries,
+        "_batched_window_reads",
+        lambda *a, **k: calls.append("batched") or None,
+    )
+    per_metric = queries.list_anomaly_events(h, window, include_unalerted=True)
+    assert calls == ["batched"]
+    assert batched == per_metric
+    assert real(h.internal, [], window, queries.now_utc_naive()) is None  # one metric or none: per metric
+
+
+def test_the_batched_read_keeps_each_metrics_own_detector_ids(tmp_path: Path) -> None:
+    """A stale generation of one metric, under an id another metric uses, stays out."""
+    from detectkit.control.queries import _batched_window_reads
+    from detectkit.detectors.factory import DetectorFactory
+
+    h = _project(tmp_path)
+    n = 24
+    ts = np.array([_ts(i) for i in range(n)]).astype("datetime64[ms]")
+    h.internal.save_detections(  # a superseded generation: flagged everywhere
+        "signups",
+        "stale-generation",
+        "MADDetector",
+        {
+            "timestamp": ts,
+            "is_anomaly": np.ones(n, dtype=bool),
+            "confidence_lower": np.full(n, 1.0),
+            "confidence_upper": np.full(n, 2.0),
+            "value": np.full(n, 100.0),
+            "processed_value": np.full(n, 100.0),
+            "detection_metadata": np.array(["{}"] * n, dtype=object),
+        },
+        "{}",
+    )
+    configs = [c for _p, c in h.metrics]
+    reads = _batched_window_reads(h.internal, configs, "2026-01-01T00:00:00Z..now", datetime(2026, 2, 1))
+    assert reads is not None and set(reads) == {c.name for c in configs}
+    for config in configs:
+        start, end, dp, rows = reads[config.name]
+        assert start == datetime(2026, 1, 1) and len(dp["timestamp"]) == 24
+        assert {r["detector_id"] for r in rows} == {
+            DetectorFactory.detector_id_for_config(config.detectors[0])
+        }
+        assert all(r["timestamp"] <= end for r in rows)

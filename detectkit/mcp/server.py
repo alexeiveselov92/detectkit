@@ -239,4 +239,6 @@ def run_server(*, project_dir: str | None, selector: str, profile: str | None) -
         "read_only=true",
         file=sys.stderr,
     )
+    if ctx.probe_error is not None:
+        print(f"  can't read the state database: {ctx.probe_error}", file=sys.stderr)
     server.run()

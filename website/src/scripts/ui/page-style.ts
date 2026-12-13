@@ -48,12 +48,16 @@ button.dtk-ui-name:hover{color:var(--clay-700);text-decoration:underline;}
 .dtk-mp-run{margin-left:4px;}
 .dtk-mp-desc{margin:0;color:var(--muted);font-size:13.5px;max-width:760px;}
 .dtk-mp-desc code{font-family:var(--mono);font-size:12.5px;color:var(--text-strong);}
-.dtk-mp-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);overflow-x:auto;}
+.dtk-mp-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);overflow-x:auto;overflow-y:hidden;
+  scrollbar-width:none;}
+/* scrolls sideways on a phone, but never shows a bar: a classic (Windows) scrollbar
+   would otherwise sit beside the tabs as a pair of arrows */
+.dtk-mp-tabs::-webkit-scrollbar{display:none;}
 .dtk-mp-tab{border:0;background:transparent;color:var(--muted);font:inherit;font-size:14px;
   padding:10px 14px;cursor:pointer;position:relative;white-space:nowrap;}
 .dtk-mp-tab:hover{color:var(--text-strong);}
 .dtk-mp-tab.on{color:var(--text-strong);font-weight:600;}
-.dtk-mp-tab.on::after{content:'';position:absolute;left:10px;right:10px;bottom:-1px;height:2px;
+.dtk-mp-tab.on::after{content:'';position:absolute;left:10px;right:10px;bottom:0;height:2px;
   background:var(--clay);border-radius:2px;}
 .dtk-mp-panel{display:flex;flex-direction:column;gap:16px;padding-top:16px;}
 .dtk-mp-loading{padding:24px 0;}
@@ -86,6 +90,22 @@ button.dtk-ui-name:hover{color:var(--clay-700);text-decoration:underline;}
 .dtk-mp-lastrun{margin:0;font-size:13.5px;}
 .dtk-mp-history{display:flex;flex-direction:column;gap:12px;}
 .dtk-mp-settings{min-height:200px;}
+/* a viewer's Settings: the locked Builder (or the YAML), switched by two small buttons */
+.dtk-mp-ro-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:4px 0 10px;}
+.dtk-mp-ro-bar p{margin:0;}
+.dtk-mp-ro-switch{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+.dtk-mp-ro-btn{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12.5px;
+  padding:6px 14px;cursor:pointer;}
+.dtk-mp-ro-btn.on{background:var(--surface-2);color:var(--text-strong);font-weight:600;}
+.dtk-mp-ro .dtk-ui-form{height:auto;align-items:start;}
+.dtk-mp-ro .dtk-ui-form-main{position:sticky;top:12px;}
+.dtk-ui-form-ro .dtk-ui-chipinput-field{display:none;}
+.dtk-mp-ro .dtk-ui-form-rail{overflow:visible;max-height:none;}
+/* nothing to add, remove or compile when nothing can be saved */
+.dtk-ui-form-ro button{display:none;}
+.dtk-ui-form-ro summary{cursor:pointer;}
+.dtk-ui-form-ro input:disabled,.dtk-ui-form-ro select:disabled,.dtk-ui-form-ro textarea:disabled{
+  opacity:1;color:var(--text);cursor:default;}
 .dtk-ui-overlay-modal.dtk-ui-editor-inline{max-width:none;height:auto;min-height:72vh;
   border:1px solid var(--border);border-radius:10px;box-shadow:none;}
 

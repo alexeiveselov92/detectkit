@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.102.0] - 2026-12-13
+
+### Changed
+
+- **Incidents load in a few seconds, not ten.** The anomaly-events read
+  (`list_anomaly_events`, the Incidents page, `/api/v1/…/events`) now reads a whole
+  project's datapoints and detections in three queries instead of two or three per
+  metric. The answer is the same; on a remote ClickHouse state of 14 metrics a 7-day
+  read went from 6.2 s to 1.7 s and a 21-day read from 7.6 s to 3.4 s. The `all`
+  window and a single metric still read per metric.
+- **Read-only Settings show the form.** On a read-only `dtk serve` `/ui` (and for a
+  reader role) a metric's Settings tab shows the same Builder form an editor gets,
+  locked, with a Form · YAML switch — no longer only the YAML text.
+
+### Fixed
+
+- **The server names a database error.** When the state database refuses the server
+  (a wrong password, a profile `settings` key a read-only user may not change, a host
+  that doesn't answer), `dtk serve` and `dtk mcp` answer `Can't read the state
+  database: <the database's message>` and print it at start-up, instead of "no data
+  yet — run `dtk run` first". `/health` stays free of error text.
+- **The Incidents table keeps its columns after the Tune tab.** The tuning cockpit's
+  incident-label list shared a class name with the table, so once the Tune tab had
+  been opened each row collapsed into one stacked column. The cockpit's classes are
+  now `dtk-tlab-*`.
+- **No scrollbar arrows under the metric tabs.** The metric page's tab bar (and the
+  narrow top navigation) overflowed by one pixel, which Windows drew as a scrollbar
+  with arrows.
+- **The playground header spans the page.** Its logo and links sat in a centred
+  column above a full-width app; the header now runs edge to edge like the cockpit.
+
 ## [0.101.2] - 2026-12-13
 
 ### Fixed

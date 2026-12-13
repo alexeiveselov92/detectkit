@@ -244,7 +244,9 @@ export function injectStyle(): void {
 .dtk-act-actions{display:inline-flex;gap:6px;align-items:center;}
 .dtk-audit-res.run{color:var(--clay-700);}
 .dtk-act .dtk-ev{gap:8px;}
-@media (max-width:860px){.dtk-rel-md{grid-template-columns:1fr;}.dtk-ui-nav{order:3;flex-basis:100%;margin-left:0;overflow-x:auto;}}
+@media (max-width:860px){.dtk-rel-md{grid-template-columns:1fr;}.dtk-ui-nav{order:3;flex-basis:100%;margin-left:0;overflow-x:auto;
+  overflow-y:hidden;scrollbar-width:none;}.dtk-ui-nav::-webkit-scrollbar{display:none;}
+  .dtk-ui-nav-btn.on::after{bottom:0;}}
 @media (max-width:640px){.dtk-rel-key{min-width:0;}}
 .dtk-ui-readonly{font-family:var(--mono);font-size:11px;white-space:nowrap;color:var(--faint);border:1px solid var(--border);
   border-radius:999px;padding:2px 8px;}

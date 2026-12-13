@@ -656,7 +656,7 @@ export function buildMetricPage(deps: MetricPageDeps): MetricPageHandle {
  * away. A file that no longer parses has no form, so it opens on the YAML.
  */
 function readOnlySettings(
-  src: { text: string; file: string; data: Record<string, unknown> | null },
+  src: { text: string; file: string; data: Record<string, unknown> | null; sql?: string | null },
   meta: FormMeta | undefined,
 ): HTMLElement {
   const wrap = document.createElement('div');
@@ -675,7 +675,7 @@ function readOnlySettings(
   if (src.data) {
     const data = src.data;
     const known = meta ?? { channels: [], profiles: [], default_profile: null };
-    views.push(['Form', () => buildReadOnlyMetricForm(data, known)]);
+    views.push(['Form', () => buildReadOnlyMetricForm(data, known, src.sql ?? null)]);
   }
   views.push([
     'YAML',

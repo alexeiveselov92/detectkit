@@ -19,7 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   window and a single metric still read per metric.
 - **Read-only Settings show the form.** On a read-only `dtk serve` `/ui` (and for a
   reader role) a metric's Settings tab shows the same Builder form an editor gets,
-  locked, with a Form · YAML switch — no longer only the YAML text.
+  locked, with a Form · YAML switch — no longer only the YAML text. A metric whose
+  SQL lives in a `query_file` shows that SQL too: the source read
+  (`/api/metric-source`, `/api/v1/…/source`) gains `query_file_text`, read only from
+  inside the project directory.
 
 ### Fixed
 

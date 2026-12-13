@@ -1393,7 +1393,32 @@ def metric_source(project: ProjectHandle, name: str) -> dict[str, Any]:
         "digest": text_digest(text),
         "data": data,
         "parse_error": parse_error,
+        "query_file_text": _query_file_text(project, data),
     }
+
+
+_QUERY_FILE_MAX_BYTES = 256 * 1024
+
+
+def _query_file_text(project: ProjectHandle, data: dict[str, Any] | None) -> str | None:
+    """The SQL a metric's ``query_file`` points at, for the read-only Settings form.
+
+    ``None`` when the metric has an inline query, the file is missing or too large, or
+    the path leaves the project directory (a reader sees only project files).
+    """
+    rel = data.get("query_file") if isinstance(data, dict) else None
+    if not isinstance(rel, str) or not rel.strip():
+        return None
+    root = Path(project.project_root).resolve()
+    try:
+        path = (root / rel).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            return None
+        if path.stat().st_size > _QUERY_FILE_MAX_BYTES:
+            return None
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
 
 
 def clean_preview(project: ProjectHandle, jobs: JobManager, name: str) -> dict[str, Any]:

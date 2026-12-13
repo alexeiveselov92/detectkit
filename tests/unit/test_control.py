@@ -11,6 +11,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -337,3 +338,21 @@ def test_pipeline_never_imports_the_control_layer(module: str) -> None:
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=120
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_metric_source_carries_the_query_file_sql_inside_the_project_only(tmp_path: Path) -> None:
+    from detectkit.control.queries import _query_file_text
+
+    (tmp_path / "sql").mkdir()
+    (tmp_path / "sql" / "m.sql").write_text("SELECT 1 AS value\n")
+    (tmp_path.parent / "outside.sql").write_text("SELECT secret\n")
+
+    class _H:
+        project_root = tmp_path
+
+    h: Any = _H()
+    assert _query_file_text(h, {"query_file": "sql/m.sql"}) == "SELECT 1 AS value\n"
+    assert _query_file_text(h, {"query_file": "../outside.sql"}) is None
+    assert _query_file_text(h, {"query_file": "sql/missing.sql"}) is None
+    assert _query_file_text(h, {"query": "SELECT 2"}) is None
+    assert _query_file_text(h, None) is None

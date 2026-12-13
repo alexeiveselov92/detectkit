@@ -355,7 +355,10 @@ leaving a page clears those keys, and a dirty Settings editor or tune session as
   `buildReadOnlyMetricForm` (`metric-form.ts`: every control disabled, add/remove/compile
   buttons hidden, placeholders cleared, inert callbacks), seeded from the source route's
   `data`, with a Form · YAML switch; a file that doesn't parse opens on the YAML.
-  `deps.formMeta` gives it the channel and profile names.
+  `deps.formMeta` gives it the channel and profile names. `metric_source` adds
+  `query_file_text` (`_query_file_text`: the `query_file`'s SQL when it resolves inside
+  the project root, ≤ 256 KB, else `null`), which the read-only form shows in the SQL
+  pane instead of the "edit it on disk" note (`buildQueryPane`'s `fileSqlText`).
   History = `queries.metric_history` / `metric_history_file` (only files directly in
   `metrics/.history/<m>/` or `incidents/<m>/`, else `NotFoundError`). The range control
   hides on Tune / Settings / History. Row Tune / Edit open those tabs; the old detail

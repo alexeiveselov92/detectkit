@@ -61,6 +61,10 @@ button.dtk-ui-name:hover{color:var(--clay-700);text-decoration:underline;}
   background:var(--clay);border-radius:2px;}
 .dtk-mp-panel{display:flex;flex-direction:column;gap:16px;padding-top:16px;}
 .dtk-mp-loading{padding:24px 0;}
+.dtk-mp-reloading{position:relative;}
+.dtk-mp-reloading>*{opacity:0.45;transition:opacity .15s;pointer-events:none;}
+.dtk-mp-reloading::after{content:'Loading a wider range…';position:absolute;left:50%;top:40px;transform:translateX(-50%);
+  padding:6px 12px;border-radius:6px;background:var(--surface);border:1px solid var(--border);color:var(--text);font-size:12px;}
 .dtk-mp-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;}
 .dtk-mp-tile{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;
   min-width:0;}

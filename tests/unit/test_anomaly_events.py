@@ -565,3 +565,14 @@ def test_the_chart_payload_can_leave_the_events_line_for_later(tmp_path: Path) -
     bare = metric_report_payload(h, "orders", "all", events=False)
     assert full["events"] and "events" not in bare
     assert metric_report_events_payload(h, "orders", "all")["events"] == full["events"]
+
+
+def test_metric_activity_names_when_the_pipeline_last_touched_each_metric(tmp_path: Path) -> None:
+    from detectkit.control.queries import metric_activity
+
+    h = _project(tmp_path)
+    assert metric_activity(h) == {"activity": {}}  # no run has taken a lock yet
+    h.internal.acquire_lock("orders", "pipeline", "load", timeout_seconds=60)
+    h.internal.acquire_lock("not_in_scope", "pipeline", "load", timeout_seconds=60)
+    stamps = metric_activity(h)["activity"]
+    assert list(stamps) == ["orders"] and stamps["orders"].endswith("Z")

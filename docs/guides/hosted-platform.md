@@ -160,6 +160,7 @@ The project is always part of the path:
 | `GET /api/v1/projects/{project}/metrics/{metric}/report?window=` | the HTML report `dtk run --report` writes, plus a "Part of anomaly events with other metrics" section for the window (see [Project UI](project-ui.md#incidents-what-broke-together)) |
 | `GET /api/v1/projects/{project}/metrics/{metric}/report-payload?window=&events=` | the same report as JSON (the metric page's Chart tab); `events=false` leaves out the anomaly-events line |
 | `GET /api/v1/projects/{project}/metrics/{metric}/report-events?window=` | that anomaly-events line on its own (`{"events": [...]}`) |
+| `GET /api/v1/projects/{project}/activity` | when a run last touched each metric (`{"activity": {metric: ISO}}`), so a page reloads only what moved |
 | `GET /api/v1/projects/{project}/metrics/{metric}/history` | archived YAML versions (`metrics/.history/<m>/`), labels files (`incidents/<m>/`), autotune runs and the last run (the History tab) |
 | `GET /api/v1/projects/{project}/metrics/{metric}/history-file?file=` | the text of one file from those two folders (anything else is 404) |
 | `GET /api/v1/projects/{project}/events/{event_id}/deviation?window=` | the incident page's chart: per member, the gap from its band centre over the incident plus padding, and the alert times |

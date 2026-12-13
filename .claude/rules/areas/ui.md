@@ -335,7 +335,13 @@ the context row, a text field, From / To, the last three ranges in
 hides on Relations and Activity. `ui.ts` `applyRange` keeps `state.range` and
 `state.windowPreset` (its window text) in step, rewrites the address, resets the
 incidents and reloads; a live range reloads every minute while visible (the overview
-softly, keeping its rows; Incidents only with no row open). On `dtk serve` the overview
+softly, keeping its rows; Incidents only with no row open).
+Since v0.103.2 the minute tick first reads `queries.metric_activity` (`/api/activity`,
+`/api/v1/…/activity`: each in-scope metric's latest `_dtk_tasks.updated_at`, ISO) and
+reloads only when a stamp moved since the last look (`movedSinceLastLook`; the baseline is
+read at boot): the overview re-reads just those rows (`loadOverview(true, only)`), the
+metric page only if its own metric moved, Incidents if anything moved. An unreadable
+activity read falls back to the old reload. On `dtk serve` the overview
 cache serves only the presets (`presetOf`); any other range reads per metric.
 **Server side** — `control/time_range.py` `parse_window(text, now)` is the one grammar
 (`all`, `<n>min|h|d|w`, `<ISO>..<ISO|now>`, naive UTC, ≤ 3660 days); `_require_window`,
@@ -366,7 +372,12 @@ leaving a page clears those keys, and a dirty Settings editor or tune session as
   fills the report's events slot through `ReportHandle.setEvents` (v0.103.0: the events
   line scans the whole project and held the chart ~4 s). A live chart zoom sets a
   `last` range rounded by `range.ts` `readableSeconds` (whole days from 2 d, hours from
-  2 h); `durationWords` reads an odd length as `~N days`. `metric_source` adds
+  2 h); `durationWords` reads an odd length as `~N days`. The report chart zooms only on
+  Ctrl/⌘ + wheel (a pinch is a ctrl-wheel; a plain wheel scrolls the page and flashes
+  `.dtk-wheel-hint`), and the page clamps `onView` to the loaded (`widened`) bounds, so a
+  zoom never triggers a reload (v0.103.2: each reload loads 3× the range, so an unclamped
+  zoom-out cascaded to a year); a reload past the loaded history keeps the old chart,
+  dimmed (`.dtk-mp-reloading`). `metric_source` adds
   `query_file_text` (`_query_file_text`: the `query_file`'s SQL when it resolves inside
   the project root, ≤ 256 KB, else `null`), which the read-only form shows in the SQL
   pane instead of the "edit it on disk" note (`buildQueryPane`'s `fileSqlText`).

@@ -303,6 +303,11 @@ through the `storage` event. Logs and the YAML/SQL editors stay on the always-da
 remember their last data and repaint on `dtk-themechange`. The token rules are in
 the design rule (`.claude/rules/design.md`).
 
+**The header's brand** (`.dtk-ui-brand-home`, v0.103.1) is a link to the Overview: a
+plain click calls `goTo('overview')`, its `href` (the address minus `view`/`metric`/`tab`/
+`incident`/`blips`, refreshed on hover and focus) serves a new-tab click; the project
+`<select>` sits outside it.
+
 **Four places (v0.96.0, RFC 0004 phase 2a).** The header nav is **Overview ·
 Incidents · Relations · Activity** (`places.ts`); each place opens with an `<h1>` and
 one purpose sentence (`buildPlaceHeading`). The place lives in `?view=` and the old

@@ -43,6 +43,9 @@ export function injectStyle(): void {
 .dtk-ui-header.stuck{border-bottom-color:var(--border);
   box-shadow:0 10px 24px -18px var(--shadow);}
 .dtk-ui-brand{display:flex;align-items:center;gap:9px;}
+.dtk-ui-brand-home{display:flex;align-items:center;gap:9px;color:inherit;text-decoration:none;border-radius:6px;}
+.dtk-ui-brand-home:hover .dtk-ui-brand-name{color:var(--clay-700);}
+.dtk-ui-brand-home:focus-visible{outline:2px solid var(--clay);outline-offset:3px;}
 .dtk-ui-brand-dot{width:11px;height:11px;border-radius:3px;background:var(--clay);flex:0 0 auto;}
 .dtk-ui-brand-name{font-family:var(--mono);font-size:14px;color:var(--text-strong);
   letter-spacing:-0.01em;}

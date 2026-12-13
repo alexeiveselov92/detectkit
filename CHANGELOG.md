@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.103.1] - 2026-12-13
+
+### Fixed
+
+- **The logo goes home.** The mark and name in the `dtk ui` / `dtk serve` header are a
+  link to the Overview (keeping the range); a modified or middle click opens it in a
+  new tab. With several projects the project switcher stays outside the link.
+
 ## [0.103.0] - 2026-12-13
 
 ### Changed

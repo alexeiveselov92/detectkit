@@ -221,9 +221,30 @@ function render(boot: BootPayload, mount: HTMLElement): void {
 
   const brand = document.createElement('div');
   brand.className = 'dtk-ui-brand';
-  brand.innerHTML =
+  // The mark and the name go home (the Overview, keeping the range), like any site's logo.
+  const home = document.createElement('a');
+  home.className = 'dtk-ui-brand-home';
+  home.title = 'Overview';
+  home.innerHTML =
     `<span class="dtk-ui-brand-dot"></span>` +
     `<span class="dtk-ui-brand-name">detectkit · <b>${esc(boot.project)}</b></span>`;
+  const homeHref = (): string => {
+    const url = new URL(location.href);
+    for (const key of ['view', 'metric', 'tab', 'incident', 'blips']) url.searchParams.delete(key);
+    return url.toString();
+  };
+  home.href = homeHref();
+  const refreshHome = (): void => {
+    home.href = homeHref();
+  };
+  home.addEventListener('mouseenter', refreshHome);
+  home.addEventListener('focus', refreshHome);
+  home.addEventListener('click', (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    goTo('overview');
+  });
+  brand.appendChild(home);
   header.appendChild(brand);
 
   if (platform && platform.projects.length > 1) {
@@ -245,11 +266,13 @@ function render(boot: BootPayload, mount: HTMLElement): void {
       if (q.to) target.searchParams.set('to', q.to);
       location.href = target.toString();
     };
-    const nameEl = brand.querySelector('.dtk-ui-brand-name');
-    if (nameEl) {
-      nameEl.textContent = 'detectkit · ';
-      nameEl.appendChild(sel);
-    }
+    // the switcher stays outside the home link: choosing a project must not also go home
+    const nameEl = home.querySelector('.dtk-ui-brand-name');
+    if (nameEl) nameEl.textContent = 'detectkit';
+    const sep = document.createElement('span');
+    sep.className = 'dtk-ui-brand-name';
+    sep.textContent = '·';
+    home.after(sep, sel);
   }
   if (platform) {
     const ro = document.createElement('span');

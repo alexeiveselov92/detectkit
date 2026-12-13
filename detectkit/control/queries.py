@@ -615,20 +615,27 @@ def _event_episodes(
     configs = [config for _p, config in project.metrics]
     now = now_utc_naive()
     range_end = parse_window(window, now).end
+    scan = [c for c in configs if c.name in chosen and c.enabled]
+    with project.lock:
+        batched = _batched_window_reads(internal, scan, window, now)
     episodes: list[Any] = []
     scanned = 0
-    for config in configs:
-        if config.name not in chosen or not config.enabled:
-            continue
+    for config in scan:
         interval = config.get_interval().seconds
-        with project.lock:
-            start, end = _resolve_metric_window(internal, config.name, interval, window, now)
-            if start is None or end is None:
+        if batched is not None:
+            read = batched.get(config.name)
+            if read is None:
                 continue
-            to_exclusive = end + timedelta(seconds=interval)
-            dp = internal.load_datapoints(config.name, start, to_exclusive)
-            ids = _configured_detector_ids(config)
-            rows = _load_window_detections(internal, config.name, ids, start, to_exclusive)
+            start, end, dp, rows = read
+        else:
+            with project.lock:
+                start, end = _resolve_metric_window(internal, config.name, interval, window, now)
+                if start is None or end is None:
+                    continue
+                to_exclusive = end + timedelta(seconds=interval)
+                dp = internal.load_datapoints(config.name, start, to_exclusive)
+                ids = _configured_detector_ids(config)
+                rows = _load_window_detections(internal, config.name, ids, start, to_exclusive)
         scanned += 1
         if spans is not None:
             spans[config.name] = (start, end, interval)
@@ -672,6 +679,66 @@ def _event_episodes(
             )
         )
     return episodes, configs, scanned
+
+
+def _batched_window_reads(
+    internal: Any, configs: list[Any], window: str, now: datetime
+) -> dict[str, tuple[datetime, datetime, dict[str, Any], list[dict[str, Any]]]] | None:
+    """Every metric's window datapoints and detections in three queries, not 2-3 per metric.
+
+    Answers exactly what the per-metric path reads (``_resolve_metric_window``, then
+    ``load_datapoints`` / ``_load_window_detections`` over ``[start, end + interval)``,
+    the current config's detector ids only): ``{metric: (start, end, datapoints,
+    detection rows)}``, a metric with no datapoints left out. On a remote state
+    database the per-metric round trips were most of an incidents page's wait.
+    ``None`` for ``all`` (each metric's own lookback) or a single metric: the caller
+    then reads per metric.
+    """
+    from detectkit.control.overview import _configured_detector_ids  # noqa: PLC0415
+
+    parsed = parse_window(window, now)
+    if parsed.start is None or len(configs) < 2:
+        return None
+    start = parsed.start
+    lasts = internal.get_last_datapoint_timestamps([c.name for c in configs])
+    spans: dict[str, tuple[datetime, datetime]] = {}
+    for config in configs:
+        last = lasts.get(config.name)
+        if last is None:
+            continue
+        end = last if parsed.end is None else min(last, parsed.end)
+        spans[config.name] = (end, end + timedelta(seconds=config.get_interval().seconds))
+    if not spans:
+        return {}
+    names = list(spans)
+    upper = max(to_exclusive for _end, to_exclusive in spans.values())
+    ids_of = {c.name: _configured_detector_ids(c) for c in configs if c.name in spans}
+    # One id list for the whole read, unless some metric's ids can't be derived
+    # (then that metric reads every id, like the per-metric fallback).
+    union = (
+        None
+        if any(not ids for ids in ids_of.values())
+        else sorted({i for v in ids_of.values() for i in v})
+    )
+    points = internal.load_datapoint_values(names, start, upper)
+    detections = internal.load_detections_many(names, union, start, upper)
+    out: dict[str, tuple[datetime, datetime, dict[str, Any], list[dict[str, Any]]]] = {}
+    for name, (end, to_exclusive) in spans.items():
+        dp = points[name]
+        keep = dp["timestamp"] < np.datetime64(to_exclusive, "ms")
+        ids = set(ids_of[name])
+        rows = [
+            r
+            for r in detections.get(name, [])
+            if r["timestamp"] < to_exclusive and (not ids or r["detector_id"] in ids)
+        ]
+        out[name] = (
+            start,
+            end,
+            {"timestamp": dp["timestamp"][keep], "value": dp["value"][keep]},
+            rows,
+        )
+    return out
 
 
 def _anomaly_events(project: ProjectHandle, window: str, selector: str) -> tuple[list[Any], int]:
@@ -1326,7 +1393,32 @@ def metric_source(project: ProjectHandle, name: str) -> dict[str, Any]:
         "digest": text_digest(text),
         "data": data,
         "parse_error": parse_error,
+        "query_file_text": _query_file_text(project, data),
     }
+
+
+_QUERY_FILE_MAX_BYTES = 256 * 1024
+
+
+def _query_file_text(project: ProjectHandle, data: dict[str, Any] | None) -> str | None:
+    """The SQL a metric's ``query_file`` points at, for the read-only Settings form.
+
+    ``None`` when the metric has an inline query, the file is missing or too large, or
+    the path leaves the project directory (a reader sees only project files).
+    """
+    rel = data.get("query_file") if isinstance(data, dict) else None
+    if not isinstance(rel, str) or not rel.strip():
+        return None
+    root = Path(project.project_root).resolve()
+    try:
+        path = (root / rel).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            return None
+        if path.stat().st_size > _QUERY_FILE_MAX_BYTES:
+            return None
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
 
 
 def clean_preview(project: ProjectHandle, jobs: JobManager, name: str) -> dict[str, Any]:

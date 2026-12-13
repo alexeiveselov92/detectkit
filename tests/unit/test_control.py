@@ -11,6 +11,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -102,11 +103,11 @@ def test_a_not_ready_handle_probes_again_after_the_interval(tmp_path, monkeypatc
     probes: list[object] = []
     answers = iter([False, True])
 
-    def probe(internal: object) -> bool:
+    def probe(internal: object) -> tuple[bool, None]:
         probes.append(internal)
-        return next(answers)
+        return next(answers), None
 
-    monkeypatch.setattr("detectkit.control.project.tables_ready", probe)
+    monkeypatch.setattr("detectkit.control.project.probe_tables", probe)
     project = _project(tmp_path, ["orders"])
     clock = _Clock()
     project.internal, project.clock = object(), clock  # type: ignore[assignment]
@@ -126,14 +127,14 @@ def test_a_not_ready_handle_probes_again_after_the_interval(tmp_path, monkeypatc
 
 
 def test_a_handle_without_a_manager_reopens_it(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr("detectkit.control.project.tables_ready", lambda _internal: True)
+    monkeypatch.setattr("detectkit.control.project.probe_tables", lambda _internal: (True, None))
     manager = object()
     attempts: list[int] = []
 
     def reopen() -> object:
         attempts.append(1)
         if len(attempts) == 1:
-            raise OSError("state file does not exist")
+            raise FileNotFoundError("state file does not exist")
         return manager
 
     project = _project(tmp_path, ["orders"])
@@ -147,8 +148,47 @@ def test_a_handle_without_a_manager_reopens_it(tmp_path, monkeypatch) -> None:
     assert len(attempts) == 2
 
 
+def test_a_probe_that_raises_names_the_database_error(tmp_path, monkeypatch) -> None:
+    """A refused setting or login reads as itself, not as "no data yet, run dtk run"."""
+
+    class _Manager:
+        internal_location = "tech"
+
+        def table_exists(self, _table: str, schema: str | None = None) -> bool:
+            raise RuntimeError(
+                "Code: 164.\nDB::Exception: Cannot modify 'max_execution_time' setting "
+                "in readonly mode. (READONLY)\nStack trace:\n0. DB::Exception::Exception"
+            )
+
+    class _Internal:
+        _manager = _Manager()
+
+    project = _project(tmp_path, ["orders"])
+    project.internal = _Internal()  # type: ignore[assignment]
+    with pytest.raises(NotReadyError) as info:
+        project.require_internal()
+    message = str(info.value)
+    assert message.startswith(
+        "Can't read the state database: Code: 164. DB::Exception: Cannot modify "
+        "'max_execution_time' setting in readonly mode. (READONLY). The server"
+    )
+    assert "Stack trace" not in message
+    assert "dtk run" not in message and "no restart is needed" in message
+    assert project.probe_error is not None and project.tables_ready is False
+
+
+def test_a_reopen_failure_other_than_a_missing_file_is_named(tmp_path) -> None:
+    def reopen() -> object:
+        raise ConnectionRefusedError("[Errno 111] Connection refused")
+
+    project = _project(tmp_path, ["orders"])
+    project.reopen = reopen  # type: ignore[assignment]
+    with pytest.raises(NotReadyError, match=r"Can't read the state database: \[Errno 111\]"):
+        project.require_internal()
+
+
 def test_server_info_reports_a_healed_handle(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr("detectkit.control.project.tables_ready", lambda _internal: True)
+    monkeypatch.setattr("detectkit.control.project.probe_tables", lambda _internal: (True, None))
     project = _project(tmp_path, ["orders"])
     project.internal = object()  # type: ignore[assignment]
     project.profiles_config = None
@@ -298,3 +338,21 @@ def test_pipeline_never_imports_the_control_layer(module: str) -> None:
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=120
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_metric_source_carries_the_query_file_sql_inside_the_project_only(tmp_path: Path) -> None:
+    from detectkit.control.queries import _query_file_text
+
+    (tmp_path / "sql").mkdir()
+    (tmp_path / "sql" / "m.sql").write_text("SELECT 1 AS value\n")
+    (tmp_path.parent / "outside.sql").write_text("SELECT secret\n")
+
+    class _H:
+        project_root = tmp_path
+
+    h: Any = _H()
+    assert _query_file_text(h, {"query_file": "sql/m.sql"}) == "SELECT 1 AS value\n"
+    assert _query_file_text(h, {"query_file": "../outside.sql"}) is None
+    assert _query_file_text(h, {"query_file": "sql/missing.sql"}) is None
+    assert _query_file_text(h, {"query": "SELECT 2"}) is None
+    assert _query_file_text(h, None) is None

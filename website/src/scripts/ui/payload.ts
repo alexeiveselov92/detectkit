@@ -397,6 +397,8 @@ export interface MetricSourceResponse {
   data?: Record<string, unknown> | null;
   /** Why `data` is null — shown as a tooltip on the disabled Builder tab. `null` when `text` validates. */
   parse_error?: string | null;
+  /** The SQL a `query_file` points at (inside the project), for the read-only form. */
+  query_file_text?: string | null;
 }
 
 /** POST /api/metric-create body. */

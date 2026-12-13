@@ -31,11 +31,13 @@ import {
 import { relatedHtml } from './detail';
 import { esc, fmtAgo, fmtPct, fmtPerWeek, fmtStamp } from './format';
 import { buildIncidentsView, newIncidentsState } from './incidents';
+import { buildReadOnlyMetricForm } from './metric-form';
 import { bounds, isLive, windowText, type TimeRange } from './range';
 import { statusCell } from './table';
 import type {
   BootMetric,
   CleanPreviewResponse,
+  FormMeta,
   MetricHistoryResponse,
   OverviewMetric,
   WatchSummary,
@@ -78,6 +80,8 @@ export interface MetricPageDeps {
   onCleanExecute?(name: string): Promise<boolean>;
   /** A tune Apply wrote the file: refresh the list and the row. */
   onApplied(): void;
+  /** Channel and profile names for the read-only Builder view (no secrets). */
+  formMeta?: FormMeta;
 }
 
 export interface MetricPageHandle {
@@ -440,9 +444,7 @@ export function buildMetricPage(deps: MetricPageDeps): MetricPageHandle {
       void fetchMetricText(name)
         .then((src) => {
           if (gone) return;
-          host.innerHTML =
-            `<p class="dtk-inc-muted">Read-only here: <span class="mono">${esc(src.file)}</span>. ` +
-            `Changes go through the config repository.</p><pre class="dtk-mp-yaml">${esc(src.text)}</pre>`;
+          host.replaceChildren(readOnlySettings(src, deps.formMeta));
         })
         .catch((e: Error) => {
           if (!gone) host.innerHTML = `<div class="dtk-ui-banner">${esc(e.message)}</div>`;
@@ -647,4 +649,57 @@ export function buildMetricPage(deps: MetricPageDeps): MetricPageHandle {
       return true;
     },
   };
+}
+
+/**
+ * A viewer's Settings: the Builder form, every control locked, with the YAML a click
+ * away. A file that no longer parses has no form, so it opens on the YAML.
+ */
+function readOnlySettings(
+  src: { text: string; file: string; data: Record<string, unknown> | null; sql?: string | null },
+  meta: FormMeta | undefined,
+): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'dtk-mp-ro';
+  const bar = document.createElement('div');
+  bar.className = 'dtk-mp-ro-bar';
+  const note = document.createElement('p');
+  note.className = 'dtk-inc-muted';
+  note.innerHTML =
+    `Read-only here: <span class="mono">${esc(src.file)}</span>. ` + 'Changes go through the config repository.';
+  const switcher = document.createElement('div');
+  switcher.className = 'dtk-mp-ro-switch';
+  const body = document.createElement('div');
+  body.className = 'dtk-mp-ro-body';
+  const views: Array<[string, () => HTMLElement]> = [];
+  if (src.data) {
+    const data = src.data;
+    const known = meta ?? { channels: [], profiles: [], default_profile: null };
+    views.push(['Form', () => buildReadOnlyMetricForm(data, known, src.sql ?? null)]);
+  }
+  views.push([
+    'YAML',
+    () => {
+      const pre = document.createElement('pre');
+      pre.className = 'dtk-mp-yaml';
+      pre.textContent = src.text;
+      return pre;
+    },
+  ]);
+  const buttons = views.map(([label, build]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dtk-mp-ro-btn';
+    b.textContent = label;
+    b.onclick = (): void => {
+      for (const other of buttons) other.classList.toggle('on', other === b);
+      body.replaceChildren(build());
+    };
+    return b;
+  });
+  switcher.append(...buttons);
+  bar.append(note, switcher);
+  wrap.append(bar, body);
+  buttons[0]?.click();
+  return wrap;
 }

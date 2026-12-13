@@ -765,6 +765,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
       onOpenIncident: (id) => openIncident(id),
       ...(canRun ? { onRun: (n: string) => openRunPanel(n) } : {}),
       platformTuneUrl: platformTuneUrl(name),
+      formMeta,
       ...(canEdit ? { mountEditor: (host: HTMLElement, n: string) => mountInlineEditor(host, n) } : {}),
       ...(canClean
         ? { onCleanPreview: (n: string) => cleanPreview(n), onCleanExecute: (n: string) => cleanExecute(n) }

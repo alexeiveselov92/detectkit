@@ -168,6 +168,75 @@ class _DetectionsMixin(_InternalTablesBase):
             for row in results
         ]
 
+    def load_detections_many(
+        self,
+        metric_names: list[str],
+        detector_ids: list[str] | None,
+        from_timestamp: datetime,
+        to_timestamp: datetime,
+    ) -> dict[str, list[dict]]:
+        """Detection rows of several metrics over ``[from, to)`` in one query.
+
+        The batched twin of :meth:`load_detections`: the same flat rows (dedup-read
+        the same way), grouped by metric, each list ascending by
+        ``(timestamp, detector_id)``. *detector_ids*, when given, narrows the read to
+        those ids; a detector id is a hash of the detector's config, so two metrics
+        can share one, and the caller still picks each metric's own ids from its list.
+        """
+        if not metric_names:
+            return {}
+        full_table_name = self._manager.get_full_table_name(TABLE_DETECTIONS, use_internal=True)
+        where_parts = [
+            "metric_name IN %(metric_names)s",
+            "timestamp >= %(from_timestamp)s",
+            "timestamp < %(to_timestamp)s",
+        ]
+        params: dict[str, Any] = {
+            "metric_names": tuple(metric_names),
+            "from_timestamp": from_timestamp,
+            "to_timestamp": to_timestamp,
+        }
+        if detector_ids:
+            where_parts.append("detector_id IN %(detector_ids)s")
+            params["detector_ids"] = tuple(sorted(set(detector_ids)))
+        query = f"""
+        SELECT
+            metric_name,
+            timestamp,
+            detector_id,
+            detector_name,
+            is_anomaly,
+            confidence_lower,
+            confidence_upper,
+            value,
+            processed_value,
+            detector_params,
+            detection_metadata
+        FROM {full_table_name}{self._manager.final_modifier}
+        WHERE {" AND ".join(where_parts)}
+        ORDER BY metric_name, timestamp, detector_id
+        """
+        grouped: dict[str, list[dict]] = {name: [] for name in metric_names}
+        for row in self._manager.execute_query(query, params=params):
+            rows = grouped.get(str(row["metric_name"]))
+            if rows is None:
+                continue
+            rows.append(
+                {
+                    "timestamp": to_naive_utc(row["timestamp"]),
+                    "detector_id": row["detector_id"],
+                    "detector_name": row["detector_name"],
+                    "is_anomaly": bool(row["is_anomaly"]),
+                    "confidence_lower": row["confidence_lower"],
+                    "confidence_upper": row["confidence_upper"],
+                    "value": row["value"],
+                    "processed_value": row["processed_value"],
+                    "detector_params": row["detector_params"],
+                    "detection_metadata": row["detection_metadata"],
+                }
+            )
+        return grouped
+
     def get_recent_detections(
         self,
         metric_name: str,

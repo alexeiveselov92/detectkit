@@ -85,6 +85,14 @@ validates every metric and prints the families. Exit 0 / 1 / 2.
 - **Ids** hash the start plus the members, so they are stable for a given window.
 - **Listing** keeps only events with an alerted member unless `include_unalerted`.
 - Pure and DB-free past the loader, like the alert replay. No state, no writes.
+- **Batched reads (v0.102.0).** For a window with a start and two or more metrics,
+  `_event_episodes` reads the whole project in three queries
+  (`_batched_window_reads`: `get_last_datapoint_timestamps`, `load_datapoint_values`,
+  `load_detections_many` over the union of the current configs' detector ids, then each
+  metric's own ids and `[start, end + interval)` picked in Python) instead of 2–3 per
+  metric; the answer is identical (test-locked against the per-metric path). On a remote
+  ClickHouse state of 14 metrics: 6.2 s → 1.7 s for 7 days, 7.6 s → 3.4 s for 21 days.
+  `all` (a per-metric lookback) and a single metric keep the per-metric path.
 - **The web view.** `website/src/scripts/ui/incidents.ts` renders the **Incidents**
   place of the `dtk ui` bundle (`?view=incidents`; the old `events` / `groups` names
   map to it). It reads `GET /api/events` + `/api/event/<id>` and joins

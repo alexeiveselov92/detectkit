@@ -160,21 +160,21 @@ export function injectStyle(): void {
 .dtk-th-add{padding:7px 14px;}
 .dtk-th-add:disabled{opacity:.5;cursor:default;}
 .dtk-incidents{gap:8px;}
-.dtk-inc-list{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto;}
-.dtk-inc-empty{font-size:12px;color:var(--faint);font-style:italic;}
-.dtk-inc-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--paper);
+.dtk-tlab-list{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto;}
+.dtk-tlab-empty{font-size:12px;color:var(--faint);font-style:italic;}
+.dtk-tlab-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--paper);
   border:1px solid var(--border);border-radius:7px;padding:6px 8px;}
-.dtk-inc-span{font-family:var(--mono);font-size:10.5px;color:var(--ink);}
-.dtk-inc-dur{font-family:var(--mono);font-size:10.5px;color:var(--muted);}
-.dtk-inc-label{flex:1 1 90px;min-width:70px;background:var(--surface);color:var(--ink);
+.dtk-tlab-span{font-family:var(--mono);font-size:10.5px;color:var(--ink);}
+.dtk-tlab-dur{font-family:var(--mono);font-size:10.5px;color:var(--muted);}
+.dtk-tlab-label{flex:1 1 90px;min-width:70px;background:var(--surface);color:var(--ink);
   border:1px solid var(--border);border-radius:5px;padding:4px 7px;font-family:var(--sans);font-size:11.5px;}
-.dtk-inc-label:focus{outline:none;border-color:var(--c);}
-.dtk-inc-btn{border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:6px;
+.dtk-tlab-label:focus{outline:none;border-color:var(--c);}
+.dtk-tlab-btn{border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:6px;
   padding:3px 8px;font-size:11px;cursor:pointer;font-family:var(--sans);}
-.dtk-inc-btn:hover{border-color:var(--c);color:var(--c7);}
-.dtk-inc-del{color:var(--anom);}
-.dtk-inc-fromalert{border-color:rgba(46,158,115,.5);background:rgba(46,158,115,.08);}
-.dtk-inc-badge{flex:1 1 90px;min-width:70px;font-family:var(--mono);font-size:10.5px;color:var(--green);
+.dtk-tlab-btn:hover{border-color:var(--c);color:var(--c7);}
+.dtk-tlab-del{color:var(--anom);}
+.dtk-tlab-fromalert{border-color:rgba(46,158,115,.5);background:rgba(46,158,115,.08);}
+.dtk-tlab-badge{flex:1 1 90px;min-width:70px;font-family:var(--mono);font-size:10.5px;color:var(--green);
   display:inline-flex;align-items:center;font-weight:600;}
 .dtk-setname{background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:8px;
   padding:9px 11px;font-family:var(--sans);font-size:13px;min-width:180px;}

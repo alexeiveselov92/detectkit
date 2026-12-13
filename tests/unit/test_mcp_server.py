@@ -208,7 +208,7 @@ class TestGetMetricStatus:
     def test_no_data_yet_raises_friendly_error(
         self, project: McpContext, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr("detectkit.control.project.tables_ready", lambda _internal: False)
+        monkeypatch.setattr("detectkit.control.project.probe_tables", lambda _internal: (False, None))
         project.tables_ready = False
         with pytest.raises(McpProjectError, match="dtk run"):
             tools.get_metric_status(project, "api_errors", "all")

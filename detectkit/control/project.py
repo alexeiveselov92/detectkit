@@ -74,6 +74,10 @@ class ProjectHandle:
     reopen: Callable[[], InternalTablesManager] | None = field(default=None, repr=False)
     clock: Callable[[], float] = field(default=time.monotonic, repr=False)
     _next_probe: float = field(default=float("-inf"), init=False, repr=False)
+    #: Why the last probe failed, when it raised (a refused password, a setting the
+    #: database user may not change, a host that doesn't answer); ``None`` when the
+    #: tables were simply missing, or once they could be read.
+    probe_error: str | None = field(default=None, init=False)
     _probe_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     @property
@@ -125,6 +129,14 @@ class ProjectHandle:
         """
         if self.refresh_ready() and self.internal is not None:
             return self.internal
+        if self.probe_error is not None:
+            # The database answered with an error: say it, instead of sending the
+            # reader off to run `dtk run` against a project that already has data.
+            raise NotReadyError(
+                f"Can't read the state database: {self.probe_error}. The server "
+                f"checks again on the next request (at most every "
+                f"{self.PROBE_INTERVAL_SECONDS:g} s), so no restart is needed."
+            )
         if self.internal is None:
             reason = "the state database is not reachable or hasn't been created yet"
         else:
@@ -158,9 +170,14 @@ class ProjectHandle:
                     return False
                 try:
                     self.internal = self.reopen()
-                except Exception:  # noqa: BLE001 - still not there: "not ready", not a crash
+                except Exception as exc:  # noqa: BLE001 - still not there: "not ready", not a crash
+                    # A state file that doesn't exist yet is the expected "run dtk run
+                    # first" case; anything else is an error worth naming.
+                    missing = isinstance(exc, FileNotFoundError)
+                    self.probe_error = None if missing else error_summary(exc)
                     return False
-            self.tables_ready = tables_ready(self.internal)
+            ready, self.probe_error = probe_tables(self.internal)
+            self.tables_ready = ready
         return self.tables_ready
 
     def emit(self, event: ActionEvent) -> None:
@@ -171,11 +188,33 @@ class ProjectHandle:
 
 def tables_ready(internal: InternalTablesManager) -> bool:
     """Whether the internal tables already exist (probed, never created)."""
+    return probe_tables(internal)[0]
+
+
+def probe_tables(internal: InternalTablesManager) -> tuple[bool, str | None]:
+    """``(ready, error)``: whether the internal tables exist, and why the probe failed.
+
+    ``error`` is ``None`` when the database answered (the tables exist, or simply
+    don't yet) and a one-line summary when the probe raised, so a refused login or a
+    forbidden setting reads as itself rather than as "no data yet".
+    """
     manager = internal._manager  # noqa: SLF001 - same access pattern as tests/other callers
     try:
-        return manager.table_exists(TABLE_DATAPOINTS, schema=manager.internal_location)
-    except Exception:  # noqa: BLE001 - a probe failure reads as "not ready", not a crash
-        return False
+        return manager.table_exists(TABLE_DATAPOINTS, schema=manager.internal_location), None
+    except Exception as exc:  # noqa: BLE001 - a probe failure reads as "not ready", not a crash
+        return False, error_summary(exc)
+
+
+def error_summary(exc: BaseException, limit: int = 300) -> str:
+    """*exc*'s message on one line, without the stack trace a database appends, capped.
+
+    ClickHouse puts the code on the first line and the reason on the next
+    (``Code: 164.`` / ``DB::Exception: Cannot modify … (READONLY)``), so the lines up to
+    ``Stack trace:`` are joined rather than only the first kept.
+    """
+    text = str(exc).split("Stack trace:", 1)[0]
+    summary = " ".join(text.split()).rstrip(" .") or type(exc).__name__
+    return summary if len(summary) <= limit else summary[: limit - 1] + "…"
 
 
 def resolve_duckdb_path(profile_config: ProfileConfig, project_root: Path) -> ProfileConfig:
@@ -267,11 +306,19 @@ def load_project(*, project_root: Path, selector: str, profile: str | None) -> P
         "metrics_by_name": metrics_by_name,
     }
 
-    def reopen() -> InternalTablesManager:
+    def open_manager() -> InternalTablesManager:
         return InternalTablesManager(profile_config.create_manager(ensure_locations=False))
 
+    def reopen() -> InternalTablesManager:
+        try:
+            return open_manager()
+        except Exception as exc:
+            if is_duckdb_missing_state_file(profile_config, exc):
+                raise FileNotFoundError(str(exc)) from exc  # not created yet, not an error
+            raise
+
     try:
-        internal = reopen()
+        internal = open_manager()
     except Exception as exc:
         if is_duckdb_missing_state_file(profile_config, exc):
             handle = ProjectHandle(internal=None, tables_ready=False, reopen=reopen, **common)

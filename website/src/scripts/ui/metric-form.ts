@@ -1512,6 +1512,7 @@ function buildQueryPane(
   getInterval: () => string,
   getSeasonalityColumns: () => string[],
   applyOsiFields: (body: Record<string, unknown>, metricName: string) => void,
+  fileSqlText: string | null = null,
 ): QueryPaneSection {
   const root = el('div', 'dtk-ui-form-query');
 
@@ -1547,8 +1548,16 @@ function buildQueryPane(
   const queryFile = typeof data?.query_file === 'string' ? (data.query_file as string) : null;
   let mode: 'inline' | 'file' = queryFile ? 'file' : 'inline';
   let filePath = queryFile ?? '';
+  // a read-only form shows the file's SQL itself (the server reads it from inside the project)
+  const fileSql = queryFile && typeof fileSqlText === 'string' ? fileSqlText : null;
   const initialQuery =
-    typeof data?.query === 'string' ? (data.query as string) : data === null && !queryFile ? DEFAULT_QUERY : '';
+    fileSql !== null
+      ? fileSql
+      : typeof data?.query === 'string'
+        ? (data.query as string)
+        : data === null && !queryFile
+          ? DEFAULT_QUERY
+          : '';
 
   let fileInfoWrap: HTMLElement | null = null;
   if (queryFile) {
@@ -1568,7 +1577,7 @@ function buildQueryPane(
     ariaLabel: 'Metric SQL query',
   });
   sqlPane.appendChild(sqlEditor.el);
-  if (queryFile) {
+  if (queryFile && fileSql === null) {
     sqlEditor.setDisabled(
       true,
       `SQL lives in ${queryFile} — edit it on disk, or switch this metric to an inline query in the YAML tab.`,
@@ -1843,7 +1852,7 @@ export function buildMetricForm(
   seed: Record<string, unknown> | null,
   meta: FormMeta,
   cb: MetricFormCallbacks,
-  opts: { mode: 'create' | 'edit' },
+  opts: { mode: 'create' | 'edit'; fileSql?: string | null },
 ): MetricFormHandle {
   const rootEl = document.createElement('div');
   rootEl.className = 'dtk-ui-form';
@@ -1906,6 +1915,7 @@ export function buildMetricForm(
           seasonalitySec.setColumns((body.seasonality_columns as unknown[]).map(String));
         }
       },
+      opts.fileSql ?? null,
     );
     main.appendChild(queryPane.el);
   }
@@ -1998,4 +2008,33 @@ export function buildMetricForm(
     clientIssues,
     focusFirst: (): void => basics.focusName(),
   };
+}
+
+/**
+ * The Builder as a read-only view: the same sections a local editor sees, every
+ * control disabled and every add/remove/compile button hidden. A viewer (a read-only
+ * `dtk serve`, a reader role) reads the config in the form it was written for,
+ * instead of only as YAML text. Nothing it builds can post: the callbacks are inert.
+ */
+export function buildReadOnlyMetricForm(
+  data: Record<string, unknown>,
+  meta: FormMeta,
+  fileSql: string | null = null,
+): HTMLElement {
+  const inert: MetricFormCallbacks = {
+    onDirty: () => undefined,
+    osiInspect: () => Promise.reject(new Error('read-only')),
+    osiImport: () => Promise.reject(new Error('read-only')),
+  };
+  const form = buildMetricForm(data, meta, inert, { mode: 'edit', fileSql });
+  form.el.classList.add('dtk-ui-form-ro');
+  for (const node of form.el.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement>(
+    'input, select, textarea, button',
+  )) {
+    node.disabled = true;
+    node.tabIndex = -1;
+    // "e.g. 10min (optional)" invites typing; an unset field should just read as unset
+    if (!(node instanceof HTMLSelectElement) && !(node instanceof HTMLButtonElement)) node.placeholder = '';
+  }
+  return form.el;
 }

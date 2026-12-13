@@ -517,6 +517,12 @@ request that needs it (at most every 10 seconds) and, with
 by itself. No restart is needed. Watch `tables_ready` turn `true` here after
 fixing access.
 
+When the database answers with an error — a refused login, a setting in the
+profile's `settings` that a read-only user may not change, a host that doesn't
+answer — the data routes say so: `Can't read the state database: <the
+database's message>` instead of "no data yet", and the start-up line under the
+project names it too. `/health` never carries that text: it takes no auth.
+
 ## Settings
 
 Everything comes from flags or environment variables. None of it lives in

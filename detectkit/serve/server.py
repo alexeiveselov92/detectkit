@@ -53,4 +53,7 @@ def run_serve(settings: ServeSettings, *, echo: Callable[[str], None] | None = N
             f"  project {row['name']}: metrics={row['metric_count']} "
             f"tables_ready={row['tables_ready']} backend={row['backend_type']}"
         )
+        error = registry.get(row["name"]).probe_error
+        if error is not None:
+            say(f"    can't read the state database: {error}")
     run(app, host=settings.host, port=settings.port, log_level="warning", lifespan="on")

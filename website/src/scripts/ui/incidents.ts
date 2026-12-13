@@ -301,8 +301,11 @@ export function buildIncidentsView(st: IncidentsViewState, cb: IncidentsCallback
   const alerted = events.filter((e) => e.alerted);
   const live = alerted.filter((e) => e.open).length;
   const blips = st.showBlips ? events.length - alerted.length : data?.unalerted_hidden ?? 0;
+  // a reload keeps the last list on screen, dimmed, until the new one lands
+  if (data && st.loading) root.classList.add('dtk-inc-refreshing');
   const count = data
-    ? `${plural(alerted.length, 'incident')}${live ? ` · ${live} still going` : ''} · ${data.metrics_scanned} metrics watched`
+    ? `${plural(alerted.length, 'incident')}${live ? ` · ${live} still going` : ''} · ${data.metrics_scanned} metrics watched` +
+      (st.loading ? ' · refreshing…' : '')
     : st.loading
       ? 'Loading incidents…'
       : '';

@@ -341,7 +341,10 @@ Since v0.103.2 the minute tick first reads `queries.metric_activity` (`/api/acti
 reloads only when a stamp moved since the last look (`movedSinceLastLook`; the baseline is
 read at boot): the overview re-reads just those rows (`loadOverview(true, only)`), the
 metric page only if its own metric moved, Incidents if anything moved. An unreadable
-activity read falls back to the old reload. On `dtk serve` the overview
+activity read falls back to the old reload. A non-soft reload keeps each row's last values with
+`refreshing: true` (`.dtk-ui-row.refreshing`, dimmed) instead of `buildPendingRow`; the
+metric tiles dim the same way (`.dtk-mp-refreshing`) and the Incidents list stays, dimmed,
+with `· refreshing…` in its count while `incState.loading` (v0.104.0). On `dtk serve` the overview
 cache serves only the presets (`presetOf`); any other range reads per metric.
 **Server side** — `control/time_range.py` `parse_window(text, now)` is the one grammar
 (`all`, `<n>min|h|d|w`, `<ISO>..<ISO|now>`, naive UTC, ≤ 3660 days); `_require_window`,

@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.104.0] - 2026-12-14
+
+### Changed
+
+- **Everybody gets the same computed page until the pipeline writes again.** A
+  chart, the Incidents list and an overview row were computed anew for every
+  viewer and every visit, so ten people opening the page meant ten computations.
+  They are now kept per project, keyed by when a run last touched the metric
+  (`_dtk_tasks`, the same stamp the overview cache uses): the next viewer gets
+  the answer at once, and the next computation comes after the next run. A
+  range that ends now still refreshes at least every 5 minutes; two viewers
+  asking at the same moment compute once. Applies to `dtk serve` and `dtk ui`.
+- **`dtk serve --overview-refresh` also computes the pages ahead.** After each
+  run its warm-up pass computes, for the metrics that moved, the chart a metric
+  page loads for each warm range and the project's incidents, so the first
+  viewer after a run doesn't wait either. Measured on a real 14-metric project:
+  a chart 1.0 s → 0.01 s, Incidents 2.7 s → 0.16 s.
+- **A reload keeps what is on screen.** Changing the range or refreshing used to
+  blank every overview row, the metric tiles and the Incidents list to `···`
+  until the new values came in. They now stay, dimmed, and are replaced as the
+  new values land.
+
 ## [0.103.2] - 2026-12-13
 
 ### Fixed

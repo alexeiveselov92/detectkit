@@ -260,6 +260,11 @@ export interface OverviewMetric {
    * cleared once the real row lands (success or per-metric error).
    */
   pending?: boolean;
+  /**
+   * Client-only: the row still shows the previous read while a new one loads (a range
+   * change, a refresh). Drawn dimmed, never blanked; cleared when the new row lands.
+   */
+  refreshing?: boolean;
 }
 
 export interface OverviewWindow {

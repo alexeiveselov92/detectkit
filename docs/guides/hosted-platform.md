@@ -307,11 +307,19 @@ server keeps the rows itself:
   the clock. A rebuilt row that didn't change isn't sent again.
 - The page's default window (`7d`) is always kept warm. Another window is warmed when
   someone opens it and dropped after an hour without a viewer.
+- After a run, the same pass also computes the pages people open next: each moved
+  metric's chart (at the range its page loads for each warm window) and the project's
+  incidents. The first viewer after a run gets them ready instead of waiting.
 
 The cache answers the same rows as `/api/v1/…/metrics/{metric}/status`, read through
 `/api/v1/…/overview?window=&since=` (the `cursor` of one answer is the `since` of the
 next). Off (the default), that route answers `404` and the page loads row by row as
 before.
+
+Without the flag, viewers still share work: every chart, incidents list and row the
+server computes is kept until a run touches the metric again (at most 5 minutes for a
+range that ends now), so a second viewer, or the same one coming back, gets it at once.
+Two viewers asking for the same thing at the same moment cause one computation.
 
 ## Actions (`--enable-writes`)
 

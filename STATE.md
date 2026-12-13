@@ -33,6 +33,11 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   restart. `ProjectHandle.refresh_ready()` re-probes on use (throttled to 10 s; `reopen`
   rebuilds a missing manager), the overview warm-up probes each tick, `/health` reports
   `tables_ready` per project (cached, still 200). Found while preparing the deployment.
+- **Site: a fresh look** (#238, open): honest "installs/mo" (downloads with a reported OS,
+  ~1 in 9 of raw), readable badge names, the `dtk ui` mock on today's overview, a
+  playground that fits a phone and follows the light theme, cockpit mode buttons on one row
+  below 520 px (`tune.js` / `ui.js`; under `[Unreleased]`), plain-text doc titles, "Top of
+  page" in the table of contents.
 
 ## How it was verified
 
@@ -100,6 +105,7 @@ None open.
    (`.claude/rules/detectkit/`, `.claude/skills/dtk-*`, the managed `CLAUDE.md` block).
 4. **Declare `lineage`** on the partition slices in prod (grouping and families need it).
 5. **Around New Year,** suppress alerts on holiday-sensitive metrics (`suppress_until`).
+6. **Merge #238 (the site) and this close PR** after green CI; the site deploys on merge.
 
 ## What not to do
 

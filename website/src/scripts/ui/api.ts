@@ -9,7 +9,7 @@
 // message text via `Error.message` for the caller to toast.
 
 import type { AuditResponse } from './audit';
-import type { ReportPayload } from '../report/payload';
+import type { ReportEvent, ReportPayload } from '../report/payload';
 import type { TunePayload } from '../report/tune/types';
 import type {
   BootMetric,
@@ -529,10 +529,21 @@ export async function fetchEvent(id: string, windowPreset: string): Promise<Even
 /** The report's data for the metric page's chart (wider than the range: the view is the range). */
 export async function fetchReportPayload(name: string, windowPreset: string): Promise<ReportPayload> {
   const m = encodeURIComponent(name);
+  // without the events line: it scans the whole project, so the page asks for it after the chart
   if (platformApiBase !== null) {
-    return platformGet<ReportPayload>(`/metrics/${m}/report-payload`, { window: windowPreset });
+    return platformGet<ReportPayload>(`/metrics/${m}/report-payload`, { window: windowPreset, events: 'false' });
   }
-  return apiGet<ReportPayload>(`/api/report/${m}`, { window: windowPreset });
+  return apiGet<ReportPayload>(`/api/report/${m}`, { window: windowPreset, events: '0' });
+}
+
+/** The report's "part of anomaly events" line, read after the chart is drawn. */
+export async function fetchReportEvents(name: string, windowPreset: string): Promise<ReportEvent[]> {
+  const m = encodeURIComponent(name);
+  const res =
+    platformApiBase !== null
+      ? await platformGet<{ events: ReportEvent[] }>(`/metrics/${m}/report-events`, { window: windowPreset })
+      : await apiGet<{ events: ReportEvent[] }>(`/api/report-events/${m}`, { window: windowPreset });
+  return res.events ?? [];
 }
 
 /** The History tab: archived versions, labels files, autotune runs, the last run. */

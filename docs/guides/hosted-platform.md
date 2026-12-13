@@ -158,7 +158,8 @@ The project is always part of the path:
 | `GET /api/v1/projects/{project}/relations?derived=` | the project's metric map for the web's Relations place (no MCP tool): `families`, `unattached`, `same_source`, `shared_tables`, `learned`, `learned_links_used`, `alert_grouping`, `looks_derived` (`null` unless `derived=true`, which runs the 30-day lint), `independent` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/source` | the metric's YAML text, as written, with its `digest` |
 | `GET /api/v1/projects/{project}/metrics/{metric}/report?window=` | the HTML report `dtk run --report` writes, plus a "Part of anomaly events with other metrics" section for the window (see [Project UI](project-ui.md#incidents-what-broke-together)) |
-| `GET /api/v1/projects/{project}/metrics/{metric}/report-payload?window=` | the same report as JSON (the metric page's Chart tab) |
+| `GET /api/v1/projects/{project}/metrics/{metric}/report-payload?window=&events=` | the same report as JSON (the metric page's Chart tab); `events=false` leaves out the anomaly-events line |
+| `GET /api/v1/projects/{project}/metrics/{metric}/report-events?window=` | that anomaly-events line on its own (`{"events": [...]}`) |
 | `GET /api/v1/projects/{project}/metrics/{metric}/history` | archived YAML versions (`metrics/.history/<m>/`), labels files (`incidents/<m>/`), autotune runs and the last run (the History tab) |
 | `GET /api/v1/projects/{project}/metrics/{metric}/history-file?file=` | the text of one file from those two folders (anything else is 404) |
 | `GET /api/v1/projects/{project}/events/{event_id}/deviation?window=` | the incident page's chart: per member, the gap from its band centre over the incident plus padding, and the alert times |

@@ -197,7 +197,11 @@ class _Handler(BaseHTTPRequestHandler):
         elif path.startswith("/api/report/"):
             # The metric page's chart (RFC 0004): the report's data, mounted in the page.
             name = unquote(path[len("/api/report/") :])
-            self._reply_json(queries.metric_report_payload(project, name, window))
+            with_events = query.get("events", ["1"])[0] not in ("0", "false")
+            self._reply_json(queries.metric_report_payload(project, name, window, with_events))
+        elif path.startswith("/api/report-events/"):
+            name = unquote(path[len("/api/report-events/") :])
+            self._reply_json(queries.metric_report_events_payload(project, name, window))
         elif path.startswith("/api/history/"):
             name = unquote(path[len("/api/history/") :])
             self._reply_json(queries.metric_history(project, name))

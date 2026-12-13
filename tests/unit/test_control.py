@@ -356,3 +356,13 @@ def test_metric_source_carries_the_query_file_sql_inside_the_project_only(tmp_pa
     assert _query_file_text(h, {"query_file": "sql/missing.sql"}) is None
     assert _query_file_text(h, {"query": "SELECT 2"}) is None
     assert _query_file_text(h, None) is None
+
+
+def test_a_metric_file_is_replaced_whole_and_leaves_no_temp_file(tmp_path: Path) -> None:
+    from detectkit.config.metric_io import write_text_atomic
+
+    target = tmp_path / "m.yml"
+    target.write_text("name: old\n")
+    write_text_atomic(target, "name: new\n")
+    assert target.read_text() == "name: new\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["m.yml"]

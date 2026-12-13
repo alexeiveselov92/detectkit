@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The tuning cockpit fits a phone.** Below 520 px its four mode buttons (Tune,
+  Review alerts, Label incidents, Autotune) share one row instead of pushing the page
+  sideways — in `dtk tune`, the Tune tab of the `dtk ui` metric page and the website
+  playground.
+
 ## [0.101.1] - 2026-12-12
 
 ### Fixed

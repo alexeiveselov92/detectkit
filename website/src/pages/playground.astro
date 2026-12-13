@@ -339,6 +339,17 @@ const description =
         height: 52px;
       }
 
+      /* Light: the chart follows the page like `dtk tune`'s light theme (the values
+         are tokens.css's light --chart-*). Without these the canvas falls back to the
+         dark panel (core/canvas.ts TOKEN_FALLBACKS), a black slab on a paper page. */
+      :root:not([data-theme='dark']) {
+        --chart-bg: #fbf9f3;
+        --chart-dim: rgba(251, 249, 243, 0.72);
+        --chart-shade: rgba(110, 103, 91, 0.12);
+        --chart-hover: rgba(27, 25, 22, 0.05);
+        --chart-handle: rgba(251, 249, 243, 0.92);
+      }
+
       /* Dark: the cockpit chrome hardcodes light tokens in its injected stylesheet
          (it ships light). Retint them so the rail/controls follow the page theme; the
          chart already follows :root (canvas token() reads :root, flipped by landing.css).
@@ -354,6 +365,41 @@ const description =
       :root[data-theme='dark'] .dtk-tune-cfg,
       :root[data-theme='dark'] .dtk-tune-modes {
         background: #100f0d;
+      }
+
+      /* The slim header has no hamburger panel, so undo the landing's mobile nav
+         (a column inside the panel) and keep one row: the logo already goes home,
+         so "← home" and GitHub drop out; the theme switch and Get started stay. */
+      @media (max-width: 880px) {
+        .pg-body .pg-nav-right {
+          flex-direction: row;
+          align-items: center;
+          gap: 12px;
+          margin: 0 0 0 auto;
+          padding: 0;
+          border-top: 0;
+        }
+        .pg-body .pg-nav-right .pg-back {
+          display: none;
+        }
+        .pg-body .pg-nav-right .pip {
+          padding: 7px 12px;
+          font-size: 12.5px;
+        }
+      }
+      @media (max-width: 520px) {
+        .pg-body .pg-nav-right .ghost-link {
+          display: none;
+        }
+        /* A segmented control wider than the phone scrolls inside itself instead of
+           pushing the whole page sideways. */
+        .pg-field {
+          max-width: 100%;
+        }
+        .pg-seg {
+          overflow-x: auto;
+          scrollbar-width: none;
+        }
       }
 
       /* Narrow screens: let the page scroll and the cockpit stack (its own media

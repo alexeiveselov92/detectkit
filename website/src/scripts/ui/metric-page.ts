@@ -288,10 +288,16 @@ export function buildMetricPage(deps: MetricPageDeps): MetricPageHandle {
     const gen = ++chartGen;
     const r = deps.range();
     const wide = widened(r);
-    host.innerHTML = '<div class="dtk-inc-muted dtk-mp-loading">Loading the chart…</div>';
+    if (report) {
+      // a wider range: keep the drawn chart in view, marked as loading, until the new one lands
+      host.classList.add('dtk-mp-reloading');
+    } else {
+      host.innerHTML = '<div class="dtk-inc-muted dtk-mp-loading">Loading the chart…</div>';
+    }
     try {
       const payload = await fetchReportPayload(name, windowText(wide));
       if (gen !== chartGen || !host.isConnected) return;
+      host.classList.remove('dtk-mp-reloading');
       loaded = payload;
       loadedRange = wide;
       host.innerHTML = '';
@@ -306,7 +312,12 @@ export function buildMetricPage(deps: MetricPageDeps): MetricPageHandle {
         report = renderReport(payload, mount, {
           embedded: true,
           view: viewOf(r),
-          onView: (a, b) => {
+          onView: (a0, b0) => {
+            // a zoom or pan stays inside what is loaded: it never sets off a wider load
+            // (each load is three times the range, so a zoomed-out view would cascade)
+            const lb = bounds(wide);
+            const a = lb ? Math.max(a0, lb[0]) : a0;
+            const b = lb ? Math.min(b0, lb[1]) : b0;
             const lastT = payload.period.end;
             const live = isLive(deps.range()) && b >= lastT - payload.interval_seconds * 1500;
             deps.onRange(
@@ -328,13 +339,16 @@ export function buildMetricPage(deps: MetricPageDeps): MetricPageHandle {
         const cap = document.createElement('p');
         cap.className = 'dtk-mp-cap';
         cap.textContent =
-          'Scroll to zoom, drag to pan, double-click for everything loaded. The range above follows the chart; ' +
+          'Ctrl (⌘) + scroll to zoom, drag to pan, double-click for everything loaded. The range above follows the chart; ' +
           'history three times the range is loaded, so zooming out is instant.';
         host.appendChild(cap);
       }
       paintTiles();
     } catch (e) {
       if (gen !== chartGen) return;
+      host.classList.remove('dtk-mp-reloading');
+      report?.destroy();
+      report = null;
       host.innerHTML = `<div class="dtk-ui-banner">Could not load the chart: ${esc((e as Error).message)}</div>`;
     }
   }

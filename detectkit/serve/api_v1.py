@@ -32,6 +32,7 @@ the web is multi-project — and ``GET /api/v1/projects`` lists them.
     GET /api/v1/projects/{p}/alert-groups                  list_alert_groups
     GET /api/v1/projects/{p}/alert-groups/{id}             get_alert_group
     GET /api/v1/projects/{p}/relations?derived=            the metric map (web Families view)
+    GET /api/v1/projects/{p}/activity                      when the pipeline last touched each metric
     GET /api/v1/projects/{p}/metrics/{m}/source            the YAML text + digest
     GET /api/v1/projects/{p}/metrics/{m}/report            the HTML report
     GET /api/v1/projects/{p}/jobs                          list_jobs  (--enable-writes)
@@ -291,6 +292,7 @@ def build_routes(platform: Platform | None, overview: OverviewCache | None = Non
             lambda h, a, p: q.get_alert_group(h, a["group"]),
         ),
         _Route((*proj, "relations"), (("derived", "bool", False),), _relations),
+        _Route((*proj, "activity"), (), lambda h, _a, _p: q.metric_activity(h)),
         *_metric_routes(),
         _Route((*proj, "jobs"), (("limit", "int", 20),), list_jobs, needs_platform=True),
         _Route((*proj, "jobs", "{job}"), (("tail", "int", 50),), get_job, needs_platform=True),

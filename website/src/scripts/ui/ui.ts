@@ -23,6 +23,7 @@ import {
   fetchJobDetail,
   fetchJobs,
   fetchMetricSource,
+  fetchActivity,
   fetchMetricStats,
   fetchOverview,
   postAutotune,
@@ -429,13 +430,43 @@ function render(boot: BootPayload, mount: HTMLElement): void {
     });
   }
 
-  // A live range refreshes every minute while the page is visible.
+  // A live range checks every minute, while the page is visible, whether the pipeline
+  // wrote anything (one cheap read of each metric's last run), and re-reads only the
+  // metrics that moved: a 10-minute metric reloads about every 10 minutes, not every
+  // minute. When the stamps can't be read it falls back to reloading.
+  let activitySeen: Record<string, string> | null = null;
+  void fetchActivity()
+    .then((a) => {
+      activitySeen = a;
+    })
+    .catch(() => undefined);
+  async function movedSinceLastLook(): Promise<Set<string> | null> {
+    let current: Record<string, string>;
+    try {
+      current = await fetchActivity();
+    } catch {
+      return null;
+    }
+    const before = activitySeen;
+    activitySeen = current;
+    if (before === null) return null;
+    const moved = new Set<string>();
+    for (const [name, stamp] of Object.entries(current)) if (before[name] !== stamp) moved.add(name);
+    return moved;
+  }
   window.setInterval(() => {
     rangeCtl.refresh();
     if (!isLive(state.range) || document.visibilityState !== 'visible') return;
     if (page.kind === 'incident') return;
-    if (view === 'overview' || page.kind === 'metric') void loadOverview(true);
-    if (page.kind === 'place' && view === 'incidents' && incState.expanded.size === 0) void loadIncidents();
+    void movedSinceLastLook().then((moved) => {
+      if (moved !== null && moved.size === 0) return;
+      if (page.kind === 'metric') {
+        if (moved === null || moved.has(page.handle.name)) void loadOverview(true, moved);
+      } else if (view === 'overview') {
+        void loadOverview(true, moved);
+      }
+      if (page.kind === 'place' && view === 'incidents' && incState.expanded.size === 0) void loadIncidents();
+    });
   }, 60_000);
 
   const refreshBtn = document.createElement('button');
@@ -1312,7 +1343,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   let overviewTimer: ReturnType<typeof setTimeout> | undefined;
   let overviewCacheDown = false;
 
-  async function loadOverview(soft = false): Promise<void> {
+  async function loadOverview(soft = false, only: Set<string> | null = null): Promise<void> {
     clearTimeout(overviewTimer);
     // the server's cache keeps the old presets warm; any other range reads per metric
     if (platform?.overview && !overviewCacheDown && presetOf(state.range)) return loadCachedOverview();
@@ -1337,7 +1368,9 @@ function render(boot: BootPayload, mount: HTMLElement): void {
       return;
     }
 
-    const queue = [...metrics];
+    // a soft reload may re-read only the metrics whose pipeline stamp moved
+    const queue = soft && only ? metrics.filter((m) => only.has(m.name)) : [...metrics];
+    const total = queue.length;
     let landedCount = 0;
 
     async function worker(): Promise<void> {
@@ -1359,17 +1392,17 @@ function render(boot: BootPayload, mount: HTMLElement): void {
         const idx = state.metrics.findIndex((m) => m.name === bm.name);
         if (idx !== -1) state.metrics[idx] = row;
         landedCount++;
-        setLoadProgress(landedCount, metrics.length);
+        setLoadProgress(landedCount, total);
         renderContent();
       }
     }
 
-    const workerCount = Math.min(STATS_CONCURRENCY, metrics.length);
+    const workerCount = Math.min(STATS_CONCURRENCY, Math.max(total, 1));
     await Promise.all(Array.from({ length: workerCount }, () => worker()));
 
     if (generation === loadGeneration) {
       refreshBtn.classList.remove('spinning');
-      setLoadProgress(landedCount, metrics.length);
+      setLoadProgress(landedCount, total);
       runPanel.refreshOptions();
     }
   }

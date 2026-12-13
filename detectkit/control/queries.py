@@ -1136,6 +1136,31 @@ def metric_report_events(project: ProjectHandle, name: str, window: str) -> list
     return out
 
 
+def metric_activity(project: ProjectHandle) -> dict[str, Any]:
+    """When the pipeline last touched each in-scope metric: ``{"activity": {name: ISO}}``.
+
+    Every ``dtk run`` takes and releases a lock row per metric in ``_dtk_tasks``, so a
+    metric's stamp moves exactly when its stored data may have changed. A page polls
+    this (one ``GROUP BY``) and reloads only what moved, instead of re-reading every
+    metric on a timer. Empty without readable state.
+    """
+    if not project.refresh_ready() or project.internal is None:
+        return {"activity": {}}
+    try:
+        with project.lock:
+            stamps = project.internal.get_metric_activity()
+    except Exception:  # noqa: BLE001 - a missing table or a hiccup: nothing to report
+        return {"activity": {}}
+    names = project.metric_names
+    return {
+        "activity": {
+            name: ts.strftime("%Y-%m-%dT%H:%M:%SZ")
+            for name, ts in sorted(stamps.items())
+            if name in names
+        }
+    }
+
+
 def get_server_info(project: ProjectHandle) -> dict[str, Any]:
     profiles = project.profiles_config
     profile = profiles.get_profile(project.profile_name) if profiles is not None else None

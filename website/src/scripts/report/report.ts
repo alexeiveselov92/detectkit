@@ -827,9 +827,23 @@ function createReportChart(
     settle = window.setTimeout(() => onUserView(viewMin, viewMax), 350);
   }
 
+  // A plain wheel scrolls the page: a chart in the middle of a page must not catch the
+  // scroll on its way past. Ctrl / ⌘ + wheel (and a trackpad pinch, which arrives as a
+  // ctrl-wheel) zooms; a plain wheel only shows how, for a moment.
+  let hintTimer = 0;
+  const hint = document.createElement('div');
+  hint.className = 'dtk-wheel-hint';
+  hint.textContent = `${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} + scroll to zoom`;
+  canvas.parentElement?.appendChild(hint);
   canvas.addEventListener(
     'wheel',
     (e) => {
+      if (!(e.ctrlKey || e.metaKey)) {
+        hint.classList.add('on');
+        window.clearTimeout(hintTimer);
+        hintTimer = window.setTimeout(() => hint.classList.remove('on'), 1200);
+        return;
+      }
       e.preventDefault();
       const t = tsAtClientX(e.clientX);
       const cur = viewMax - viewMin;
@@ -954,6 +968,10 @@ function injectStyle(): void {
 .${ROOT_CLASS} .dtk-readout .dtk-swatch{margin-right:4px;}
 .${ROOT_CLASS} .dtk-ro-t{font-weight:700;color:var(--ink);}
 /* --- chart panel (the themed chart surface) ------------------------------- */
+.${ROOT_CLASS} .dtk-wheel-hint{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:5px 11px;
+  border-radius:6px;background:var(--scrim, rgba(0,0,0,0.6));color:#fff;font-size:12px;pointer-events:none;opacity:0;
+  transition:opacity .15s;}
+.${ROOT_CLASS} .dtk-wheel-hint.on{opacity:1;}
 .${ROOT_CLASS} .dtk-chart{position:relative;width:100%;height:360px;background:var(--chart-bg);
   border:1px solid var(--border);border-radius:12px;overflow:hidden;
   box-shadow:0 24px 60px -30px var(--shadow);}

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.103.2] - 2026-12-13
+
+### Fixed
+
+- **Scrolling past a chart scrolls the page.** A metric page's chart (and the
+  `dtk run --report` chart) zoomed on any mouse wheel, so scrolling the page down
+  over it zoomed the chart out instead. It now zooms on Ctrl / ⌘ + wheel or a
+  trackpad pinch, and a plain wheel shows that hint for a moment.
+- **A zoom never sets off a bigger load.** Zooming out reached the edge of the
+  loaded history, the range followed, and the page loaded three times that range,
+  over and over (one user ended at a year of data). The chart's zoom and pan now
+  stay inside what is loaded; a wider range comes only from the range control, and
+  while it loads the drawn chart stays on screen, dimmed, instead of a blank
+  "Loading the chart…".
+- **A live page reloads only when the pipeline wrote something.** It re-read every
+  metric every minute, so on a slow state database the page spent most of its time
+  loading. Each minute it now asks one cheap question — when did a run last touch
+  each metric (`GET /api/v1/…/activity`, `dtk ui`: `/api/activity`, one `GROUP BY`
+  over `_dtk_tasks`) — and re-reads only the metrics whose stamp moved. A 10-minute
+  metric reloads about every ten minutes; a faster one as often as it runs.
+
 ## [0.103.1] - 2026-12-13
 
 ### Fixed

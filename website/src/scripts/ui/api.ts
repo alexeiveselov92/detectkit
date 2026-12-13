@@ -536,6 +536,18 @@ export async function fetchReportPayload(name: string, windowPreset: string): Pr
   return apiGet<ReportPayload>(`/api/report/${m}`, { window: windowPreset, events: '0' });
 }
 
+/**
+ * When the pipeline last touched each metric (`_dtk_tasks`, ISO): one cheap read that
+ * tells the page whether a refresh would show anything new.
+ */
+export async function fetchActivity(): Promise<Record<string, string>> {
+  const res =
+    platformApiBase !== null
+      ? await platformGet<{ activity: Record<string, string> }>('/activity')
+      : await apiGet<{ activity: Record<string, string> }>('/api/activity');
+  return res.activity ?? {};
+}
+
 /** The report's "part of anomaly events" line, read after the chart is drawn. */
 export async function fetchReportEvents(name: string, windowPreset: string): Promise<ReportEvent[]> {
   const m = encodeURIComponent(name);

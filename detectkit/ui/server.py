@@ -186,6 +186,8 @@ class _Handler(BaseHTTPRequestHandler):
 
         if path == "/":
             self._reply_html(srv.html)
+        elif path == "/api/activity":
+            self._reply_json(queries.metric_activity(project))
         elif path == "/api/overview":
             self._reply_json(queries.overview(project, window))
         elif path.startswith("/api/stats/"):

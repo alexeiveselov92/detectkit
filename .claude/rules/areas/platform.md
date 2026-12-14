@@ -176,8 +176,12 @@ third over the same calls. The pipeline never imports it
   `metric_report_payload` (per metric; with `events=True` the whole
   project) and `_anomaly_events` (the whole project). A key always includes the config
   object's `id` (an edit replaces it). An answer is dropped after 300 s even without a run
-  (a range ending now slides), at most 256 per project (LRU), and two callers on one key
-  compute once (a per-key lock). No version — no stamps, or a metric no run has touched —
+  (a range ending now slides); since v0.104.2 one entry per key (a newer version replaces
+  the older at once — 0.104.0 kept every version until the 256-entry LRU, ~1 GB on a
+  14-metric project with 10-minute runs), expired entries are swept on each store, and the
+  total is capped by `max_bytes` (`approx_size`: a walk over dicts/lists, within ~10 % of
+  RSS on real report payloads; `MAX_BYTES` 256 MiB, `dtk serve --read-cache-mb`, set on
+  every handle in `build_app`). Two callers on one key compute once (a per-key lock). No version — no stamps, or a metric no run has touched —
   means no caching: it computes every time, as before.
 - **Queries** (`queries.py`) come in two families: the agent-facing reads
   (`list_metrics` … `get_server_info`, ISO-8601 timestamps and JSON-safe numbers
@@ -445,7 +449,8 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   `yaml_patch.block_dump` — and `propose_autotune_result(job_id)` (editor)
   submits it (branch `dtk/autotune-…`), so no agent retypes a YAML.
 - **Image** — the root `Dockerfile` (python:3.12-slim, `serve` + server-backend
-  drivers + duckdb, non-root, `ENTRYPOINT ["dtk"]`, `CMD ["serve"]`, host
+  drivers + duckdb, non-root, `MALLOC_ARENA_MAX=2` so worker threads don't each hold a
+  glibc arena, `ENTRYPOINT ["dtk"]`, `CMD ["serve"]`, host
   `0.0.0.0`) is built from source at each `v*` tag by `.github/workflows/image.yml`
   and pushed to `ghcr.io/alexeiveselov92/detectkit:<version>` + `:latest`
   (amd64 + arm64). It carries no project — mount one or build `FROM` it.

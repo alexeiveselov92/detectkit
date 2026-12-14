@@ -169,6 +169,8 @@ def build_app(
     tools, and runs the job-persistence loop for the app's lifetime.
     """
     platform = _build_platform(registry, settings, log) if settings.enable_writes else None
+    for handle in registry.handles:  # the shared reads' memory budget (control/memo.py)
+        handle.memo.max_bytes = settings.read_cache_mb * 2**20
     overview = None
     if settings.overview_refresh > 0:
         from detectkit.serve.overview_cache import OverviewCache  # noqa: PLC0415

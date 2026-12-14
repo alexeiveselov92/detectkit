@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 import time
 
-from detectkit.control.memo import MAX_AGE_SECONDS, ReadMemo
+from detectkit.control.memo import MAX_AGE_SECONDS, ReadMemo, approx_size
 
 
 class _Clock:
@@ -127,3 +127,42 @@ def test_page_chart_window_spells_windows_like_the_page() -> None:
         "270d",
         None,
     ]
+
+
+def test_a_newer_version_replaces_the_older_one_at_once() -> None:
+    """A run every ten minutes must not pile old charts up until the count limit."""
+    memo = ReadMemo(_Clock())
+    for run in range(20):
+        memo.get(("chart", "orders"), {"orders": f"t{run}"}, ["orders"], lambda: [0.0] * 1000)
+    assert len(memo) == 1
+    assert memo.size == approx_size([0.0] * 1000)
+
+
+def test_the_byte_budget_drops_the_least_recently_used() -> None:
+    one = approx_size([0.0] * 1000)
+    memo = ReadMemo(_Clock(), max_bytes=3 * one)
+    stamps = {f"m{i}": "t1" for i in range(5)}
+    for i in range(5):
+        memo.get(("chart", f"m{i}"), stamps, [f"m{i}"], lambda: [0.0] * 1000)
+    assert len(memo) == 3 and memo.size <= 3 * one
+    calls: list[int] = []
+    memo.get(("chart", "m0"), stamps, ["m0"], lambda: calls.append(1) or [0.0] * 1000)
+    assert calls == [1]  # m0 was dropped, so it computed again
+    # an answer bigger than the whole budget is returned but never kept
+    assert len(memo.get("huge", stamps, None, lambda: [0.0] * 10_000)) == 10_000
+    assert memo.size <= 3 * one
+
+
+def test_expired_answers_leave_on_the_next_store() -> None:
+    clock = _Clock()
+    memo = ReadMemo(clock)
+    memo.get("a", {"m": "1"}, ["m"], lambda: [1.0] * 100)
+    clock.t += MAX_AGE_SECONDS + 1
+    memo.get("b", {"m": "1"}, ["m"], lambda: 1)
+    assert len(memo) == 1
+
+
+def test_approx_size_tracks_the_payload_shape() -> None:
+    small = approx_size({"values": [1.0] * 10})
+    big = approx_size({"values": [1.0] * 10_000, "ts": list(range(10_000))})
+    assert big > 500 * small / 10

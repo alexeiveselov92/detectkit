@@ -15,9 +15,9 @@ and decisions live in `docs/context/DECISIONS.md`. The private half of this file
   v0.98.0 → `dtk init-claude` removed in v0.100.0). No RFC is open.
 - Everything since 0.68.0 is opt-in or read-only. No `detector_id` and no existing
   `alert_config_id` changed.
-- **A real `dtk serve` deployment is prepared** in a company config repository and handed
-  to DevOps (details private). It is read-only, behind the company MCP gateway and an SSO
-  proxy, over the existing `_dtk_*` state.
+- **A real `dtk serve` deployment is live** (2026-12-14, details private). It is
+  read-only, behind the company MCP gateway and an SSO proxy, over the existing `_dtk_*`
+  state, on v0.104.2.
 
 ## What shipped recently (v0.99.0 – v0.101.2)
 
@@ -81,8 +81,8 @@ it; real evidence is 8 similar metrics (Case C-002). Where bulk onboarding may f
 
 | Workstream | Status | Where |
 |---|---|---|
-| The `dtk serve` deployment behind the company gateway | With DevOps | private STATE |
-| Real-data check: events, links, lint, grouping, the new pages on prod state | Waits on the deployment | private STATE |
+| Improvements from real use of the live `dtk serve` | Collecting feedback | private STATE |
+| Real-data check: events, links, lint, grouping, the new pages on prod state | Open: the deployment is live | private STATE |
 | Bulk onboarding risks (above) | Deferred until real metrics show them | this file |
 
 ## The next step
@@ -100,8 +100,8 @@ None open.
 
 ## What the author needs to do
 
-1. **Follow the DevOps ticket** (private STATE). When it is done, check `/health`
-   (`tables_ready: true`), open the site, and ask your agent a question through the gateway.
+1. **Use the live deployment** (private STATE): open the site, ask your agent a question
+   through the gateway, and note what is slow or awkward for the next improvements.
 2. **Upgrading production later** is one pull request in the config repo: bump the pin
    and the server image's base (version + digest) together; CI refuses a mismatch.
 3. **Connect your agent with `dtk mcp`** and delete the old `init-claude` files

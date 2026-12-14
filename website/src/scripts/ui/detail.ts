@@ -16,7 +16,7 @@ import { openOverlay } from './overlay';
 import type { CleanPreviewResponse, RelatedResponse } from './payload';
 
 
-/** The range in words ("Last 7 days · 4 Dec 15:00 → now"), or the raw window. */
+/** The range in words ("Last 7 days", "8 Dec 14:00 → 18:00"), or the raw window. */
 function windowWords(w: string): string {
   const r = fromWindowText(w);
   return r ? rangeLabel(r) : `window: ${w}`;

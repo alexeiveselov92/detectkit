@@ -1715,6 +1715,20 @@ Keep every project's overview rows cached and refresh them every N seconds (at l
 rows that changed (`GET /api/v1/projects/{p}/overview?window=&since=`). A pass rebuilds
 only the metrics that ran since (`_dtk_tasks`) and rows older than 5 minutes.
 
+**`--overview-windows`** (default `7d`; env `DTK_SERVE_OVERVIEW_WINDOWS`)
+With `--overview-refresh`: the ranges kept warm all the time, comma-separated, e.g.
+`24h,7d,30d`. Each one costs a rebuild of every row at least every 5 minutes, so on a
+project with hundreds of metrics keep the list short. Any other range is cached once
+somebody opens it.
+
+**`--overview-idle`** (default `3600`; env `DTK_SERVE_OVERVIEW_IDLE`)
+With `--overview-refresh`: seconds a range opened on demand stays cached after its last
+viewer (at least 60).
+
+**`--overview-max-windows`** (default `8`; env `DTK_SERVE_OVERVIEW_MAX_WINDOWS`)
+With `--overview-refresh`: how many ranges opened on demand stay cached at once; past
+it, the least recently opened goes first.
+
 **`--insecure-no-auth`**
 Skip the bearer check. This is for a local trial and is refused on any non-loopback host.
 

@@ -305,8 +305,15 @@ server keeps the rows itself:
   metric, which every `dtk run` moves). It rebuilds only the rows of metrics that ran
   since, plus any row older than 5 minutes, because freshness and status depend on
   the clock. A rebuilt row that didn't change isn't sent again.
-- The page's default window (`7d`) is always kept warm. Another window is warmed when
-  someone opens it and dropped after an hour without a viewer.
+- The ranges in `--overview-windows` (default `7d`, the page's default) are always kept
+  warm. Any other range (another preset, `14d`, a span of dates) is warmed when someone
+  opens it and dropped after `--overview-idle` seconds without a viewer (default an
+  hour), or for a newer one once `--overview-max-windows` of them are kept (default 8).
+  Add the ranges your team opens most, e.g. `--overview-windows 24h,7d,30d`: each costs
+  a rebuild of every row at least every 5 minutes, so keep the list short on a big
+  project.
+- The page doesn't re-read the table when the pipeline writes: following the cache is
+  already how it learns what changed.
 - After a run, the same pass also computes the pages people open next: each moved
   metric's chart (at the range its page loads for each warm window) and the project's
   incidents. The first viewer after a run gets them ready instead of waiting.
@@ -553,6 +560,9 @@ Everything comes from flags or environment variables. None of it lives in
 | `--identity-claim` | `DTK_SERVE_IDENTITY_CLAIM` | `email` | the claim naming the person |
 | `--tool-timeout` | `DTK_SERVE_TOOL_TIMEOUT` | `60` | seconds |
 | `--overview-refresh` | `DTK_SERVE_OVERVIEW_REFRESH` | `0` (off) | seconds between cache passes (≥ 1) |
+| `--overview-windows` | `DTK_SERVE_OVERVIEW_WINDOWS` | `7d` | ranges kept warm all the time, comma-separated |
+| `--overview-idle` | `DTK_SERVE_OVERVIEW_IDLE` | `3600` | seconds an on-demand range stays cached after its last viewer (≥ 60) |
+| `--overview-max-windows` | `DTK_SERVE_OVERVIEW_MAX_WINDOWS` | `8` | on-demand ranges cached at once |
 | — | `DTK_SERVE_MCP_TOKEN` | **required** | the gateway's bearer |
 | `--insecure-no-auth` | — | off | local trial, loopback only |
 | `--allow-local-state` | — | off | local trial with a DuckDB file |

@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.104.1] - 2026-12-14
+
+### Added
+
+- **`dtk serve` flags for what the overview cache keeps.** `--overview-windows`
+  (default `7d`) lists the ranges kept warm all the time, e.g. `24h,7d,30d`;
+  `--overview-idle` (default 3600 s) is how long a range opened on demand stays
+  cached after its last viewer; `--overview-max-windows` (default 8) caps how many
+  such ranges are kept at once. Each has a `DTK_SERVE_OVERVIEW_*` env twin. The
+  defaults keep what 0.104.0 did for the page's default range.
+
+### Fixed
+
+- **Any range opens from the server's cache, not only the presets.** On
+  `dtk serve --overview-refresh` the overview table came from the cache only for
+  24h / 7d / 30d / 90d / all; any other range (14 days, a span of dates)
+  recomputed every row for every visit. Every range the API takes is now kept
+  warm once someone opens it (by default at most 8 per project, dropped after an idle hour).
+- **The overview no longer reloads itself when the pipeline writes.** With the
+  cache on, the page's minute check reset every row to `···` and read the table
+  again whenever a run had touched a metric, although the cache's own poll was
+  already patching those rows in. The poll alone follows the pipeline now, and
+  opening or switching a range keeps the old rows on screen, dimmed.
+- **The range button says "Last 7 days", not "Last 7 days · 7 Dec 08:46 → now".**
+  The dates made a default range read like a custom one. A range that ends now
+  is named in words only (`Last 7 days`, `Today`, `Yesterday`); hovering the
+  button shows the exact UTC span.
+
 ## [0.104.0] - 2026-12-14
 
 ### Changed

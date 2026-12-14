@@ -870,6 +870,32 @@ def mcp(project_dir: str | None, select: str, profile: str | None, print_config:
     "opens with every row at once (0 = off: the page loads row by row)",
 )
 @click.option(
+    "--overview-windows",
+    default="7d",
+    show_default=True,
+    envvar="DTK_SERVE_OVERVIEW_WINDOWS",
+    help="With --overview-refresh: the ranges kept warm all the time, comma-separated "
+    "(e.g. 24h,7d,30d). Any other range is cached once somebody opens it",
+)
+@click.option(
+    "--overview-idle",
+    default=3600.0,
+    show_default=True,
+    type=float,
+    envvar="DTK_SERVE_OVERVIEW_IDLE",
+    help="With --overview-refresh: seconds a range opened on demand stays cached "
+    "after its last viewer",
+)
+@click.option(
+    "--overview-max-windows",
+    default=8,
+    show_default=True,
+    type=int,
+    envvar="DTK_SERVE_OVERVIEW_MAX_WINDOWS",
+    help="With --overview-refresh: how many ranges opened on demand stay cached at once "
+    "(the least recently opened goes first)",
+)
+@click.option(
     "--insecure-no-auth",
     is_flag=True,
     help="Skip the bearer check (local trial only; refused on a non-loopback host)",
@@ -931,6 +957,9 @@ def serve(
     identity_claim: str,
     tool_timeout: float,
     overview_refresh: float,
+    overview_windows: str,
+    overview_idle: float,
+    overview_max_windows: int,
     insecure_no_auth: bool,
     allow_local_state: bool,
     enable_writes: bool,
@@ -983,6 +1012,9 @@ def serve(
         identity_claim=identity_claim,
         tool_timeout=tool_timeout,
         overview_refresh=overview_refresh,
+        overview_windows=tuple(w.strip() for w in overview_windows.split(",") if w.strip()),
+        overview_idle=overview_idle,
+        overview_max_windows=overview_max_windows,
         insecure_no_auth=insecure_no_auth,
         allow_local_state=allow_local_state,
         enable_writes=enable_writes,

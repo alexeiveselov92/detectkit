@@ -143,7 +143,9 @@ def test_windows_are_warmed_on_demand_and_dropped_when_idle(tmp_path: Path, monk
     handle, _internal = _project(tmp_path)
     clock = _Clock()
     ov = _overview(handle, clock)
-    monkeypatch.setattr(oc.q, "get_metric_status", lambda h, name, window="7d", **_kw: {"name": name})
+    monkeypatch.setattr(
+        oc.q, "get_metric_status", lambda h, name, window="7d", **_kw: {"name": name}
+    )
     ov.snapshot("30d")
     ov.refresh_once()
     assert ov.snapshot("30d")["complete"]
@@ -151,15 +153,88 @@ def test_windows_are_warmed_on_demand_and_dropped_when_idle(tmp_path: Path, monk
     ov.refresh_once()
     assert set(ov._boards) == {oc.WARM_WINDOW}  # 30d dropped; the default stays warm
     with pytest.raises(InvalidRequestError):
-        ov.snapshot("2w")
+        ov.snapshot("fortnight")
     with pytest.raises(InvalidRequestError):
         ov.snapshot("7d", since=-1)
+
+
+def test_any_window_the_status_route_takes_is_cached_up_to_a_cap(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A 14-day range or an absolute one is served from the cache like a preset, so a
+    reload doesn't recompute every row; past MAX_WINDOWS the least wanted window goes."""
+    handle, _internal = _project(tmp_path)
+    clock = _Clock()
+    ov = _overview(handle, clock)
+    built: list[str] = []
+    monkeypatch.setattr(
+        oc.q,
+        "get_metric_status",
+        lambda h, name, window="7d", **_kw: built.append(window) or {"name": name},
+    )
+    for window in ("14d", "2026-12-01T00:00..2026-12-08T00:00"):
+        assert ov.snapshot(window)["pending"]
+        ov.refresh_once()
+        assert ov.snapshot(window)["complete"]
+    before = len(built)
+    assert ov.snapshot("14d")["complete"]  # a reload: no row is built again
+    assert len(built) == before
+    for i in range(oc.MAX_WINDOWS + 2):
+        clock.t += 1
+        ov.snapshot(f"{i + 1}h")
+    assert len(ov._boards) == oc.MAX_WINDOWS + 1  # the on-demand ones + the warm one
+    assert oc.WARM_WINDOW in ov._boards and "14d" not in ov._boards
+
+
+def test_the_warm_windows_idle_time_and_cap_are_settings(tmp_path: Path, monkeypatch) -> None:
+    """`--overview-windows 24h,30d` keeps those warm (and not 7d); `--overview-idle` and
+    `--overview-max-windows` bound the ones opened on demand."""
+    handle, _internal = _project(tmp_path)
+    clock = _Clock()
+    monkeypatch.setattr(
+        oc.q, "get_metric_status", lambda h, name, window="7d", **_kw: {"name": name}
+    )
+    ov = oc.ProjectOverview(
+        handle,
+        refresh_seconds=15,
+        log=lambda _l: None,
+        clock=clock,
+        warm_windows=("24h", "30d"),
+        idle_seconds=120,
+        max_windows=2,
+    )
+    assert set(ov._boards) == {"24h", "30d"}
+    for window in ("1h", "2h", "3h"):
+        clock.t += 1
+        ov.snapshot(window)
+    assert set(ov._boards) == {"24h", "30d", "2h", "3h"}
+    clock.t += 121
+    ov.refresh_once()
+    assert set(ov._boards) == {"24h", "30d"}  # the warm ones never idle out
+
+
+@pytest.mark.parametrize(
+    "kwargs, message",
+    [
+        ({"overview_windows": ("fortnight",)}, "--overview-windows"),
+        ({"overview_windows": ()}, "--overview-windows"),
+        ({"overview_idle": 5}, "--overview-idle"),
+        ({"overview_max_windows": 0}, "--overview-max-windows"),
+    ],
+)
+def test_bad_overview_settings_are_refused(tmp_path: Path, kwargs: dict, message: str) -> None:
+    from detectkit.serve.errors import ServeError
+
+    with pytest.raises(ServeError, match=message):
+        ServeSettings(projects=(tmp_path,), token=TOKEN, overview_refresh=30, **kwargs)
 
 
 def test_a_cursor_from_before_a_restart_gets_the_full_table(tmp_path: Path, monkeypatch) -> None:
     handle, _internal = _project(tmp_path)
     ov = _overview(handle, _Clock())
-    monkeypatch.setattr(oc.q, "get_metric_status", lambda h, name, window="7d", **_kw: {"name": name})
+    monkeypatch.setattr(
+        oc.q, "get_metric_status", lambda h, name, window="7d", **_kw: {"name": name}
+    )
     ov.refresh_once()
     snap = ov.snapshot("7d", since=999)
     assert snap["full"] and len(snap["rows"]) == 2

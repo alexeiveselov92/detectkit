@@ -173,7 +173,14 @@ def build_app(
     if settings.overview_refresh > 0:
         from detectkit.serve.overview_cache import OverviewCache  # noqa: PLC0415
 
-        overview = OverviewCache(registry, refresh_seconds=settings.overview_refresh, log=log)
+        overview = OverviewCache(
+            registry,
+            refresh_seconds=settings.overview_refresh,
+            log=log,
+            warm_windows=settings.overview_windows,
+            idle_seconds=settings.overview_idle,
+            max_windows=settings.overview_max_windows,
+        )
     mcp_server = build_hosted_mcp(registry, settings, log=log, platform=platform)
     inner = mcp_server.streamable_http_app()
 

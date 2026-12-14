@@ -49,7 +49,6 @@ import {
   fromQuery,
   fromWindowText,
   isLive,
-  presetOf,
   toQuery,
   windowText,
   type RangeContext,
@@ -1342,11 +1341,17 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   let loadGeneration = 0;
   let overviewTimer: ReturnType<typeof setTimeout> | undefined;
   let overviewCacheDown = false;
+  // the window the cached overview's poll is following (null: none running)
+  let cachedPollWindow: string | null = null;
 
   async function loadOverview(soft = false, only: Set<string> | null = null): Promise<void> {
+    if (platform?.overview && !overviewCacheDown) {
+      // the cache's own poll already follows the pipeline: a live tick adds nothing
+      if (soft && cachedPollWindow === state.windowPreset) return;
+      clearTimeout(overviewTimer);
+      return loadCachedOverview();
+    }
     clearTimeout(overviewTimer);
-    // the server's cache keeps the old presets warm; any other range reads per metric
-    if (platform?.overview && !overviewCacheDown && presetOf(state.range)) return loadCachedOverview();
     const generation = ++loadGeneration;
     const windowPreset = state.windowPreset;
     // Snapshot the current metric list — `metricsList` is only ever reassigned
@@ -1423,7 +1428,13 @@ function render(boot: BootPayload, mount: HTMLElement): void {
   async function loadCachedOverview(): Promise<void> {
     const generation = ++loadGeneration;
     const windowPreset = state.windowPreset;
-    state.metrics = metricsList.map(buildPendingRow);
+    cachedPollWindow = windowPreset;
+    // keep each row's last values on screen, dimmed, until the snapshot replaces them
+    const before = new Map(state.metrics.map((m) => [m.name, m]));
+    state.metrics = metricsList.map((bm) => {
+      const old = before.get(bm.name);
+      return old && !old.pending && !old.error ? { ...old, refreshing: true } : buildPendingRow(bm);
+    });
     refreshBtn.classList.add('spinning');
     renderContent();
     let cursor: number | undefined;
@@ -1447,6 +1458,7 @@ function render(boot: BootPayload, mount: HTMLElement): void {
         if (cursor === undefined) {
           // The very first read failed: fall back to loading row by row.
           overviewCacheDown = true;
+          cachedPollWindow = null;
           toast(root, 'error', `Overview cache unavailable: ${(e as Error).message}`);
           void loadOverview();
           return;

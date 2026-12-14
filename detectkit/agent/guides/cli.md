@@ -506,7 +506,10 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
   the knobs; without the role it is a preview. Without the flag it is read-only. On a big project, add
   `--overview-refresh 30`: the server keeps every row cached and rebuilds only the
   metrics that ran since. The page then opens with the whole table at once and
-  receives only the rows that changed. It is off by default.
+  receives only the rows that changed. It is off by default. `--overview-windows`
+  (default `7d`) lists the ranges kept warm all the time; any other range is cached
+  once opened, for `--overview-idle` seconds (default 3600), at most
+  `--overview-max-windows` of them (default 8).
 - The scheduler keeps running `dtk run`. `dtk serve` only reads what it writes,
   unless `--enable-writes` is on.
 - `--enable-writes` adds tools that start real `dtk` jobs:

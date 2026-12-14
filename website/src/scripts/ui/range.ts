@@ -2,7 +2,7 @@
 //
 // One state — a TimeRange — drives the reads (as the server's window grammar, see
 // detectkit/control/time_range.py), the address (`?from=&to=`) and the button's words
-// ("Last 7 days · 4 Dec 15:00 → now"). Beside the button: ‹ › move the range by its own
+// ("Last 7 days"; the exact dates in its tooltip). Beside the button: ‹ › move the range by its own
 // length, Zoom out doubles it, and Live shows when it ends now (the page then refreshes
 // every minute). The popover has quick ranges, a context row (around the open
 // incident), one text field ("12h", "yesterday", "8 Dec 14:00 – 18:00"), from/to fields
@@ -99,19 +99,25 @@ export function bounds(r: TimeRange, now = Date.now()): [number, number] | null 
   return [r.start, r.end ?? now];
 }
 
-/** The button's words: "Last 7 days · 4 Dec 15:00 → now". */
+/** The button's words: "Last 7 days", "Today", "Yesterday" or "8 Dec 14:00 → 18:00".
+ *  A range that ends now in words says only that: its dates live in the tooltip. */
 export function rangeLabel(r: TimeRange, now = Date.now()): string {
   if (r.kind === 'all') return 'All history';
-  const [a, b] = bounds(r, now) as [number, number];
-  if (r.kind === 'last') return `Last ${durationWords(r.seconds)} · ${stampWords(a, now)} → now`;
+  if (r.kind === 'last') return `Last ${durationWords(r.seconds)}`;
   const today = startOfUtcDay(now);
-  if (r.end === null && r.start === today) return `Today · ${stampWords(a, now, false)} → now`;
-  if (r.end !== null && r.end - r.start === DAY * 1000 && r.start === today - DAY * 1000) {
-    return `Yesterday · ${stampWords(a, now, false)}`;
-  }
+  if (r.end === null && r.start === today) return 'Today';
+  if (r.end !== null && r.end - r.start === DAY * 1000 && r.start === today - DAY * 1000) return 'Yesterday';
+  return rangeSpan(r, now);
+}
+
+/** The exact span, in UTC: "4 Dec 15:00 → now" (the button's tooltip). */
+export function rangeSpan(r: TimeRange, now = Date.now()): string {
+  if (r.kind === 'all') return 'All history';
+  const [a, b] = bounds(r, now) as [number, number];
   const sameDay = startOfUtcDay(a) === startOfUtcDay(b);
-  const right = r.end === null ? 'now' : sameDay ? stampWords(b, now).split(' ').pop() : stampWords(b, now);
-  return `${stampWords(a, now)} → ${right}`;
+  const end = r.kind === 'last' ? null : r.end;
+  const right = end === null ? 'now' : sameDay ? stampWords(b, now).split(' ').pop() : stampWords(b, now);
+  return `${stampWords(a, now)} → ${right} (UTC)`;
 }
 
 // ---- the server grammar and the address ----------------------------------------------
@@ -125,12 +131,6 @@ export function windowText(r: TimeRange): string {
   if (r.kind === 'all') return 'all';
   if (r.kind === 'last') return durationText(r.seconds);
   return `${isoMinute(r.start)}..${r.end === null ? 'now' : isoMinute(r.end)}`;
-}
-
-/** The server's old presets: the overview cache on `dtk serve` keeps only these warm. */
-export function presetOf(r: TimeRange): string | null {
-  const t = windowText(r);
-  return ['24h', '7d', '30d', '90d', 'all'].includes(t) ? t : null;
 }
 
 /** `?from=&to=`: `from` is `all`, `now-7d` or a UTC minute; `to` is `now` or a UTC minute. */
@@ -305,7 +305,7 @@ export interface RangeControlHandle {
   el: HTMLElement;
   get(): TimeRange;
   set(r: TimeRange): void;
-  /** Repaint the words (the "→ now" end moves with the clock). */
+  /** Repaint the words and the tooltip (its "→ now" start moves with the clock). */
   refresh(): void;
 }
 
@@ -346,6 +346,7 @@ export function buildRangeControl(opts: RangeControlOptions): RangeControlHandle
 
   function paint(): void {
     label.innerHTML = `<span class="dtk-range-words">${esc(rangeLabel(range))}</span><span class="dtk-range-caret">▾</span>`;
+    label.title = rangeSpan(range);
     const bounded = range.kind !== 'all';
     back.disabled = !bounded;
     fwd.disabled = !bounded || isLive(range);

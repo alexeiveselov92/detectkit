@@ -13,9 +13,12 @@ metric per window and refreshes it in the background:
 - a rebuilt row that came out identical keeps its sequence number, so a client
   asking ``since=<cursor>`` receives only what actually changed.
 
-A window is warmed once somebody asks for it, and is dropped after
-:data:`IDLE_SECONDS` without a request. :data:`WARM_WINDOW` (the page's default)
-is always warm. Each project has its own thread. Every row is built through
+A window (a preset, any duration, an absolute range) is warmed once somebody
+asks for it, and is dropped after ``idle_seconds`` without a request, or for a
+newer one past ``max_windows`` of them. The ``warm_windows`` (by default
+:data:`WARM_WINDOW`, the page's default) are always warm. All three are
+``dtk serve`` flags (``--overview-windows`` / ``--overview-idle`` /
+``--overview-max-windows``). Each project has its own thread. Every row is built through
 ``control.queries.get_metric_status``, the same read behind ``/status`` and the
 MCP tool, under the project's lock, so API requests interleave with the warm-up.
 """
@@ -33,11 +36,12 @@ from typing import Any
 
 from detectkit.control import queries as q
 from detectkit.control.errors import InvalidRequestError, NotReadyError
-from detectkit.control.overview import ALL_WINDOW_PRESETS
 from detectkit.control.project import ProjectHandle
 from detectkit.control.registry import ProjectRegistry
+from detectkit.control.time_range import WindowError, parse_window
 from detectkit.utils.datetime_utils import now_utc_naive
 
+#: The page's default range, kept warm unless ``--overview-windows`` says otherwise.
 WARM_WINDOW = "7d"
 #: At most this many metric charts are computed ahead per pass (the rest on demand).
 WARM_CHARTS_MAX = 100
@@ -67,7 +71,10 @@ def page_chart_window(window: str) -> str | None:
 
 
 MAX_AGE_SECONDS = 300.0
+#: Defaults of ``--overview-idle`` (seconds) and ``--overview-max-windows``: a window
+#: opened on demand goes after an idle hour, the least wanted one past 8 of them.
 IDLE_SECONDS = 3600.0
+MAX_WINDOWS = 8
 
 
 @dataclass
@@ -112,13 +119,19 @@ class ProjectOverview:
         refresh_seconds: float,
         log: Callable[[str], None],
         clock: Callable[[], float] = time.monotonic,
+        warm_windows: tuple[str, ...] = (WARM_WINDOW,),
+        idle_seconds: float = IDLE_SECONDS,
+        max_windows: int = MAX_WINDOWS,
     ) -> None:
         self.handle = handle
         self.refresh_seconds = refresh_seconds
+        self.warm_windows = tuple(dict.fromkeys(warm_windows))
+        self.idle_seconds = idle_seconds
+        self.max_windows = max_windows
         self._log = log
         self._clock = clock
         self._lock = threading.Lock()
-        self._boards: dict[str, _Board] = {WARM_WINDOW: _Board(WARM_WINDOW, clock())}
+        self._boards: dict[str, _Board] = {w: _Board(w, clock()) for w in self.warm_windows}
         # each metric's activity stamp when its pages were last computed ahead
         self._warmed: dict[str, str | None] = {}
         self._wake = threading.Event()
@@ -129,15 +142,17 @@ class ProjectOverview:
 
     def snapshot(self, window: str, since: int | None = None) -> dict[str, Any]:
         """The window's known rows (all of them, or those changed after *since*)."""
-        if window not in ALL_WINDOW_PRESETS:
-            presets = ", ".join(sorted(ALL_WINDOW_PRESETS))
-            raise InvalidRequestError(f"unknown window {window!r} (one of: {presets})")
+        try:  # any window the status route takes: a preset, 14d, an absolute range
+            parse_window(window, now_utc_naive())
+        except WindowError as exc:
+            raise InvalidRequestError(str(exc)) from exc
         if since is not None and since < 0:
             raise InvalidRequestError("since must be a cursor returned by this route (>= 0)")
         now = self._clock()
         with self._lock:
             board = self._boards.get(window)
             if board is None:
+                self._make_room()
                 board = self._boards[window] = _Board(window, now)
                 self._wake.set()  # warm the new window now, not at the next tick
             board.last_wanted = now
@@ -172,6 +187,14 @@ class ProjectOverview:
                 "generated_at": now_utc_naive().isoformat(timespec="seconds") + "Z",
             }
 
+    def _make_room(self) -> None:
+        """Drop the least recently wanted on-demand window once ``max_windows`` are kept."""
+        others = [b for w, b in self._boards.items() if w not in self.warm_windows]
+        while others and len(others) >= self.max_windows:
+            oldest = min(others, key=lambda b: b.last_wanted)
+            del self._boards[oldest.window]
+            others.remove(oldest)
+
     # ── the warm-up ──────────────────────────────────────────────────────
 
     def refresh_once(self) -> int:
@@ -188,8 +211,8 @@ class ProjectOverview:
         handle.memo.set_activity(activity)  # the shared reads key on the same stamps
         now = self._clock()
         with self._lock:
-            for window in [w for w, b in self._boards.items() if w != WARM_WINDOW]:
-                if now - self._boards[window].last_wanted > IDLE_SECONDS:
+            for window in [w for w in self._boards if w not in self.warm_windows]:
+                if now - self._boards[window].last_wanted > self.idle_seconds:
                     del self._boards[window]
             # The most recently wanted window first: that's the one somebody is looking at.
             boards = sorted(self._boards.values(), key=lambda b: -b.last_wanted)
@@ -306,10 +329,20 @@ class OverviewCache:
         *,
         refresh_seconds: float,
         log: Callable[[str], None] | None = None,
+        warm_windows: tuple[str, ...] = (WARM_WINDOW,),
+        idle_seconds: float = IDLE_SECONDS,
+        max_windows: int = MAX_WINDOWS,
     ) -> None:
         self._log = log or (lambda _line: None)
         self._projects = {
-            h.name: ProjectOverview(h, refresh_seconds=refresh_seconds, log=self._log)
+            h.name: ProjectOverview(
+                h,
+                refresh_seconds=refresh_seconds,
+                log=self._log,
+                warm_windows=warm_windows,
+                idle_seconds=idle_seconds,
+                max_windows=max_windows,
+            )
             for h in registry.handles
         }
 

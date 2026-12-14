@@ -47,6 +47,9 @@ class ServeSettings:
     allow_local_state: bool = False
     tool_timeout: float = 60.0
     overview_refresh: float = 0.0  # seconds; 0 = no overview cache (RFC 0001 4b·2)
+    overview_windows: tuple[str, ...] = ("7d",)  # always kept warm
+    overview_idle: float = 3600.0  # seconds an on-demand window outlives its last viewer
+    overview_max_windows: int = 8  # on-demand windows kept at once
     enable_writes: bool = False
     config_writes: str | None = None  # None (off) | "pr" | "local"
     git_repo: str | None = None
@@ -62,6 +65,7 @@ class ServeSettings:
             raise ServeError("--tool-timeout must be positive")
         if self.overview_refresh < 0 or 0 < self.overview_refresh < 1:
             raise ServeError("--overview-refresh must be 0 (off) or at least 1 second")
+        _check_overview(self.overview_windows, self.overview_idle, self.overview_max_windows)
         if self.insecure_no_auth:
             if self.host not in _LOOPBACK:
                 raise ServeError(
@@ -148,6 +152,24 @@ class ServeSettings:
             else:
                 default = raw.strip().strip("/")
         return default, per
+
+
+def _check_overview(windows: tuple[str, ...], idle: float, max_windows: int) -> None:
+    """Refuse an overview-cache setting the cache couldn't use."""
+    from detectkit.control.time_range import WindowError, parse_window  # noqa: PLC0415
+    from detectkit.utils.datetime_utils import now_utc_naive  # noqa: PLC0415
+
+    if not windows:
+        raise ServeError("--overview-windows needs at least one window, e.g. 7d")
+    for window in windows:
+        try:
+            parse_window(window, now_utc_naive())
+        except WindowError as exc:
+            raise ServeError(f"--overview-windows: {exc}") from exc
+    if idle < 60:
+        raise ServeError("--overview-idle must be at least 60 seconds")
+    if max_windows < 1:
+        raise ServeError("--overview-max-windows must be at least 1")
 
 
 def token_from_env(name: str = TOKEN_ENV) -> str | None:

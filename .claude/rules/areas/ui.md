@@ -344,8 +344,12 @@ metric page only if its own metric moved, Incidents if anything moved. An unread
 activity read falls back to the old reload. A non-soft reload keeps each row's last values with
 `refreshing: true` (`.dtk-ui-row.refreshing`, dimmed) instead of `buildPendingRow`; the
 metric tiles dim the same way (`.dtk-mp-refreshing`) and the Incidents list stays, dimmed,
-with `· refreshing…` in its count while `incState.loading` (v0.104.0). On `dtk serve` the overview
-cache serves only the presets (`presetOf`); any other range reads per metric.
+with `· refreshing…` in its count while `incState.loading` (v0.104.0). On `dtk serve` with the overview
+cache every range reads from it (v0.104.1; any window `parse_window` takes), the minute
+tick leaves the overview to the cache's poll (`cachedPollWindow`), and
+`loadCachedOverview` keeps the old rows dimmed too. `rangeLabel` says a range that ends
+now in words only (`Last 7 days`, `Today`, `Yesterday`); `rangeSpan` (the button's
+`title`) gives the exact UTC span.
 **Server side** — `control/time_range.py` `parse_window(text, now)` is the one grammar
 (`all`, `<n>min|h|d|w`, `<ISO>..<ISO|now>`, naive UTC, ≤ 3660 days); `_require_window`,
 `build_metric_row` / `build_overview_payload`, `report_window`, `list_alert_groups`

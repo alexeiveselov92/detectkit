@@ -184,9 +184,9 @@ v0.96.0 still work: `?view=events` and `?view=groups` open Incidents,
 Overview and Incidents read one shared range; the control sits beside the place's
 heading (Relations and Activity don't read it, so it hides there).
 
-- **The button says the range in words and dates**: `Last 7 days · 4 Dec 15:00 → now`,
-  `Yesterday · 10 Dec`, `8 Dec 14:00 → 18:00`. Every time is UTC, like every stamp on
-  the page.
+- **The button says the range in words**: `Last 7 days`, `Today`, `Yesterday`, or the
+  dates of a range you picked, `8 Dec 14:00 → 18:00`. Hover it for the exact span. Every
+  time is UTC, like every stamp on the page.
 - **‹ ›** move the range back or forward by its own length; moving forward until it
   reaches now makes it live again. **Zoom out** doubles it.
 - **Live** shows when the range ends now. The page then refreshes every minute while

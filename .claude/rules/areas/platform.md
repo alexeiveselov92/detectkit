@@ -336,8 +336,12 @@ is untouched); the one secret, the gateway's bearer, is **env-only**
   `MAX_AGE_SECONDS` (300, for the clock-dependent fields). A rebuild whose digest is
   unchanged keeps its `seq`, so `snapshot(window, since)` returns only real changes;
   `cursor` = the board's `seq`, and a cursor above it (a restart) gets the full table.
-  `WARM_WINDOW` (`7d`) is always warm; other windows start on request and are dropped
-  after `IDLE_SECONDS` (3600). Route `GET …/overview?window=&since=` (404 when off).
+  The `warm_windows` (`--overview-windows`, default `WARM_WINDOW` = `7d`) are always
+  warm; other windows — any `parse_window` window since v0.104.1, not only the presets —
+  start on request and are dropped after `idle_seconds` (`--overview-idle`, default
+  `IDLE_SECONDS` = 3600) or, past `max_windows` on-demand boards (`--overview-max-windows`,
+  default `MAX_WINDOWS` = 8), least recently wanted first. `ServeSettings` checks them
+  (`_check_overview`: windows parse, idle ≥ 60, max ≥ 1). Route `GET …/overview?window=&since=` (404 when off).
   The boot payload gains `platform.overview: true` only when on (byte-identical off);
   `ui.ts` `loadCachedOverview` paints the snapshot, polls `?since=` (1.5 s while rows
   are pending, then `refresh_seconds`; a hidden tab skips), and falls back to the

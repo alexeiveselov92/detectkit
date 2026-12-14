@@ -896,6 +896,15 @@ def mcp(project_dir: str | None, select: str, profile: str | None, print_config:
     "(the least recently opened goes first)",
 )
 @click.option(
+    "--read-cache-mb",
+    default=256,
+    show_default=True,
+    type=int,
+    envvar="DTK_SERVE_READ_CACHE_MB",
+    help="Memory per project for answers every viewer shares until the pipeline writes "
+    "again (charts, incidents, rows); the least recently used go first (0 = off)",
+)
+@click.option(
     "--insecure-no-auth",
     is_flag=True,
     help="Skip the bearer check (local trial only; refused on a non-loopback host)",
@@ -960,6 +969,7 @@ def serve(
     overview_windows: str,
     overview_idle: float,
     overview_max_windows: int,
+    read_cache_mb: int,
     insecure_no_auth: bool,
     allow_local_state: bool,
     enable_writes: bool,
@@ -1015,6 +1025,7 @@ def serve(
         overview_windows=tuple(w.strip() for w in overview_windows.split(",") if w.strip()),
         overview_idle=overview_idle,
         overview_max_windows=overview_max_windows,
+        read_cache_mb=read_cache_mb,
         insecure_no_auth=insecure_no_auth,
         allow_local_state=allow_local_state,
         enable_writes=enable_writes,

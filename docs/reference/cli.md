@@ -1729,6 +1729,13 @@ viewer (at least 60).
 With `--overview-refresh`: how many ranges opened on demand stay cached at once; past
 it, the least recently opened goes first.
 
+**`--read-cache-mb`** (default `256`; env `DTK_SERVE_READ_CACHE_MB`)
+Memory per project for the answers every viewer shares until the pipeline writes again
+(a metric's chart, the incidents, an overview row). Past it, the least recently used go
+first; `0` turns the sharing off. A chart over 90 days of a 10-minute metric holds about
+8 MiB, so the default keeps a few dozen long charts. Size the pod's memory limit at
+about this plus 300 MiB.
+
 **`--insecure-no-auth`**
 Skip the bearer check. This is for a local trial and is refused on any non-loopback host.
 

@@ -50,6 +50,7 @@ class ServeSettings:
     overview_windows: tuple[str, ...] = ("7d",)  # always kept warm
     overview_idle: float = 3600.0  # seconds an on-demand window outlives its last viewer
     overview_max_windows: int = 8  # on-demand windows kept at once
+    read_cache_mb: int = 256  # per project: answers shared by every viewer (control/memo.py)
     enable_writes: bool = False
     config_writes: str | None = None  # None (off) | "pr" | "local"
     git_repo: str | None = None
@@ -66,6 +67,8 @@ class ServeSettings:
         if self.overview_refresh < 0 or 0 < self.overview_refresh < 1:
             raise ServeError("--overview-refresh must be 0 (off) or at least 1 second")
         _check_overview(self.overview_windows, self.overview_idle, self.overview_max_windows)
+        if self.read_cache_mb < 0:
+            raise ServeError("--read-cache-mb must be 0 (off) or more")
         if self.insecure_no_auth:
             if self.host not in _LOOPBACK:
                 raise ServeError(

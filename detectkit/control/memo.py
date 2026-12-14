@@ -14,7 +14,11 @@ computation; the next one comes after the next run. Three limits keep it honest:
   :data:`ACTIVITY_TTL_SECONDS` (one ``GROUP BY`` over a small table);
 - a range that ends *now* slides with the clock even when nothing was written, so
   an answer is kept at most :data:`MAX_AGE_SECONDS`;
-- at most :data:`MAX_ENTRIES` answers per project, least recently used dropped.
+- one answer per key: a newer version replaces the older one at once (a run every
+  ten minutes would otherwise pile up old charts until the count limit);
+- at most :data:`MAX_ENTRIES` answers and about ``max_bytes`` of them per project
+  (:data:`MAX_BYTES` by default; ``dtk serve --read-cache-mb``), least recently used
+  dropped. The size is an estimate of the Python objects (:func:`approx_size`).
 
 Two viewers asking for the same thing at once compute it once: the second waits on
 that key and takes the first one's answer. A config edit replaces the config object
@@ -34,17 +38,59 @@ from typing import Any, TypeVar
 ACTIVITY_TTL_SECONDS = 15.0
 MAX_AGE_SECONDS = 300.0
 MAX_ENTRIES = 256
+MAX_BYTES = 256 * 2**20
+
+# rough CPython object sizes, enough to keep the budget honest
+_SCALAR = 32
+_CONTAINER = 64
+_SLOT = 8
 
 T = TypeVar("T")
+
+
+def approx_size(value: Any) -> int:
+    """An estimate of the memory *value* holds, walking dicts, lists and tuples."""
+    total = 0
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            total += _CONTAINER + 2 * _SLOT * len(item)
+            stack.extend(item.keys())
+            stack.extend(item.values())
+        elif isinstance(item, (list, tuple)):
+            total += _CONTAINER + _SLOT * len(item)
+            stack.extend(item)
+        elif isinstance(item, str):
+            total += 49 + len(item)
+        elif item is None or isinstance(item, bool):
+            continue  # shared singletons
+        else:
+            total += _SCALAR
+    return total
+
+
+class _Entry:
+    __slots__ = ("version", "at", "value", "size")
+
+    def __init__(self, version: Hashable, at: float, value: Any, size: int) -> None:
+        self.version = version
+        self.at = at
+        self.value = value
+        self.size = size
 
 
 class ReadMemo:
     """Computed reads of one project, keyed by the pipeline activity they depend on."""
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self, clock: Callable[[], float] = time.monotonic, max_bytes: int = MAX_BYTES
+    ) -> None:
         self._clock = clock
+        self.max_bytes = max_bytes
         self._lock = threading.Lock()
-        self._entries: OrderedDict[Hashable, tuple[float, Any]] = OrderedDict()
+        self._entries: OrderedDict[Hashable, _Entry] = OrderedDict()
+        self._bytes = 0
         self._key_locks: dict[Hashable, threading.Lock] = {}
         self._activity: tuple[float, dict[str, str]] | None = None
         self._activity_lock = threading.Lock()
@@ -98,43 +144,66 @@ class ReadMemo:
             version = tuple(stamps.get(n) for n in names)
             if any(v is None for v in version):
                 return compute()  # a metric no run has touched has no version yet
-        full: Hashable = (key, version)
-        hit = self._fresh(full)
+        hit = self._fresh(key, version)
         if hit is not None:
-            return hit[1]  # type: ignore[no-any-return]
+            return hit.value  # type: ignore[no-any-return]
         with self._lock:
-            key_lock = self._key_locks.setdefault(full, threading.Lock())
+            key_lock = self._key_locks.setdefault(key, threading.Lock())
         with key_lock:
-            hit = self._fresh(full)  # a viewer computing the same key just finished
+            hit = self._fresh(key, version)  # a viewer computing the same key just finished
             if hit is not None:
-                return hit[1]  # type: ignore[no-any-return]
+                return hit.value  # type: ignore[no-any-return]
             value = compute()
+            size = approx_size(value)
             with self._lock:
-                self._entries[full] = (self._clock(), value)
-                self._entries.move_to_end(full)
-                while len(self._entries) > MAX_ENTRIES:
-                    old, _ = self._entries.popitem(last=False)
-                    self._key_locks.pop(old, None)
-                if len(self._key_locks) > 4 * MAX_ENTRIES:  # keys whose answers aged out
-                    self._key_locks = {
-                        k: v for k, v in self._key_locks.items() if k in self._entries
-                    }
+                self._drop(key)  # an older version of this answer goes now
+                if size <= self.max_bytes:
+                    self._entries[key] = _Entry(version, self._clock(), value, size)
+                    self._bytes += size
+                self._trim()
             return value
 
-    def _fresh(self, full: Hashable) -> tuple[float, Any] | None:
+    @property
+    def size(self) -> int:
+        """The estimated bytes held now."""
         with self._lock:
-            hit = self._entries.get(full)
+            return self._bytes
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._entries)
+
+    def _fresh(self, key: Hashable, version: Hashable) -> _Entry | None:
+        with self._lock:
+            hit = self._entries.get(key)
             if hit is None:
                 return None
-            if self._clock() - hit[0] >= MAX_AGE_SECONDS:
-                del self._entries[full]
+            if hit.version != version or self._clock() - hit.at >= MAX_AGE_SECONDS:
+                self._drop(key)
                 return None
-            self._entries.move_to_end(full)
+            self._entries.move_to_end(key)
             return hit
+
+    def _drop(self, key: Hashable) -> None:
+        old = self._entries.pop(key, None)
+        if old is not None:
+            self._bytes -= old.size
+
+    def _trim(self) -> None:
+        """Expired answers out, then the least recently used past either limit."""
+        now = self._clock()
+        for key in [k for k, e in self._entries.items() if now - e.at >= MAX_AGE_SECONDS]:
+            self._drop(key)
+        while self._entries and (len(self._entries) > MAX_ENTRIES or self._bytes > self.max_bytes):
+            key, old = self._entries.popitem(last=False)
+            self._bytes -= old.size
+        if len(self._key_locks) > 4 * MAX_ENTRIES:  # keys whose answers went
+            self._key_locks = {k: v for k, v in self._key_locks.items() if k in self._entries}
 
     def clear(self) -> None:
         """Forget every answer and the stamps (tests; a forced refresh)."""
         with self._lock:
             self._entries.clear()
             self._key_locks.clear()
+            self._bytes = 0
         self.forget_activity()

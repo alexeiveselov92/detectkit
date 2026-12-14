@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.104.2] - 2026-12-14
+
+### Fixed
+
+- **`dtk serve` no longer grows to a gigabyte.** The shared answers added in
+  0.104.0 kept every version of a chart until 256 of them had piled up: with a
+  run every ten minutes, each run's warm-up added a fresh set of charts and the
+  old ones stayed. On a 14-metric project with three warm ranges the server
+  reached 1.05 GB (peak 1.24 GB). A newer version of an answer now replaces the
+  older one at once, expired answers leave, and the whole is capped by memory.
+
+### Added
+
+- **`dtk serve --read-cache-mb`** (default 256, env `DTK_SERVE_READ_CACHE_MB`):
+  the memory per project those shared answers may hold; the least recently used
+  go first, `0` turns sharing off. A 90-day chart of a 10-minute metric holds
+  about 8 MiB.
+- The image sets `MALLOC_ARENA_MAX=2`, so the server's worker threads don't
+  each keep their own allocator arena.
+
 ## [0.104.1] - 2026-12-14
 
 ### Added

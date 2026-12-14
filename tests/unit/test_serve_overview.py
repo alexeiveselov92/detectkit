@@ -220,6 +220,7 @@ def test_the_warm_windows_idle_time_and_cap_are_settings(tmp_path: Path, monkeyp
         ({"overview_windows": ()}, "--overview-windows"),
         ({"overview_idle": 5}, "--overview-idle"),
         ({"overview_max_windows": 0}, "--overview-max-windows"),
+        ({"read_cache_mb": -1}, "--read-cache-mb"),
     ],
 )
 def test_bad_overview_settings_are_refused(tmp_path: Path, kwargs: dict, message: str) -> None:
@@ -311,3 +312,10 @@ def test_the_pass_computes_moved_metrics_pages_ahead(tmp_path: Path, monkeypatch
     _run(internal, "signups")
     ov.refresh_once()
     assert charts == [("signups", "3w")]
+
+
+def test_the_read_cache_budget_reaches_every_project(tmp_path: Path) -> None:
+    handle, _internal = _project(tmp_path)
+    settings = ServeSettings(projects=(tmp_path,), token=TOKEN, read_cache_mb=64)
+    build_app(ProjectRegistry([handle]), settings)
+    assert handle.memo.max_bytes == 64 * 2**20

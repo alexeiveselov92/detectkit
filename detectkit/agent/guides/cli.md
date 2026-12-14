@@ -509,7 +509,8 @@ DTK_SERVE_MCP_TOKEN=... dtk serve --project /srv/monitoring --host 0.0.0.0 \
   receives only the rows that changed. It is off by default. `--overview-windows`
   (default `7d`) lists the ranges kept warm all the time; any other range is cached
   once opened, for `--overview-idle` seconds (default 3600), at most
-  `--overview-max-windows` of them (default 8).
+  `--overview-max-windows` of them (default 8). `--read-cache-mb` (default 256) caps the
+  memory per project the shared charts and incidents may hold.
 - The scheduler keeps running `dtk run`. `dtk serve` only reads what it writes,
   unless `--enable-writes` is on.
 - `--enable-writes` adds tools that start real `dtk` jobs:

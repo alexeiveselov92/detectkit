@@ -317,6 +317,9 @@ server keeps the rows itself:
 - After a run, the same pass also computes the pages people open next: each moved
   metric's chart (at the range its page loads for each warm window) and the project's
   incidents. The first viewer after a run gets them ready instead of waiting.
+- What those pages take is bounded by `--read-cache-mb` (default 256 MiB per project;
+  the least recently used go first). A newer version of a chart replaces the older one
+  at once. Give the pod about this plus 300 MiB of memory.
 
 The cache answers the same rows as `/api/v1/…/metrics/{metric}/status`, read through
 `/api/v1/…/overview?window=&since=` (the `cursor` of one answer is the `since` of the
@@ -563,6 +566,7 @@ Everything comes from flags or environment variables. None of it lives in
 | `--overview-windows` | `DTK_SERVE_OVERVIEW_WINDOWS` | `7d` | ranges kept warm all the time, comma-separated |
 | `--overview-idle` | `DTK_SERVE_OVERVIEW_IDLE` | `3600` | seconds an on-demand range stays cached after its last viewer (≥ 60) |
 | `--overview-max-windows` | `DTK_SERVE_OVERVIEW_MAX_WINDOWS` | `8` | on-demand ranges cached at once |
+| `--read-cache-mb` | `DTK_SERVE_READ_CACHE_MB` | `256` | memory per project for shared answers (charts, incidents, rows); `0` = off |
 | — | `DTK_SERVE_MCP_TOKEN` | **required** | the gateway's bearer |
 | `--insecure-no-auth` | — | off | local trial, loopback only |
 | `--allow-local-state` | — | off | local trial with a DuckDB file |

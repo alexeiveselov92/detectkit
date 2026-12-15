@@ -34,7 +34,7 @@ _TEMPLATE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>detectkit ui — __PROJECT__</title>
 <link rel="icon" href="__FAVICON__" />
-<link rel="manifest" href="__MANIFEST__" />
+<link rel="manifest" href="__MANIFEST__" crossorigin="use-credentials" />
 <link rel="apple-touch-icon" href="__ICON_BASE__icon-192.png" />
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f1e8" />
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1815" />
@@ -66,7 +66,7 @@ def _ui_js() -> str:
     return (files("detectkit.ui") / "assets" / "ui.js").read_text(encoding="utf-8")
 
 
-def manifest_json(project: str, token: str = "", start_url: str = "./") -> str:
+def manifest_json(project: str, token: str = "", start_url: str = "./", scope: str = "./") -> str:
     """The web app manifest (RFC 0004): installable, standalone, no service worker.
 
     ``dtk ui`` keeps its token in the start URL so the installed app opens signed
@@ -81,7 +81,7 @@ def manifest_json(project: str, token: str = "", start_url: str = "./") -> str:
             "name": f"detectkit — {project}",
             "short_name": "detectkit",
             "start_url": start,
-            "scope": "./",
+            "scope": scope,
             "display": "standalone",
             "background_color": "#f5f1e8",
             "theme_color": "#d15b36",

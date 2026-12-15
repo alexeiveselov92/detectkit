@@ -204,3 +204,24 @@ def test_the_shell_links_the_manifest() -> None:
     assert 'rel="manifest" href="manifest.webmanifest?token=t"' in html
     assert 'name="theme-color"' in html
     assert json.loads(manifest_json("p", start_url="/ui/p"))["start_url"] == "/ui/p"
+
+
+def test_the_manifest_is_fetched_with_the_login_cookie() -> None:
+    """Behind a sign-in gateway the manifest request must carry the session cookie.
+
+    A browser fetches ``<link rel="manifest">`` without credentials unless the link
+    says ``crossorigin="use-credentials"``; behind an auth proxy that request is
+    redirected to the login page, the manifest never loads and the app can't be
+    installed.
+    """
+    html = render_ui_html({"project": "p", "metrics": []}, manifest_href="m.webmanifest")
+    link = next(line for line in html.splitlines() if 'rel="manifest"' in line)
+    assert 'crossorigin="use-credentials"' in link
+
+
+def test_the_serve_manifest_scope_contains_its_start_url() -> None:
+    """``dtk serve`` starts at ``/ui/<p>`` (no slash); a ``./`` scope resolves to
+    ``/ui/<p>/``, which that start URL is outside of, and the browser drops it."""
+    manifest = json.loads(manifest_json("p q", start_url="/ui/p%20q", scope="/ui/p%20q"))
+    assert manifest["start_url"].startswith(manifest["scope"])
+    assert json.loads(manifest_json("p"))["scope"] == "./"

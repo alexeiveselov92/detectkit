@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.104.3] - 2026-12-15
+
+### Fixed
+
+- **The web app installs behind a sign-in proxy.** `dtk ui` and `dtk serve /ui` were
+  meant to be installable (a manifest, icons, `theme-color`), but the browser fetches
+  `<link rel="manifest">` without cookies unless told otherwise. Behind a cookie-based
+  sign-in proxy in front of `dtk serve` that request was redirected to the login page,
+  the manifest never loaded and *Install* never appeared. The link now carries
+  `crossorigin="use-credentials"`. `dtk serve`'s manifest also sets `scope` to its start
+  URL (`/ui/<project>`): the old `./` resolved to `/ui/<project>/`, which the start URL
+  was outside of, so Chrome ignored the scope. Checked in Chromium behind a cookie gate:
+  no installability errors with the fix, `no-manifest` without it.
+
 ## [0.104.2] - 2026-12-14
 
 ### Fixed

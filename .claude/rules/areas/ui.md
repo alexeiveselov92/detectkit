@@ -247,7 +247,8 @@ phase 3).
   `time_in_alert` (union across configs) and `longest_quiet_days`.
   `metric_health` picks one precedence-ordered status with a reason: disabled →
   error → no_data → stale → alerting → noisy (> 3/week or > 15 % in alert) →
-  quiet → ok.
+  quiet → ok. Staleness nets out the newest bucket's own length as well as
+  `loading_delay` (v0.104.4; ui `format.ts` `effectiveLagSeconds` is the same rule).
 - **The page.** `ui.ts`' tiles lead with Alerting now / Alerts a week / Noisy /
   Quiet / Stale, and the table's **In alert** and **Status** columns replace
   Rate / Quality. Labeled recall/FDR become secondary: a second line in the

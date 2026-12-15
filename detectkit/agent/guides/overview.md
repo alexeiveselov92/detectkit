@@ -113,8 +113,8 @@ series, watch the band recompute live, then write the config back into the metri
 
 For a **live**, project-wide view instead of a one-off file, run `dtk ui`: the
 same reports on a page per metric plus an overview table (alert frequency,
-freshness — netting out any configured `loading_delay` so a deliberately
-delayed metric doesn't read as stale — quality when incidents are labeled), a
+freshness — netting out the newest bucket's own length and any configured
+`loading_delay`, so a deliberately delayed metric doesn't read as stale — quality when incidents are labeled), a
 panel that drives `dtk run` / `dtk autotune` / `dtk unlock`, and an in-browser
 editor to create, edit and delete metric YAML files — a structured **Builder**
 form (with OSI import and a post-create load-then-tune flow) next to a raw

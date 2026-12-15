@@ -102,7 +102,7 @@ which are noisy, which never speak.
   |---|---|
   | `alerting` | an anomaly alert is open at the end of the window (the failing test) |
   | `noisy` | more than 3 alerts a week, or in an alert more than 15 % of the time |
-  | `stale` | the newest point is more than two intervals behind, beyond its `loading_delay` |
+  | `stale` | the newest point is more than two intervals behind, beyond its own bucket and its `loading_delay` |
   | `ok` | it alerts now and then, and every alert closed |
   | `quiet` | no anomaly alert in the window |
   | `no data` | nothing loaded |

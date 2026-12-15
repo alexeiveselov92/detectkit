@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 import numpy as np
@@ -100,7 +100,8 @@ class _ReplayMixin(_OrchestratorBase):
         ts_desc: deque[np.datetime64] = deque()
         next_ts = 0
 
-        for t in self._replay_grid(start, end):
+        anchor = all_ts_asc[0] if all_ts_asc else None
+        for t in self._replay_grid(start, end, anchor):
             while next_ts < len(all_ts_asc) and all_ts_asc[next_ts] <= t:
                 ts = all_ts_asc[next_ts]
                 causal[ts] = by_time[ts]
@@ -182,18 +183,31 @@ class _ReplayMixin(_OrchestratorBase):
 
         return events
 
-    def _replay_grid(self, start: datetime, end: datetime) -> list[np.datetime64]:
-        """Every interval boundary in the closed range ``[start, end]``.
+    def _replay_grid(
+        self, start: datetime, end: datetime, anchor: np.datetime64 | None = None
+    ) -> list[np.datetime64]:
+        """Every boundary of the metric's grid in the closed range ``[start, end]``.
 
         Boundaries are produced in ``datetime64[ms]`` so they compare exactly
-        with hydrated detection timestamps and ``value_at`` keys.
+        with hydrated detection timestamps and ``value_at`` keys. The first one is
+        the first grid boundary at or after *start*, on the phase of *anchor* (a
+        stored detection timestamp) or, without one, of ``grid_phase_seconds``. A
+        *start* off the grid (a range "the last 7 days" ending now) used to step
+        from *start* itself, so no boundary met a stored timestamp and the replay
+        found no alert at all (v0.97.0 – v0.104.3).
         """
-        step = timedelta(seconds=self.interval.seconds)
+        step_ms = int(self.interval.seconds) * 1000
+        start_ms = int(np.datetime64(start, "ms").astype("int64"))
+        end_ms = int(np.datetime64(end, "ms").astype("int64"))
+        if anchor is not None:
+            phase_ms = int(np.datetime64(anchor, "ms").astype("int64")) % step_ms
+        else:
+            phase_ms = (self.grid_phase_seconds * 1000) % step_ms
+        cur = start_ms + (phase_ms - start_ms) % step_ms
         grid: list[np.datetime64] = []
-        cur = start
-        while cur <= end:
+        while cur <= end_ms:
             grid.append(np.datetime64(cur, "ms"))
-            cur = cur + step
+            cur += step_ms
         return grid
 
     def _replay_in_cooldown(

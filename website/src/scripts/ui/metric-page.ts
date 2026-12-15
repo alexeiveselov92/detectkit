@@ -232,11 +232,24 @@ export function buildMetricPage(deps: MetricPageDeps): MetricPageHandle {
     let now = tile('Now', '—', 'waiting for data');
     if (loaded && loaded.points.length) {
       const last = [...loaded.points].reverse().find((p) => p.v !== null);
-      const det = loaded.detectors[0];
-      const bp = det && last ? det.points.find((p) => p.t === last.t) : undefined;
-      const range =
-        bp && bp.lo !== null && bp.hi !== null ? `expected ${fmtValue(bp.lo)} – ${fmtValue(bp.hi)}` : 'no expected range stored';
-      const out = bp && bp.a === 1;
+      // Every detector's reading at the newest point: the range comes from the first
+      // one with a two-sided band (a one-sided manual floor listed first used to hide
+      // the MAD band behind "no expected range stored"), else a one-sided limit.
+      const at = last
+        ? loaded.detectors
+            .map((d) => d.points.find((p) => p.t === last.t))
+            .filter((p): p is NonNullable<typeof p> => p !== undefined)
+        : [];
+      const two = at.find((p) => p.lo !== null && p.hi !== null);
+      const one = at.find((p) => p.lo !== null || p.hi !== null);
+      const range = two
+        ? `expected ${fmtValue(two.lo)} – ${fmtValue(two.hi)}`
+        : one
+          ? one.lo !== null
+            ? `expected ≥ ${fmtValue(one.lo)}`
+            : `expected ≤ ${fmtValue(one.hi)}`
+          : 'no expected range stored';
+      const out = at.some((p) => p.a === 1);
       now = tile(
         'Now',
         `<span class="mono">${esc(fmtValue(last?.v))}</span>`,

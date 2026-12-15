@@ -90,18 +90,21 @@ export function fmtStamp(ms: number): string {
 }
 
 /**
- * Lag with the configured data-maturity delay (`loading_delay`) netted out.
- * The loader holds the newest interval back on purpose, so only lag beyond
- * the delay signals staleness. Never negative; null when lag is unknown.
- * The single netting rule shared by the freshness dot (table.ts) and the
- * "Stale metrics" tile (tiles.ts) so the two can't drift.
+ * Lag with what a healthy metric always shows netted out: the newest point's own
+ * bucket (its timestamp is the bucket's start, so the point can't exist before the
+ * bucket ends, one interval later) and the configured data-maturity delay
+ * (`loading_delay`). Only lag beyond both signals staleness. Never negative; null
+ * when lag is unknown. The single netting rule shared by the freshness dot
+ * (table.ts) and the "Stale metrics" tile (tiles.ts) so the two can't drift, and
+ * mirrored by `control/health.py` `metric_health`.
  */
 export function effectiveLagSeconds(
   lagSeconds: number | null,
   loadingDelaySeconds: number | undefined,
+  intervalSeconds = 0,
 ): number | null {
   if (lagSeconds === null) return null;
-  return Math.max(0, lagSeconds - (loadingDelaySeconds ?? 0));
+  return Math.max(0, lagSeconds - (loadingDelaySeconds ?? 0) - Math.max(0, intervalSeconds));
 }
 
 /** Human duration from a second count (lag, staleness) — "45m" / "2h 30m" / "3d 4h". */

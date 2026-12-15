@@ -18,7 +18,7 @@ replayed alert timeline alone (RFC 0001 phase 4, RFC 0003 phase 3):
   | `disabled` | the config is disabled |
   | `error` | the stats failed to compute |
   | `no_data` | nothing loaded |
-  | `stale` | the newest point is behind (beyond `loading_delay`) by more than two intervals |
+  | `stale` | the newest point is behind by more than two intervals beyond its own bucket and `loading_delay` |
   | `alerting` | an alert is open |
   | `noisy` | more than :data:`NOISY_ALERTS_PER_WEEK`, or in alert more than :data:`NOISY_TIME_IN_ALERT` of the time |
   | `quiet` | no anomaly alert in the window |
@@ -101,7 +101,10 @@ def metric_health(row: dict[str, Any]) -> dict[str, str]:
     interval = row.get("interval_seconds") or 0
     lag = row.get("lag_seconds")
     if lag is not None and interval > 0:
-        behind = lag - (row.get("loading_delay_seconds") or 0)
+        # The newest point's timestamp is its bucket's start: the point can't exist
+        # before the bucket ends (one interval) plus the maturity delay. Net both out
+        # (ui format.ts effectiveLagSeconds is the same rule).
+        behind = lag - (row.get("loading_delay_seconds") or 0) - interval
         if behind > STALE_INTERVALS * interval:
             hours = behind / 3600
             return {"status": "stale", "reason": f"newest point is {hours:.1f} h behind"}

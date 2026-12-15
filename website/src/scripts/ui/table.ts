@@ -135,9 +135,9 @@ function freshness(m: OverviewMetric): Freshness {
   // deliberately holds the newest interval back by `loading_delay`, so only
   // the lag BEYOND that delay signals actual staleness.
   const delay = m.loading_delay_seconds ?? 0;
-  const lag = effectiveLagSeconds(m.lag_seconds, m.loading_delay_seconds) ?? 0;
+  const lag = effectiveLagSeconds(m.lag_seconds, m.loading_delay_seconds, m.interval_seconds) ?? 0;
   const ratio = m.interval_seconds > 0 ? lag / m.interval_seconds : 0;
-  const delayNote = delay > 0 ? ` · maturity delay ${fmtLag(delay)} excluded` : '';
+  const delayNote = delay > 0 ? ` · its bucket and maturity delay ${fmtLag(delay)} excluded` : ' · its bucket excluded';
   const title = `lag ${fmtLag(lag)} (${ratio.toFixed(1)}× interval)${delayNote} · last point ${fmtStamp(m.last_point)} UTC`;
   if (ratio < 2) return { color: 'var(--st-recovery)', title, rank: lag };
   if (ratio < 6) return { color: 'var(--st-nodata)', title, rank: lag };

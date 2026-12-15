@@ -30,6 +30,11 @@ fired on; the anomaly is supporting evidence. The orchestrator
 (`detectkit/alerting/orchestrator/`) is composed of mixins —
 `_decision`, `_cooldown`, `_recovery`, `_dispatch`, `_replay`.
 
+**The replay grid** (`_replay_grid`, v0.104.4) starts at the first boundary at or after
+`start` on the phase of the first stored detection (else `grid_phase_seconds`): a
+range ending now starts off the grid, and stepping from it (v0.97.0 – v0.104.3) met no
+stored timestamp, so every surface showed no alerts.
+
 `_replay.py` adds a **pure** `AlertOrchestrator.replay(detections, value_at,
 start, end) -> list[ReplayedEvent]` that reconstructs the alert / recovery /
 no-data timeline over a historical period from persisted detections by

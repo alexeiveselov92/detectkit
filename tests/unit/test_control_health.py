@@ -75,3 +75,17 @@ def test_metric_health_precedence() -> None:
         "ok": 2,
         "no_data": 1,
     }
+
+
+def test_a_healthy_cycle_is_not_stale() -> None:
+    """The newest point's timestamp is its bucket's start: a 10-minute metric with a
+    10-minute maturity delay, run every 10 minutes and taking a few minutes, sits at
+    up to ~35 minutes of raw lag before the next point lands — healthy. Netting only
+    the delay called it stale for part of every cycle (prod, 2026-12-15)."""
+    ten = 600
+    healthy = _row(interval_seconds=ten, loading_delay_seconds=ten, lag_seconds=35 * 60)
+    assert metric_health(healthy)["status"] != "stale"
+    # Two intervals beyond the bucket and the delay is still stale.
+    behind = _row(interval_seconds=ten, loading_delay_seconds=ten, lag_seconds=ten + ten + 2 * ten + 60)
+    assert metric_health(behind)["status"] == "stale"
+

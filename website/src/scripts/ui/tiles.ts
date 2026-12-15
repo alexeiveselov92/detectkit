@@ -74,7 +74,7 @@ export function buildTiles(rows: OverviewMetric[]): HTMLElement {
       stale.push({ m, lag: Infinity });
       continue;
     }
-    const effLag = effectiveLagSeconds(m.lag_seconds, m.loading_delay_seconds);
+    const effLag = effectiveLagSeconds(m.lag_seconds, m.loading_delay_seconds, m.interval_seconds);
     if (effLag !== null && m.interval_seconds > 0 && effLag > 2 * m.interval_seconds) {
       stale.push({ m, lag: effLag });
     }

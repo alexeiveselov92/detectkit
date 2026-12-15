@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.104.4] - 2026-12-15
+
+### Fixed
+
+- **The web and `dtk mcp` showed no alerts for any range that ends now.** Since v0.97.0
+  "the last 7 days" starts at now − 7 days, seconds and all. The alert replay walked its
+  grid from that instant (12:03:27, 12:13:27, …), so no step met a stored timestamp and
+  it found no alert at all: the overview said 0 alerts, Alerting now 0 and every metric
+  `quiet` while the channel was getting real alerts. The replay now steps on the metric's
+  own grid, its phase read from the stored detections. The alert step itself (what gets
+  sent) was never affected. On a real 14-metric project two metrics alerting in the
+  channel now show as alerting with their alert counted.
+- **A healthy metric no longer reads as stale for part of every cycle.** A point is
+  stamped with its bucket's start, so it can't exist before the bucket ends plus the
+  `loading_delay`. Staleness netted out only the delay, so a 10-minute metric with a
+  10-minute delay crossed the 2-interval line shortly before each run. The bucket's own
+  length is now netted out too, in the status, the Stale metrics tile and the
+  freshness dot.
+- **The metric page's Now tile shows the expected range** when the first detector is a
+  one-sided `manual_bounds` floor: it takes the first detector with a two-sided band,
+  else says `expected ≥ X`, instead of "no expected range stored".
+
 ## [0.104.3] - 2026-12-15
 
 ### Fixed

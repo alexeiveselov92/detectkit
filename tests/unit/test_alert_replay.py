@@ -263,3 +263,40 @@ def test_no_data_silent_when_disabled():
 
     events = orch.replay(detections, value_at, START, _grid_end(3))
     assert events == []
+
+
+# --------------------------------------------------------------------------- #
+# A range that starts off the grid still walks the stored grid
+# --------------------------------------------------------------------------- #
+def test_a_range_starting_off_the_grid_still_finds_the_alert():
+    """"The last 7 days" starts at now − 7 d, seconds and all. The replay used to step
+    from that instant (12:03:27, 12:13:27, …), never meeting a stored timestamp, so
+    every range ending now showed no alert at all (v0.97.0 – v0.104.3)."""
+    orch = _orchestrator(consecutive=3, alert_config=_alert_config())
+    detections = [_record(i) for i in range(5)]
+    value_at = {_ts(i): 100.0 for i in range(5)}
+    off_grid = START - timedelta(minutes=6, seconds=33)
+
+    events = orch.replay(detections, value_at, off_grid, _grid_end(5) + timedelta(seconds=7))
+
+    anomalies = [e for e in events if e.kind == "anomaly"]
+    # No cooldown: it fires at the threshold and on every anomalous point after.
+    assert [a.timestamp for a in anomalies] == [_ts(2), _ts(3), _ts(4)]
+
+
+def test_the_grid_follows_the_stored_phase():
+    """A metric whose grid sits at :07 (its loading_start_time) is walked on :07."""
+    phase = np.timedelta64(7, "m")
+    orch = _orchestrator(consecutive=2, alert_config=_alert_config())
+    detections = []
+    for i in range(3):
+        rec = _record(i)
+        detections.append(
+            DetectionRecord(**{**rec.__dict__, "timestamp": rec.timestamp + phase})
+        )
+    value_at = {_ts(i) + phase: 100.0 for i in range(3)}
+
+    events = orch.replay(detections, value_at, START, _grid_end(4))
+
+    anomalies = [e for e in events if e.kind == "anomaly"]
+    assert [a.timestamp for a in anomalies] == [_ts(1) + phase, _ts(2) + phase]

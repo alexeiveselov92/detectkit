@@ -135,3 +135,18 @@ def test_inline_payload_cannot_close_the_script(api) -> None:
     html = render_ui_html({"project": "p", "metrics": [{"name": "</script><b>x"}]})
     assert "</script><b>x" not in html
     assert _boot(html)["metrics"][0]["name"] == "</script><b>x"
+
+
+def test_the_app_installs_through_a_sign_in_gateway(api) -> None:
+    """The page asks for its manifest with credentials and the manifest's scope holds
+    its start URL, so the app installs behind a cookie-based sign-in proxy."""
+    client, _alpha, _log = api
+    page = client.get("/ui/alpha", headers=AUTH).text
+    link = next(line for line in page.splitlines() if 'rel="manifest"' in line)
+    assert 'href="/ui/alpha/manifest.webmanifest"' in link
+    assert 'crossorigin="use-credentials"' in link
+    res = client.get("/ui/alpha/manifest.webmanifest", headers=AUTH)
+    assert res.status_code == 200
+    manifest = res.json()
+    assert manifest["start_url"] == "/ui/alpha"
+    assert manifest["start_url"].startswith(manifest["scope"])

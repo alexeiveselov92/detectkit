@@ -208,7 +208,10 @@ class Web:
             await _reply(send, 404, f"unknown project: {project}".encode(), "text/plain")
             return
         if name == "manifest.webmanifest":
-            body = manifest_json(project, start_url=f"{PREFIX}/{quote(project, safe='')}")
+            # The scope is the start URL itself: "./" would resolve to ".../<p>/", which
+            # the start URL (no trailing slash) is outside of, and Chrome drops it.
+            root = f"{PREFIX}/{quote(project, safe='')}"
+            body = manifest_json(project, start_url=root, scope=root)
             await _reply(send, 200, body.encode("utf-8"), "application/manifest+json")
             return
         await _reply(send, 200, icon_bytes(name), "image/png")

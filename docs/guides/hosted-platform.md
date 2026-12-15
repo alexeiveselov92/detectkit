@@ -290,6 +290,19 @@ Keep `dtk serve` reachable only through the proxy and the MCP gateway. The asser
 proves who signed in at the proxy. The network policy proves that the request came
 through it.
 
+### Install as an app
+
+`/ui/<project>` can be installed: in Chrome or Edge, *Install* in the address bar (or
+*Add to Home screen* on a phone); on iPhone, Safari's *Share → Add to Home Screen*. It
+opens in its own window at the project's overview. There is no offline mode: the app
+always shows live state.
+
+Behind a sign-in proxy this works as long as the proxy's session cookie is set for the
+site: the page asks for its `manifest.webmanifest` with credentials, so the request
+goes through the same session as the page. (Before v0.104.3 the browser fetched it
+without the cookie, the proxy redirected it to the login page, and *Install* never
+appeared.)
+
 ### A big project opens at once (`--overview-refresh`)
 
 By default the page asks for each metric's row separately, so on a project with

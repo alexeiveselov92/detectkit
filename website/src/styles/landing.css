@@ -1,7 +1,28 @@
 /* Marketing landing — bespoke layout, brand tokens from brand.css. */
 
+/* Arial scaled to Schibsted Grotesk's width, so the page doesn't jump when the web
+   font arrives (measured on this page's own text). */
+@font-face {
+  font-family: 'Schibsted Fallback';
+  font-weight: 400 500;
+  src: local('Arial'), local('Liberation Sans');
+  size-adjust: 104.3%;
+}
+@font-face {
+  font-family: 'Schibsted Fallback';
+  font-weight: 600 700;
+  src: local('Arial Bold'), local('Liberation Sans Bold');
+  size-adjust: 102%;
+}
+@font-face {
+  font-family: 'Schibsted Fallback';
+  font-weight: 800;
+  src: local('Arial Bold'), local('Liberation Sans Bold');
+  size-adjust: 102.5%;
+}
+
 .landing {
-  --sans: 'Schibsted Grotesk', system-ui, -apple-system, sans-serif;
+  --sans: 'Schibsted Grotesk', 'Schibsted Fallback', system-ui, -apple-system, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   margin: 0;
   font-family: var(--sans);
@@ -21,6 +42,24 @@
 .landing a {
   color: inherit;
 }
+.landing code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+.landing a:focus-visible,
+.landing button:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+/* one screenshot per theme */
+.landing .dark-only,
+:root[data-theme='dark'] .landing .light-only {
+  display: none;
+}
+:root[data-theme='dark'] .landing .dark-only {
+  display: block;
+}
 .wrap {
   max-width: 1180px;
   margin: 0 auto;
@@ -36,7 +75,19 @@
     background-color 0.25s ease,
     color 0.25s ease;
 }
+/* Section bands: --band is one step darker than the page in both themes, so the
+   cards on it stand out; --slab is the one block that stays dark in both.
+   Shadows are black, never --ink: --ink is near-white in dark and would glow. */
+:root {
+  --band: #ede7da;
+  --slab: #1b1916;
+  --lift: 0 28px 60px -32px rgba(27, 25, 22, 0.42);
+}
 :root[data-theme='dark'] {
+  --band: #141210;
+  --slab: #0f0d0c;
+  --lift: 0 28px 60px -28px rgba(0, 0, 0, 0.75);
+  color-scheme: dark;
   --paper: #1b1916;
   --surface: #211e1a;
   --ink: #fbf9f3;
@@ -92,6 +143,7 @@
   top: 0;
   z-index: 30;
   background: color-mix(in srgb, var(--paper) 85%, transparent);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
 }
@@ -107,6 +159,9 @@
   display: contents;
 }
 /* hamburger toggle — hidden on desktop, shown via the mobile media query */
+.nav-toggle {
+  display: none;
+}
 .hamburger {
   display: none;
 }
@@ -154,29 +209,54 @@
   font-size: 13px;
   font-weight: 600;
   background: var(--ink);
-  color: var(--surface) !important;
+  color: var(--paper) !important;
+  border: 1px solid var(--ink);
   padding: 9px 15px;
   border-radius: 9px;
   text-decoration: none;
   white-space: nowrap;
   transition: background 0.15s ease;
 }
-/* clay accent on hover — a clear, on-brand change in BOTH themes (matches
-   .btn-primary:hover). The old hardcoded #000 was invisible in the light theme
-   (base bg is already the near-black --ink) and turned the button black in the
-   dark theme, where it blended into the dark surroundings. */
 .pip:hover {
-  background: var(--clay);
+  background: var(--clay-deep);
+  border-color: var(--clay-deep);
+  color: #fff !important;
+}
+button.pip {
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+.pip-cmd,
+.pip-done {
+  grid-area: 1 / 1;
+}
+.pip-cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.pip-cmd svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.65;
+}
+.is-copied .pip-cmd {
+  visibility: hidden;
 }
 
 /* ---------- hero ---------- */
 .hero {
   display: grid;
-  grid-template-columns: 1fr 1.05fr;
-  gap: 48px;
+  grid-template-columns: 1fr 1.04fr;
+  gap: 52px;
   align-items: center;
   /* vertical only — keep the .wrap 24px side gutter (critical on mobile) */
-  padding-block: 48px 52px;
+  padding-block: 64px 60px;
 }
 /* grid/flex children default to min-width:auto, which lets the wide code block
    blow past the track and overflow the page on narrow screens — pin it to 0 so
@@ -190,12 +270,23 @@
   gap: 8px;
   font-family: var(--mono);
   font-size: 12px;
-  color: var(--clay-700);
-  background: rgba(209, 91, 54, 0.09);
-  border: 1px solid rgba(209, 91, 54, 0.2);
+  color: var(--accent-text) !important;
+  text-decoration: none;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--clay) 9%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--clay) 24%, transparent);
   padding: 6px 12px;
   border-radius: 20px;
   margin-bottom: 24px;
+}
+.badge:hover {
+  border-color: var(--clay);
+}
+.badge-more {
+  margin-left: 2px;
+  padding-left: 11px;
+  border-left: 1px solid color-mix(in srgb, var(--clay) 30%, transparent);
+  font-weight: 600;
 }
 .badge .dot {
   width: 7px;
@@ -204,9 +295,9 @@
   background: var(--accent-green);
 }
 .hero h1 {
-  font-size: clamp(38px, 5.2vw, 60px);
+  font-size: clamp(36px, 4.45vw, 55px);
   line-height: 1.02;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.04em;
   font-weight: 800;
   margin: 0 0 22px;
 }
@@ -236,24 +327,20 @@
   transition: all 0.15s ease;
 }
 .btn-primary {
-  background: var(--clay);
-  color: var(--surface);
+  background: var(--clay-deep);
+  color: #fff !important;
 }
 .btn-primary:hover {
   background: var(--clay-700);
 }
 .btn-ghost {
   color: var(--ink);
-  border: 1px solid #d8d1c2;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--faint) 45%, var(--border));
 }
 .btn-ghost:hover {
   border-color: var(--clay);
   color: var(--clay);
-}
-.btn-code {
-  font-family: var(--mono);
-  font-size: 14px;
-  font-weight: 600;
 }
 /* hero social proof: stars / downloads / license */
 .hero-stats {
@@ -299,7 +386,7 @@
   border-radius: 14px;
   overflow: hidden;
   min-width: 0;
-  box-shadow: 0 24px 60px -30px rgba(27, 25, 22, 0.55);
+  box-shadow: var(--lift);
 }
 .term-bar {
   display: flex;
@@ -316,7 +403,7 @@
 .term-bar .title {
   font-family: var(--mono);
   font-size: 11px;
-  color: #7c766a;
+  color: var(--term-dim);
   margin-left: 8px;
 }
 .term .body {
@@ -332,18 +419,8 @@
   white-space: pre;
   min-height: 1.2em;
 }
-/* Hero config block: denser type so the full metric YAML fits the card, and a
-   viewport-relative max-height so the hero never overflows the screen — on
-   short viewports the card scrolls internally instead of pushing the page. */
-.term .body.code {
-  font-size: 10px;
-  line-height: 1.5;
-  padding: 18px 20px;
-  max-height: min(58vh, 460px);
-  overflow-y: auto;
-}
 .code .c {
-  color: #7c766a;
+  color: var(--term-dim);
 }
 .code .k {
   color: #6cc0b6;
@@ -358,312 +435,984 @@
   color: #e8806f;
 }
 
-/* ---------- generic sections ---------- */
+/* ---------- sections: bands, heads, splits ---------- */
 .section {
-  padding-block: 64px;
-  border-top: 1px solid var(--border);
+  padding-block: 92px;
+}
+.sec-alt {
+  background: var(--band);
+  border-block: 1px solid var(--border);
+}
+/* the one block that stays dark in both themes: re-map the tokens locally */
+.sec-slab {
+  background: var(--slab);
+  color: #fbf9f3;
+  --paper: #1b1916;
+  --surface: #211e1a;
+  --ink: #fbf9f3;
+  --muted: #c9c2b4;
+  --faint: #979080;
+  --border: #332f29;
+  --accent-text: #e58a68;
+}
+/* text-safe tones: every small label below reads at 4.5:1 or better on its surface */
+.landing {
+  --accent-text: #a63f1a;
+  --clay-deep: #bd4b28; /* clay under white text */
+  --ok-text: #1f7554;
+  --bad-text: #b52626;
+  --term-dim: #979080;
+}
+:root[data-theme='dark'] .landing {
+  --accent-text: #e58a68;
+  --ok-text: #5cc49b;
+  --bad-text: #ec6a63;
+}
+.landing:not(.pg-body) {
+  --faint: #6d6659;
+}
+:root[data-theme='dark'] .landing:not(.pg-body) {
+  --faint: #979080;
 }
 .eyebrow {
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 12px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--clay);
+  color: var(--accent-text);
   font-weight: 600;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .section h2 {
-  font-size: clamp(27px, 3.4vw, 34px);
-  letter-spacing: -0.025em;
-  font-weight: 700;
-  margin: 0 0 14px;
+  font-size: clamp(29px, 3.7vw, 43px);
+  line-height: 1.06;
+  letter-spacing: -0.032em;
+  font-weight: 800;
+  margin: 0;
+  text-wrap: balance;
 }
 .section .sub {
   font-size: 17px;
+  line-height: 1.6;
+  color: var(--muted);
+  max-width: 60ch;
+  margin: 0;
+}
+.section .sub code,
+.after-note code {
+  color: var(--ink);
+}
+.section .sub strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.text-link {
+  font-weight: 600;
+  font-size: 15.5px;
+  color: var(--accent-text) !important;
+  text-decoration: none;
+  /* a finger-sized target that takes no extra room */
+  display: inline-block;
+  padding-block: 9px;
+  margin-block: -9px;
+}
+.text-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.head-split {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 24px 64px;
+  align-items: end;
+  margin-bottom: 44px;
+}
+.head-split .cta-row,
+.head-split .sub + .text-link {
+  margin-top: 20px;
+}
+.head-split .sub + .text-link {
+  display: inline-block;
+}
+.head-split .cta-row {
+  gap: 12px 22px;
+}
+.head-center {
+  max-width: 640px;
+  margin: 0 auto 44px;
+  text-align: center;
+}
+.head-center .sub {
+  margin: 18px auto 0;
+}
+.split {
+  display: grid;
+  grid-template-columns: 0.78fr 1.22fr;
+  gap: 60px;
+  align-items: center;
+}
+/* the preview's height changes with the channel: the text beside it must not move */
+.split-top {
+  align-items: start;
+}
+.split-even {
+  grid-template-columns: 0.86fr 1.14fr;
+}
+.split > *,
+.head-split > *,
+.duo > * {
+  min-width: 0;
+}
+.split .sub {
+  margin-top: 18px;
+}
+.split .text-link {
+  display: inline-block;
+  margin-top: 26px;
+}
+.after-note {
+  margin: 26px 0 0;
+  text-align: center;
+  font-size: 15px;
+  color: var(--muted);
+}
+.after-note a {
+  white-space: nowrap;
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.after-note a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.ticks {
+  list-style: none;
+  margin: 26px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 13px;
+  font-size: 15px;
   line-height: 1.5;
   color: var(--muted);
-  max-width: 64ch;
-  margin: 0 0 36px;
+}
+.ticks li {
+  position: relative;
+  padding-left: 20px;
+}
+.ticks li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--clay);
+}
+.ticks strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 
-/* ---------- hero visual: live chart + floating alert card ---------- */
-.hero-viz {
+/* ---------- hero: live chart card with its alert feed ---------- */
+.hero-bg {
   position: relative;
-  /* one master period shared by the line, both markers and both alert cards so
-     the whole "live demo" replays in lockstep (see heroLineLoop below) */
-  --hero-cycle: 8s;
+  isolation: isolate;
 }
-.hero-chart {
+/* faint chart paper behind the hero, fading out towards the text and the edges */
+.hero-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 44px 44px;
+  background-position: center top;
+  -webkit-mask-image: radial-gradient(70% 80% at 74% 34%, rgba(0, 0, 0, 0.75), transparent 75%);
+  mask-image: radial-gradient(70% 80% at 74% 34%, rgba(0, 0, 0, 0.75), transparent 75%);
+}
+.hero-card {
+  --hero-cycle: 11s;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 22px 22px 16px;
-  box-shadow: 0 24px 50px -28px rgba(27, 25, 22, 0.33);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: var(--lift);
 }
-.hero-chart-head {
+.hero-card-head {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  align-items: flex-start;
+  padding: 22px 24px 6px;
 }
 .hc-name {
   font-family: var(--mono);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink);
+  font-size: 12.5px;
+  color: var(--muted);
 }
-.hc-meta {
+/* three states share one grid cell; the loop shows one at a time */
+.hc-now,
+.hc-pills {
+  display: grid;
+}
+.hc-pills {
+  justify-items: end;
+}
+.hc-state {
+  grid-area: 1 / 1;
+}
+.hc-now {
+  margin-top: 4px;
+  font-size: 34px;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.hc-now .hc-is-anom {
+  color: var(--bad-text);
+}
+.hc-pill {
   font-family: var(--mono);
-  font-size: 11px;
-  color: var(--faint);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 8px;
+  color: #fff;
+  background: var(--st-anomaly);
+}
+.hc-pill.hc-is-ok {
+  color: var(--muted);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.hc-pill.hc-is-rec {
+  background: #23753a;
 }
 .hero-svg {
   display: block;
   width: 100%;
+  padding: 0 12px;
 }
 .hero-svg .hc-grid {
   stroke: var(--border);
   stroke-width: 1;
 }
+.hero-svg .hc-tick {
+  font: 500 10px var(--mono);
+  fill: var(--faint);
+}
 .hero-svg .hc-band {
-  fill: color-mix(in srgb, var(--clay) 8%, transparent);
+  fill: color-mix(in srgb, var(--clay) 13%, transparent);
 }
 .hero-svg .hc-bound {
   fill: none;
-  stroke: color-mix(in srgb, var(--clay) 38%, transparent);
-  stroke-width: 1.2;
-  stroke-dasharray: 3 4;
+  stroke: color-mix(in srgb, var(--clay) 42%, transparent);
+  stroke-width: 1;
 }
-/* The hero is a looping "live demo": every cycle the metric line redraws, the
-   anomaly fires, the recovery clears, and the two alert cards arrive — then it
-   fades out and replays. A continuous loop (rather than a play-once intro)
-   keeps the chart visibly alive on mobile, where the old intro was over before
-   most visitors looked. Everything shares --hero-cycle so it stays in lockstep;
-   prefers-reduced-motion freezes the final, fully-drawn state. */
 .hero-svg .hc-line {
   fill: none;
   stroke: var(--ink);
-  stroke-width: 2.5;
+  stroke-width: 2.1;
   stroke-linecap: round;
   stroke-linejoin: round;
-  /* pathLength=1 normalises the path, so a 1-unit dash + offset draws/erases it */
+  /* pathLength=1 normalises the path, so a 1-unit dash + offset draws it */
   stroke-dasharray: 1;
-  animation: heroLineLoop var(--hero-cycle) infinite;
+  animation: heroLine var(--hero-cycle) infinite;
 }
-/* each marker's <g> fades the whole feature in and out with the loop; the halo
-   inside pulses on its own short cycle and is masked by the group's opacity. */
-.hero-svg .hc-anom-g {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: heroAnomGate var(--hero-cycle) infinite;
-}
-.hero-svg .hc-rec-g {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: heroRecGate var(--hero-cycle) infinite;
-}
-.hero-svg .hc-anom {
+.hero-svg .hc-anom,
+.hero-svg .hc-halo {
   fill: var(--st-anomaly);
 }
-.hero-svg .hc-rec {
+.hero-svg .hc-rec,
+.hero-svg .hc-rec-halo {
   fill: var(--st-recovery);
 }
 .hero-svg .hc-halo,
 .hero-svg .hc-rec-halo {
-  /* fill-box makes transform-origin relative to the dot's own box, so it must
-     be `center` — a user-space coord scales the ring from far off the element
-     and the halo appears to fly away instead of pulsing on the dot. base
-     opacity:0 so reduced-motion (animation off) leaves no stray ring. */
   transform-box: fill-box;
   transform-origin: center;
   opacity: 0;
   animation: heroRing 1.9s ease-out infinite;
 }
-.hero-svg .hc-halo {
-  fill: var(--st-anomaly);
+.hero-svg .hc-anom-g,
+.hf-anom {
+  animation: heroFromAlert var(--hero-cycle) infinite;
 }
-.hero-svg .hc-rec-halo {
-  fill: var(--st-recovery);
+.hero-svg .hc-rec-g,
+.hf-rec {
+  animation: heroFromRecovery var(--hero-cycle) infinite;
 }
-@keyframes heroLineLoop {
+.hc-is-ok {
+  animation: heroOk var(--hero-cycle) infinite;
+}
+.hc-is-anom {
+  animation: heroAnom var(--hero-cycle) infinite;
+}
+.hc-is-rec {
+  animation: heroFromRecovery var(--hero-cycle) infinite;
+}
+/* the shared clock: 0–24% draw to the alert · hold · 48–52% recover · 52–62% the
+   rest of the day · hold · 94–100% fade and restart */
+@keyframes heroLine {
   0% {
-    stroke-dashoffset: 1;
-    opacity: 0;
-    animation-timing-function: cubic-bezier(0.65, 0.05, 0.36, 1);
+    stroke-dashoffset: 1px;
+    opacity: 1;
+    animation-timing-function: linear;
   }
-  2% {
+  24%,
+  46% {
+    stroke-dashoffset: var(--off1);
+    animation-timing-function: linear;
+  }
+  50% {
+    stroke-dashoffset: var(--off2);
+    animation-timing-function: ease-out;
+  }
+  60%,
+  94% {
+    stroke-dashoffset: 0px;
     opacity: 1;
   }
-  20% {
-    stroke-dashoffset: 0;
-  }
-  80% {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  90%,
+  99%,
   100% {
-    stroke-dashoffset: 0;
+    stroke-dashoffset: 0px;
     opacity: 0;
+  }
+}
+@keyframes heroOk {
+  0%,
+  23% {
+    opacity: 1;
+  }
+  24%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes heroAnom {
+  0%,
+  23% {
+    opacity: 0;
+  }
+  24%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes heroFromAlert {
+  0%,
+  23.5% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  27%,
+  94% {
+    opacity: 1;
+    transform: none;
+  }
+  99%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes heroFromRecovery {
+  0%,
+  49.5% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  53%,
+  94% {
+    opacity: 1;
+    transform: none;
+  }
+  99%,
+  100% {
+    opacity: 0;
+    transform: none;
   }
 }
 @keyframes heroRing {
   0% {
     transform: scale(0.6);
-    opacity: 0.7;
+    opacity: 0.6;
   }
   100% {
-    transform: scale(2.4);
+    transform: scale(2.6);
     opacity: 0;
-  }
-}
-/* the spike finishes drawing ~18% in, so the anomaly fades+pops on right after */
-@keyframes heroAnomGate {
-  0%,
-  16% {
-    opacity: 0;
-    transform: scale(0.4);
-    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
-  }
-  22%,
-  80% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  90%,
-  100% {
-    opacity: 0;
-    transform: scale(1);
-  }
-}
-/* recovery point is the last drawn — it arrives a beat after the anomaly */
-@keyframes heroRecGate {
-  0%,
-  24% {
-    opacity: 0;
-    transform: scale(0.4);
-    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
-  }
-  31%,
-  80% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  90%,
-  100% {
-    opacity: 0;
-    transform: scale(1);
-  }
-}
-/* alert cards: the anomaly flies in just after the spike, the recovery a beat
-   later; both hold, then fade out together as the loop resets. */
-@keyframes heroAnomCard {
-  0%,
-  20% {
-    opacity: 0;
-    transform: translateY(10px) scale(0.96);
-    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
-  }
-  28%,
-  80% {
-    opacity: 1;
-    transform: none;
-  }
-  90%,
-  100% {
-    opacity: 0;
-    transform: translateY(6px) scale(0.98);
-  }
-}
-@keyframes heroRecCard {
-  0%,
-  37% {
-    opacity: 0;
-    transform: translateY(10px) scale(0.96);
-    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
-  }
-  45%,
-  80% {
-    opacity: 1;
-    transform: none;
-  }
-  90%,
-  100% {
-    opacity: 0;
-    transform: translateY(6px) scale(0.98);
   }
 }
 .hero-legend {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-top: 6px;
-  padding-left: 30px;
+  gap: 6px 18px;
+  padding: 4px 24px 18px;
 }
 .hero-legend span {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
+  gap: 7px;
+  font-size: 12px;
   color: var(--muted);
 }
-/* notification stack anchored to the chart's lower-right. Both card slots are
-   reserved from the start (the recovery card just fades in later), so the
-   anomaly card never reflows when the recovery card arrives. */
-.hero-alerts {
-  position: absolute;
-  right: 6px;
-  bottom: -16px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+.hero-feed {
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--paper) 55%, var(--surface));
+  padding: 14px 16px;
+  display: grid;
   gap: 8px;
 }
-.hero-alert {
-  display: flex;
-  gap: 11px;
-  align-items: center;
-  max-width: 290px;
-  background: var(--ink);
-  color: var(--surface);
-  border-radius: 12px;
-  padding: 13px 16px;
-  box-shadow: 0 18px 40px -18px rgba(27, 25, 22, 0.8);
+/* the quiet state holds the first row's place until the alert takes it */
+.hf-idle {
+  grid-area: 1 / 1;
+  align-self: center;
+  justify-self: center;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--faint);
 }
-/* both cards ride the shared loop: the anomaly arrives as a reaction to the
-   spike, the recovery a beat later, then both fade out as the demo resets. */
-.hero-alert.ha-anomaly {
-  animation: heroAnomCard var(--hero-cycle) infinite;
+.hf-anom {
+  grid-area: 1 / 1;
 }
-.hero-alert.ha-recovery {
-  animation: heroRecCard var(--hero-cycle) infinite;
-}
-.ha-body {
-  min-width: 0;
-}
-.ha-title {
-  font-size: 12.5px;
-  font-weight: 700;
+.hf-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
+  padding: 10px 14px 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--st-anomaly);
+  border-radius: 10px;
 }
-.ha-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--st-anomaly) 65%, #fff);
+.hf-row.hf-rec {
+  border-left-color: var(--st-recovery);
+}
+.hf-row > svg {
   flex: none;
 }
-.ha-dot-rec {
-  background: color-mix(in srgb, var(--st-recovery) 70%, #fff);
+.hf-body {
+  min-width: 0;
 }
-.ha-sub {
+.hf-title {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.hf-sub {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.hf-to {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
   color: var(--faint);
-  margin-top: 3px;
+}
+/* no motion: the finished day, both messages in place */
+@media (prefers-reduced-motion: reduce) {
+  .hero-card *,
+  .hero-svg * {
+    animation: none !important;
+  }
+  .hc-is-ok,
+  .hc-is-anom {
+    opacity: 0;
+  }
+}
+
+/* ---------- runs on / reads from / alerts to ---------- */
+.io-strip {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 16px 32px;
+  align-items: center;
+  padding: 28px 0 48px;
+  border-top: 1px solid var(--border);
+}
+.io-label {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--faint);
+  font-weight: 600;
+}
+.db-badges,
+.ch-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+/* The name reads in the theme's text colour; the brand colour lives on the chip,
+   so pale (Snowflake, Telegram) and dark (MariaDB, Slack) brands read in both themes. */
+.db-badge,
+.ch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.db-chip,
+.ch-badge .ch-chip {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+.db-chip {
+  background: var(--db-chip);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.db-chip svg,
+.ch-badge .ch-chip svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---------- 01 declare: YAML | the run it gives ---------- */
+.cfg-term {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--term-bg);
+  border: 1px solid var(--term-border);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--lift);
+}
+.cfg-pane {
+  min-width: 0;
+}
+.cfg-out {
+  border-left: 1px solid var(--term-border);
+  background: #191613;
+}
+.cfg-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 42px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--term-border);
+}
+.cfg-file {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--term-dim);
+}
+.cfg-bar .b + .cfg-file {
+  margin-left: 8px;
+}
+.b-r {
+  background: #e5675b;
+}
+.b-y {
+  background: #e0a23b;
+}
+.b-g {
+  background: #2e9e73;
+}
+.cfg-bar .b {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.copy-code {
+  display: inline-grid;
+  place-items: center;
+  margin-left: auto;
+  margin-right: -10px;
+  padding: 6px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--term-dim);
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.copy-code:hover,
+.copy-code.is-copied {
+  color: var(--term-text);
+  background: color-mix(in srgb, var(--term-border) 60%, transparent);
+}
+.cfg-config {
+  padding: 20px 22px 24px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--term-text);
+}
+.cfg-config .ln {
+  white-space: pre;
+  min-height: 1.2em;
+}
+
+/* ---------- 03 tune: the four modes under the cockpit ---------- */
+.quad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 28px;
+  margin-top: 32px;
+}
+.quad b {
+  font-size: 15.5px;
+}
+.quad p {
+  margin: 6px 0 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* ---------- 05 watch: the web app, three screenshots behind CSS tabs ---------- */
+.web-demo {
+  position: relative;
+}
+.web-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.web-tabs label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px 18px;
+  border: 1px solid transparent;
+  border-top: 2px solid color-mix(in srgb, var(--faint) 40%, transparent);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+.web-tabs label:hover {
+  border-top-color: var(--faint);
+}
+.web-tab-k {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--faint);
+}
+.web-tab-t {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.web-tab-d {
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+#web-list:checked ~ .web-tabs label[for='web-list'],
+#web-metric:checked ~ .web-tabs label[for='web-metric'],
+#web-incidents:checked ~ .web-tabs label[for='web-incidents'] {
+  border-top-color: var(--clay);
+}
+#web-list:checked ~ .web-tabs label[for='web-list'] .web-tab-k,
+#web-metric:checked ~ .web-tabs label[for='web-metric'] .web-tab-k,
+#web-incidents:checked ~ .web-tabs label[for='web-incidents'] .web-tab-k {
+  color: var(--accent-text);
+}
+#web-list:focus-visible ~ .web-tabs label[for='web-list'],
+#web-metric:focus-visible ~ .web-tabs label[for='web-metric'],
+#web-incidents:focus-visible ~ .web-tabs label[for='web-incidents'] {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+.shot {
+  margin: 0;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: var(--lift);
+}
+.shot-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.shot-bar .b {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--faint) 45%, transparent);
+}
+.shot-url {
+  margin-left: 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.shot-view {
+  display: none;
+}
+.shot img {
+  width: 100%;
+  height: auto;
+}
+#web-list:checked ~ .shot .shot-list,
+#web-metric:checked ~ .shot .shot-metric,
+#web-incidents:checked ~ .shot .shot-incidents {
+  display: block;
+}
+
+/* ---------- 06 ask: the chat beside the terminal ---------- */
+.duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: stretch;
+}
+/* half a page is too narrow for these lines: wrap them under their own text */
+.duo .term .ln {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-left: 2ch;
+  text-indent: -2ch;
+}
+.duo .term .nb {
+  white-space: nowrap;
+}
+.duo .term .ln:nth-last-child(-n + 3) {
+  padding-left: 12ch;
+  text-indent: -12ch;
+}
+
+/* ---------- quickstart: the commands beside the terminal ---------- */
+.cmds {
+  list-style: none;
+  margin: 28px 0 0;
+  padding: 0;
+  display: grid;
+}
+.cmds li {
+  display: grid;
+  grid-template-columns: 132px 1fr;
+  gap: 16px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+  font-size: 14.5px;
+  color: var(--muted);
+}
+.cmds code {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6fcb8e;
+}
+
+/* ---------- CTA band ---------- */
+.cta-wrap {
+  padding-block: 92px;
+}
+.cta-band {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 32px;
+  padding: 60px 52px;
+  border-radius: 20px;
+  background: var(--clay-deep);
+  color: #fff;
+}
+.cta-band .grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+  background-size: 34px 34px;
+  background-position: center;
+}
+.cta-copy {
+  position: relative;
+  flex: 1 1 420px;
+}
+.cta-copy h2 {
+  font-size: clamp(28px, 3.5vw, 40px);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+  margin: 0 0 12px;
+  text-wrap: balance;
+}
+.cta-copy p {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.5;
+}
+.cta-actions {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  min-width: 240px;
+  text-align: center;
+}
+.cta-band .pip {
+  background: #1b1916;
+  color: #fbf9f3 !important;
+  border-color: transparent;
+  font-size: 14px;
+  padding: 15px 22px;
+}
+.cta-band .pip:hover {
+  background: #000;
+}
+.cta-ghost {
+  padding: 13px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.cta-ghost:hover {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* ---------- the sections above, on narrow screens ---------- */
+@media (max-width: 960px) {
+  .section,
+  .cta-wrap {
+    padding-block: 68px;
+  }
+  .head-split,
+  .split,
+  .duo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .head-split {
+    gap: 18px;
+    margin-bottom: 32px;
+  }
+  .split {
+    gap: 36px;
+  }
+  .cfg-term {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cfg-out {
+    border-left: 0;
+    border-top: 1px solid var(--term-border);
+  }
+  .quad {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .section,
+  .cta-wrap {
+    padding-block: 54px;
+  }
+  .section h2 br,
+  .badge-py {
+    display: none;
+  }
+  .io-strip {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding-bottom: 36px;
+  }
+  .io-label:not(:first-child) {
+    margin-top: 12px;
+  }
+  .db-badges,
+  .ch-badges {
+    gap: 10px 16px;
+  }
+  .db-badge,
+  .ch-badge {
+    font-size: 13.5px;
+  }
+  .hero-card-head {
+    padding: 18px 18px 4px;
+  }
+  .hero-svg {
+    padding: 0 6px;
+  }
+  .hero-legend {
+    padding: 4px 18px 16px;
+    gap: 6px 14px;
+  }
+  .hero-feed {
+    padding: 12px;
+  }
+  .hf-to .ch-chip {
+    display: none;
+  }
+  .web-tabs {
+    gap: 0;
+  }
+  .web-tabs label {
+    padding: 12px 6px;
+  }
+  .web-tab-t {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .web-tab-d {
+    display: none;
+  }
+  /* a full desktop screenshot is unreadable at phone width: show its left part */
+  .shot-view {
+    height: 330px;
+    overflow: hidden;
+  }
+  .shot img {
+    width: auto;
+    max-width: none;
+    height: 420px;
+  }
+  .quad {
+    gap: 22px 18px;
+  }
+  /* the run output right above already walks through the three stages */
+  .landing .steps {
+    display: none;
+  }
+  .landing .alert-wrap {
+    padding: 16px;
+  }
+  .mcp-badge {
+    white-space: nowrap;
+  }
+  .cta-band {
+    padding: 44px 26px;
+  }
+  .cta-actions {
+    width: 100%;
+  }
+  .cmds li {
+    grid-template-columns: 116px 1fr;
+  }
 }
 
 /* ---------- LOAD → DETECT → ALERT step diagram ---------- */
@@ -671,7 +1420,7 @@
   display: grid;
   grid-template-columns: 1fr auto 1fr auto 1fr;
   align-items: stretch;
-  margin-bottom: 24px;
+  margin-top: 24px;
 }
 .step {
   background: var(--surface);
@@ -717,22 +1466,6 @@
   padding: 0 14px;
   color: var(--faint);
 }
-@media (prefers-reduced-motion: reduce) {
-  /* freeze the loop on its fully-drawn final state: the line stays solid
-     (dasharray:1 + default offset 0), both markers show, the halos stay
-     hidden (opacity:0), and both cards render in place. */
-  .hero-svg .hc-line,
-  .hero-svg .hc-halo,
-  .hero-svg .hc-rec-halo,
-  .hero-svg .hc-anom-g,
-  .hero-svg .hc-rec-g,
-  /* match the per-card specificity (.hero-alert.ha-* is two classes) so the
-     override actually wins and both cards render in their final, visible state */
-  .hero-alerts .hero-alert {
-    animation: none;
-  }
-}
-/* steps stack vertically on tablet/phone; the floating hero alert flows inline */
 @media (max-width: 720px) {
   .steps {
     grid-template-columns: 1fr;
@@ -742,414 +1475,6 @@
     transform: rotate(90deg);
     padding: 2px 0;
     justify-content: center;
-  }
-}
-@media (max-width: 520px) {
-  .hero-alerts {
-    position: static;
-    right: auto;
-    bottom: auto;
-    align-items: stretch;
-    margin-top: 14px;
-  }
-  .hero-alert {
-    max-width: none;
-  }
-  /* the 4-item legend won't fit one row on a phone — it used to clip "recovery"
-     past the card edge. Lay it out as a tidy, centred 2×2 grid instead. */
-  .hero-legend {
-    display: grid;
-    grid-template-columns: auto auto;
-    justify-content: center;
-    column-gap: 18px;
-    row-gap: 9px;
-    padding-left: 0;
-    margin-top: 12px;
-  }
-}
-
-/* ---------- configuration block: YAML config | run output ---------- */
-.cfg-head {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 32px;
-  align-items: end;
-  margin-bottom: 30px;
-}
-.cfg-head h2 {
-  margin: 0;
-  max-width: 18ch;
-  font-size: clamp(27px, 3.4vw, 36px);
-  line-height: 1.05;
-  letter-spacing: -0.03em;
-  font-weight: 800;
-}
-.cfg-head p {
-  margin: 0 0 4px;
-  max-width: 42ch;
-  font-size: 16px;
-  line-height: 1.55;
-  color: var(--muted);
-}
-.cfg-head p code {
-  font-family: var(--mono);
-  color: var(--ink);
-}
-.cfg-term {
-  background: var(--term-bg);
-  border: 1px solid var(--term-border);
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 30px 60px -34px rgba(27, 25, 22, 0.6);
-}
-.cfg-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 13px 18px;
-  border-bottom: 1px solid var(--term-border);
-  background: color-mix(in srgb, var(--term-bg) 80%, #000);
-}
-.cfg-bar .b {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-}
-.cfg-file {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: #7c766a;
-  margin-left: 8px;
-}
-.cfg-lang {
-  margin-left: auto;
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: #5e594f;
-}
-.cfg-grid {
-  display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-}
-.cfg-config {
-  padding: 22px 24px;
-  border-right: 1px solid var(--term-border);
-  overflow-x: auto;
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.8;
-  color: var(--term-text);
-}
-.cfg-config .ln {
-  white-space: pre;
-  min-height: 1.2em;
-}
-.cfg-output {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 22px 24px;
-  background: color-mix(in srgb, var(--term-bg) 90%, #000);
-}
-.cfg-cmd {
-  font-family: var(--mono);
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--term-text);
-}
-.cfg-prompt {
-  color: var(--accent-green);
-}
-.cfg-arg {
-  color: #d9a05b;
-}
-.cfg-caret {
-  color: var(--term-text);
-  animation: cfgCaret 1.05s step-end infinite;
-}
-@keyframes cfgCaret {
-  0%,
-  49% {
-    opacity: 1;
-  }
-  50%,
-  100% {
-    opacity: 0;
-  }
-}
-.cfg-result {
-  font-family: var(--mono);
-  font-size: 12.5px;
-  line-height: 1.85;
-  color: #8a8475;
-}
-.cfg-load {
-  color: #6cc0b6;
-}
-.cfg-detect {
-  color: #e7b45c;
-}
-.cfg-alert {
-  color: #6fcb8e;
-}
-.cfg-card {
-  margin-top: auto;
-  background: color-mix(in srgb, var(--term-text) 7%, var(--term-bg));
-  border: 1px solid var(--term-border);
-  border-radius: 12px;
-  padding: 15px 16px;
-}
-.cfg-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
-}
-.cfg-metric {
-  font-family: var(--mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--term-text);
-}
-.cfg-anom {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--mono);
-  font-size: 11px;
-  color: #e8806f;
-}
-.cfg-anom-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--st-anomaly);
-  animation: cfgPulse 1.8s ease-in-out infinite;
-}
-@keyframes cfgPulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-.cfg-svg {
-  display: block;
-  width: 100%;
-}
-.cfg-svg .cfg-band {
-  fill: color-mix(in srgb, var(--clay) 9%, transparent);
-}
-.cfg-svg .cfg-bound {
-  fill: none;
-  stroke: color-mix(in srgb, var(--clay) 33%, transparent);
-  stroke-width: 1.1;
-  stroke-dasharray: 3 4;
-}
-.cfg-svg .cfg-line {
-  fill: none;
-  stroke: var(--surface);
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.cfg-svg .cfg-halo {
-  fill: none;
-  stroke: color-mix(in srgb, var(--st-anomaly) 33%, transparent);
-  stroke-width: 2;
-}
-.cfg-svg .cfg-anom-pt {
-  fill: #e8806f;
-}
-.cfg-card-foot {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: #7c766a;
-  margin-top: 8px;
-}
-.cfg-val {
-  color: #e8806f;
-}
-.cfg-status {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 12px 18px;
-  border-top: 1px solid var(--term-border);
-  background: color-mix(in srgb, var(--term-bg) 80%, #000);
-  font-family: var(--mono);
-  font-size: 11.5px;
-}
-.cfg-ok {
-  color: #6fcb8e;
-}
-.cfg-dim {
-  color: #7c766a;
-}
-.cfg-right {
-  margin-left: auto;
-}
-.cfg-chips {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 22px;
-}
-.cfg-chip {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--muted);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 13px;
-}
-@media (max-width: 720px) {
-  .cfg-head {
-    grid-template-columns: 1fr;
-    gap: 12px;
-    align-items: start;
-  }
-  .cfg-grid {
-    grid-template-columns: 1fr;
-  }
-  .cfg-config {
-    border-right: none;
-    border-bottom: 1px solid var(--term-border);
-  }
-  .cfg-right {
-    margin-left: 0;
-  }
-}
-
-/* ---------- works-with databases (brand logos) ---------- */
-.db-strip {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 32px;
-  padding: 22px 0;
-  border-top: 1px solid var(--border);
-}
-.db-strip-label {
-  font-family: var(--mono);
-  font-size: 12px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--faint);
-  font-weight: 600;
-}
-.db-badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 28px;
-}
-.db-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  /* The name reads in the theme's text colour; the brand colour lives on the chip,
-     so pale (Snowflake, Telegram) and dark (MariaDB, Slack) brands read in both themes. */
-  color: var(--ink);
-}
-.db-chip {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: var(--db-chip);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-}
-.db-chip svg {
-  width: 17px;
-  height: 17px;
-}
-/* the strip pairs storage with destinations: works with [DBs] / alerts to [channels].
-   The label min-width lines the two rows up into columns when the strip wraps. */
-.ws-group {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px 24px;
-}
-.ws-group .db-strip-label {
-  min-width: 84px;
-}
-.ch-badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 22px;
-}
-.ch-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--ink); /* see .db-badge */
-}
-.ch-badge .ch-chip {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-}
-.ch-badge .ch-chip svg {
-  width: 17px;
-  height: 17px;
-}
-@media (max-width: 640px) {
-  .db-strip {
-    gap: 14px;
-  }
-  .db-badges {
-    gap: 16px;
-  }
-  .db-badge {
-    gap: 6px;
-    font-size: 12.5px;
-  }
-  .db-chip {
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-  }
-  .db-chip svg {
-    width: 13px;
-    height: 13px;
-  }
-  .ws-group {
-    gap: 10px 14px;
-  }
-  .ws-group .db-strip-label {
-    min-width: 0;
-  }
-  .ch-badges {
-    gap: 14px;
-  }
-  .ch-badge {
-    gap: 6px;
-    font-size: 12.5px;
-  }
-  .ch-badge .ch-chip {
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-  }
-  .ch-badge .ch-chip svg {
-    width: 13px;
-    height: 13px;
   }
 }
 
@@ -1181,6 +1506,22 @@
 #dx-autoreg:checked ~ .dx-stage .dx-panel-autoreg,
 #dx-manual:checked ~ .dx-stage .dx-panel-manual {
   display: flex;
+  visibility: visible;
+  /* the animations run only in the visible panel, so they restart on every switch */
+  --dx-draw: dx-draw;
+  --dx-pop: dx-pop;
+  --dx-pulse: dx-pulse;
+}
+/* side by side, all panels share one cell: the card keeps its height between tabs */
+@media (min-width: 901px) {
+  .dx-stage {
+    display: grid;
+  }
+  .dx-panel {
+    grid-area: 1 / 1;
+    display: flex;
+    visibility: hidden;
+  }
 }
 
 /* ----- chart side ----- */
@@ -1188,6 +1529,12 @@
   flex: 1;
   min-width: 300px;
   padding: 26px 26px 18px;
+  display: flex;
+  flex-direction: column;
+}
+/* when the text beside it is taller, the spare height goes above and below */
+.dx-plot {
+  margin-top: auto;
 }
 .dx-legend {
   display: flex;
@@ -1325,7 +1672,7 @@
   font-family: var(--mono);
   font-size: 12px;
   color: var(--faint);
-  margin-top: 4px;
+  margin: 4px 0 auto;
 }
 
 /* ----- info side ----- */
@@ -1484,18 +1831,14 @@
   outline-offset: -2px;
 }
 
-.dx-foot {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--faint);
-  margin: 16px 2px 0;
-  line-height: 1.7;
-}
-
 /* tablet/phone: stack the info panel under the chart */
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   .dx-panel {
     flex-direction: column;
+    flex-wrap: nowrap;
+  }
+  .dx-chart {
+    flex: none;
   }
   .dx-info {
     width: auto;
@@ -1532,12 +1875,23 @@
 @media (prefers-reduced-motion: no-preference) {
   /* draw the metric line in each time a panel is shown; pulse the anomaly */
   .dx-svg .dx-line {
-    animation: dx-draw 1.2s ease-out both;
+    animation: var(--dx-draw, none) 1.2s ease-out both;
+  }
+  /* the anomaly shows once the line has reached it */
+  .dx-svg .dx-anom,
+  .dx-callout {
+    animation: var(--dx-pop, none) 0.35s 0.75s ease-out both;
   }
   .dx-svg .dx-anom-halo {
     transform-box: fill-box;
     transform-origin: center;
-    animation: dx-pulse 1.9s ease-out infinite;
+    opacity: 0;
+    animation: var(--dx-pulse, none) 1.9s 1s ease-out infinite;
+  }
+  @keyframes dx-pop {
+    from {
+      opacity: 0;
+    }
   }
   @keyframes dx-draw {
     from {
@@ -1706,19 +2060,6 @@
   outline: 2px solid var(--clay);
   outline-offset: 2px;
 }
-.pf-note {
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--muted);
-  max-width: 64ch;
-  margin: 0 0 18px;
-}
-.pf-note code {
-  font-family: var(--mono);
-  font-size: 12.5px;
-  color: var(--clay);
-}
-
 /* The Slack / Mattermost / Email messages are self-framed cards (their own
    border + shadow), so they sit directly on the demo card with no extra nested
    frame — the message + the config that produced it, nothing in between. Only
@@ -1789,7 +2130,7 @@
   color: #e7b45c;
 }
 .pf-yaml .c {
-  color: #7c766a;
+  color: var(--term-dim);
 }
 
 /* Slack / Mattermost — shared single-card webhook attachment (stacked text body
@@ -1859,19 +2200,10 @@
   flex: 1;
 }
 .att-title {
-  display: inline-block;
   font-weight: 800;
   font-size: 15px;
-  color: #1264a3;
-  text-decoration: none;
+  color: #1d1c1d;
   margin-bottom: 5px;
-}
-.att-title:hover {
-  text-decoration: underline;
-}
-.att-title .ext {
-  color: #8a8a8a;
-  font-weight: 400;
 }
 .att-lead {
   font-size: 13px;
@@ -2158,16 +2490,12 @@
   color: #c9c2b4;
   word-break: break-all;
 }
-.ec-btn {
-  display: inline-block;
-  margin: 0 22px 18px;
-  background: var(--clay);
-  color: #fff;
-  font-size: 13.5px;
-  font-weight: 700;
-  text-decoration: none;
-  padding: 9px 16px;
-  border-radius: 7px;
+.ec-links {
+  padding: 0 22px 16px;
+  font-size: 13px;
+}
+.ec-links a {
+  color: #b4471f;
 }
 .ec-foot {
   padding: 13px 22px;
@@ -2234,16 +2562,11 @@
   min-width: 0;
   flex: 1;
 }
-a.pfd-title {
-  display: inline-block;
+.pfd-title {
   font-weight: 700;
   font-size: 14.5px;
-  color: #006ce7;
-  text-decoration: none;
+  color: #1b1916;
   margin-bottom: 6px;
-}
-a.pfd-title:hover {
-  text-decoration: underline;
 }
 .pfd-desc {
   font-size: 13px;
@@ -2579,6 +2902,21 @@ a.pfd-title:hover {
   word-break: break-word;
   font-family: var(--sans);
 }
+.pfn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pfn-actions a {
+  color: #2b7a6b;
+  text-decoration: none;
+}
+:root[data-theme='dark'] .pfn-actions a {
+  color: #6cc0b6;
+}
 .pfn-meta {
   margin-top: 8px;
   padding-top: 8px;
@@ -2587,60 +2925,17 @@ a.pfd-title:hover {
   color: #9a9384;
 }
 
-/* ---------- CTA band ---------- */
-.cta-band {
-  position: relative;
-  overflow: hidden;
-  /* fixed terminal surface (theme-independent) so the band never inverts to a
-     white block in dark mode; a hairline keeps it distinct from the dark page */
-  background: var(--term-bg);
-  border: 1px solid var(--term-border);
-  border-radius: 18px;
-  padding: 60px 40px;
-  text-align: center;
-  color: var(--term-text);
-  margin: 64px 0 0;
-}
-.cta-band .grid-bg {
-  position: absolute;
-  inset: 0;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-  background-size: 32px 32px;
-}
-.cta-band .inner {
-  position: relative;
-}
-.cta-band h2 {
-  color: #fbf9f3;
-  font-size: clamp(28px, 3.6vw, 38px);
-  letter-spacing: -0.03em;
-  font-weight: 800;
-  margin: 0 0 14px;
-}
-.cta-band p {
-  color: #c9c2b4;
-  font-size: 17px;
-  margin: 0 0 28px;
-}
-.cta-band .cta-row {
-  justify-content: center;
-}
-.cta-band .pip {
-  background: #fbf9f3;
-  color: #1b1916 !important;
-}
-/* re-assert the clay hover — `.cta-band .pip` above ties `.pip:hover` on
-   specificity but wins on source order, so without this the band's install
-   button gets no hover feedback. */
-.cta-band .pip:hover {
-  background: var(--clay);
-}
-
 /* ---------- footer ---------- */
 .footer {
-  border-top: 1px solid var(--border);
-  padding-block: 48px 64px;
+  padding-block: 0 64px;
+}
+/* the rule sits on the content, not on the wrap with its gutters */
+.footer::before {
+  content: '';
+  display: block;
+  height: 1px;
+  margin-bottom: 48px;
+  background: var(--border);
 }
 .footer-grid {
   display: grid;
@@ -2654,7 +2949,7 @@ a.pfd-title:hover {
   line-height: 1.5;
   margin: 14px 0 0;
 }
-.footer h4 {
+.footer h3 {
   font-family: var(--mono);
   font-size: 11px;
   letter-spacing: 0.12em;
@@ -2692,8 +2987,33 @@ a.pfd-title:hover {
 }
 
 /* ---------- responsive ---------- */
-@media (max-width: 880px) {
+/* tablets: one column, so the headings have the whole width to themselves */
+@media (min-width: 600px) and (max-width: 940px) {
+  .hero h1 {
+    font-size: 54px;
+  }
+  .section h2 {
+    font-size: 38px;
+  }
+}
+@media (max-width: 350px) {
+  .badge {
+    font-size: 10.5px;
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 940px) {
   /* ----- mobile nav: brand + hamburger, links/CTA collapse into a panel ----- */
+  .nav-toggle {
+    display: block;
+    position: absolute;
+    right: 24px;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
   .hamburger {
     display: flex;
     flex-direction: column;
@@ -2715,6 +3035,11 @@ a.pfd-title:hover {
     transition:
       transform 0.2s ease,
       opacity 0.15s ease;
+  }
+  .nav-toggle:focus-visible ~ .hamburger {
+    outline: 2px solid var(--clay);
+    outline-offset: 0;
+    border-radius: 8px;
   }
   .nav-toggle:checked ~ .hamburger span:nth-child(1) {
     transform: translateY(7px) rotate(45deg);
@@ -2775,6 +3100,11 @@ a.pfd-title:hover {
     gap: 32px;
     padding-block: 48px;
   }
+  .footer-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 520px) {
   .hero .cta-row {
     flex-direction: column;
     align-items: stretch;
@@ -2782,16 +3112,11 @@ a.pfd-title:hover {
   .hero .cta-row .btn {
     text-align: center;
   }
-  .footer-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-@media (max-width: 520px) {
   .section {
     padding-block: 48px;
   }
   .hero h1 {
-    font-size: 32px;
+    font-size: 38px;
   }
   .footer-grid {
     grid-template-columns: 1fr 1fr;
@@ -2801,200 +3126,49 @@ a.pfd-title:hover {
   .footer-grid > div:first-child {
     grid-column: 1 / -1;
   }
-  .cta-band {
-    padding: 44px 24px;
-  }
-  .cta-band .cta-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .cta-band .btn,
-  .cta-band .pip {
-    text-align: center;
-  }
-  .footer .legal {
+    .footer .legal {
     flex-direction: column;
     gap: 6px;
   }
 }
 
-/* ── interactive labeler embed (autotune labeling section) ───────────────── */
-.labeler-embed {
-  margin-top: 24px;
-  border: 1px solid var(--term-border);
-  border-radius: 14px;
-  overflow: hidden;
-  background: var(--term-bg);
-}
-.labeler-embed iframe {
-  display: block;
-  width: 100%;
-  height: 640px;
-  border: 0;
-}
-@media (max-width: 640px) {
-  .labeler-embed iframe {
-    height: 560px;
-  }
-}
-
-/* ----- landing teasers (playground + labeler) ----- */
-.pg-teaser {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr;
-  align-items: stretch;
-  gap: 0;
-  margin-top: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  overflow: hidden;
-  text-decoration: none;
-  color: inherit;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.15s ease;
-}
-.pg-teaser:hover {
-  border-color: color-mix(in srgb, var(--clay) 45%, var(--border));
-  box-shadow: 0 24px 50px -30px rgba(27, 25, 22, 0.3);
-  transform: translateY(-1px);
-}
-.pg-teaser-chart {
-  background: var(--term-bg);
-  border-right: 1px solid var(--term-border);
-  padding: 22px 24px;
-  display: flex;
-  align-items: center;
-}
-.pg-teaser-svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.pg-teaser-svg .hc-grid {
+/* ----- cockpit chart: series, band, anomalies ----- */
+.ck-svg .hc-grid {
   stroke: var(--term-border);
   stroke-width: 1;
 }
-.pg-teaser-svg .hc-band {
+.ck-svg .hc-band {
   fill: color-mix(in srgb, var(--clay) 14%, transparent);
 }
-.pg-teaser-svg .hc-bound {
+.ck-svg .hc-bound {
   fill: none;
   stroke: color-mix(in srgb, var(--clay) 40%, transparent);
   stroke-width: 1.2;
   stroke-dasharray: 3 4;
 }
-.pg-teaser-svg .hc-line {
+.ck-svg .hc-line {
   fill: none;
   stroke: var(--clay);
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.pg-teaser-svg .hc-halo {
+.ck-svg .hc-halo {
   fill: color-mix(in srgb, var(--st-anomaly) 30%, transparent);
 }
-.pg-teaser-svg .hc-anom {
+.ck-svg .hc-anom {
   fill: var(--st-anomaly);
 }
-.pg-teaser-cta {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-  padding: 26px 28px;
-}
-.pg-teaser-go {
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--clay-700);
-}
-.pg-teaser:hover .pg-teaser-go {
-  color: var(--clay);
-}
-.pg-teaser-sub {
-  font-family: var(--mono);
-  font-size: 12.5px;
-  color: var(--faint);
-}
-/* dtk ui teaser: the mock overview table (SVG text/spark/chip styles) */
-.pg-teaser-svg .ui-txt {
-  fill: var(--term-text);
-  font:
-    600 12px/1 var(--mono),
-    monospace;
-}
-.pg-teaser-svg .ui-mut {
-  fill: var(--faint);
-  font:
-    10.5px/1 var(--mono),
-    monospace;
-}
-.pg-teaser-svg .ui-head {
-  fill: var(--faint);
-  font:
-    600 9.5px/1 var(--mono),
-    monospace;
-  letter-spacing: 0.08em;
-}
-.pg-teaser-svg .ui-spark {
-  fill: none;
-  stroke: color-mix(in srgb, var(--term-text) 70%, transparent);
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.pg-teaser-svg .ui-alert-n {
-  fill: var(--st-anomaly);
-  font:
-    700 12px/1 var(--mono),
-    monospace;
-}
-.pg-teaser-svg .ui-zero {
-  fill: var(--faint);
-  font:
-    12px/1 var(--mono),
-    monospace;
-}
-.pg-teaser-svg .ui-btn {
-  fill: none;
-  stroke: color-mix(in srgb, var(--clay) 60%, transparent);
-}
-.pg-teaser-svg .ui-btn-fill {
-  fill: color-mix(in srgb, var(--clay) 22%, transparent);
-  stroke: color-mix(in srgb, var(--clay) 60%, transparent);
-}
-.pg-teaser-svg .ui-btn-txt {
-  fill: var(--clay);
-  font:
-    600 9.5px/1 var(--mono),
-    monospace;
-}
-@media (max-width: 640px) {
-  .pg-teaser {
-    grid-template-columns: 1fr;
-  }
-  .pg-teaser-chart {
-    border-right: 0;
-    border-bottom: 1px solid var(--term-border);
-  }
-}
-
 /* ---------- dtk tune cockpit mock ---------- */
 /* Chart-windshield + HUD + control rail, mirroring the real cockpit layout.
-   The chart reuses the .pg-teaser-svg series/band/anomaly classes; ck-* adds
+   The series/band/anomaly classes are shared with the hero chart; ck-* adds
    the cockpit-only layers (incident span, review markers, rail, HUD). */
 .ck-card {
-  margin-top: 8px;
   background: var(--term-bg);
   border: 1px solid var(--term-border);
-  border-radius: 18px;
+  border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 24px 60px -35px rgba(27, 25, 22, 0.5);
+  box-shadow: var(--lift);
 }
 .ck-top {
   display: flex;
@@ -3009,26 +3183,6 @@ a.pfd-title:hover {
   font-size: 13.5px;
   font-weight: 700;
   color: var(--term-text);
-}
-.ck-modes {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  background: color-mix(in srgb, var(--term-border) 55%, transparent);
-  border: 1px solid var(--term-border);
-  border-radius: 9px;
-}
-.ck-modes b {
-  font-family: var(--mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  color: color-mix(in srgb, var(--term-text) 65%, transparent);
-  padding: 4px 10px;
-  border-radius: 6px;
-}
-.ck-modes b.on {
-  background: var(--clay);
-  color: #fff;
 }
 .ck-hud {
   display: inline-flex;
@@ -3047,13 +3201,17 @@ a.pfd-title:hover {
   border-radius: 999px;
   white-space: nowrap;
 }
+.ck-chip-bad {
+  color: #f08a80;
+  border-color: color-mix(in srgb, var(--st-anomaly) 60%, transparent);
+}
 .ck-chip-good {
   color: color-mix(in srgb, var(--st-recovery) 65%, #fff);
   border-color: color-mix(in srgb, var(--st-recovery) 45%, var(--term-border));
 }
 .ck-body {
   display: grid;
-  grid-template-columns: 1fr 250px;
+  grid-template-columns: 1fr 296px;
 }
 .ck-chart {
   padding: 18px 20px 14px;
@@ -3065,11 +3223,87 @@ a.pfd-title:hover {
   width: 100%;
   height: auto;
 }
+.ck-svg .hc-line {
+  stroke-width: 1.5;
+}
+.ck-svg .ck-tick {
+  font: 500 9px var(--mono);
+  fill: var(--term-dim);
+}
+.ck-svg .ck-mini-bg {
+  fill: color-mix(in srgb, #000 22%, var(--term-bg));
+}
+.ck-svg .ck-mini {
+  fill: none;
+  stroke: color-mix(in srgb, var(--clay) 60%, var(--term-bg));
+  stroke-width: 0.9;
+}
+.ck-svg .ck-mini-ok {
+  stroke: var(--st-recovery);
+  stroke-width: 1.4;
+}
+.ck-svg .ck-mini-missed {
+  stroke: var(--st-anomaly);
+  stroke-width: 2;
+  stroke-dasharray: 3 3;
+}
+.ck-svg .ck-mini-false {
+  stroke: color-mix(in srgb, var(--term-text) 55%, var(--term-bg));
+  stroke-width: 1.4;
+}
+.ck-svg .ck-win {
+  fill: color-mix(in srgb, var(--clay) 10%, transparent);
+  stroke: var(--clay);
+  stroke-width: 1.2;
+}
 .ck-svg .ck-span {
   fill: color-mix(in srgb, var(--st-recovery) 12%, transparent);
   stroke: color-mix(in srgb, var(--st-recovery) 45%, transparent);
   stroke-width: 1.2;
   stroke-dasharray: 4 4;
+}
+.ck-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--term-text);
+}
+.ck-key li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ck-key li::before {
+  content: '';
+  border: 5px solid transparent;
+  border-top: 8px solid var(--st-recovery);
+  border-bottom: 0;
+}
+.ck-key .ck-key-false::before {
+  border-top-color: color-mix(in srgb, var(--term-text) 55%, var(--term-bg));
+}
+.ck-key .ck-key-missed::before {
+  width: 10px;
+  height: 12px;
+  border: 1px dashed color-mix(in srgb, var(--st-anomaly) 80%, transparent);
+  background: color-mix(in srgb, var(--st-anomaly) 24%, transparent);
+}
+.ck-yaml .k {
+  color: #6cc0b6;
+}
+.ck-yaml .s {
+  color: #e2b05f;
+}
+.ck-yaml .n {
+  color: #e58a68;
+}
+.ck-svg .ck-span-missed {
+  fill: color-mix(in srgb, var(--st-anomaly) 14%, transparent);
+  stroke: color-mix(in srgb, var(--st-anomaly) 65%, transparent);
 }
 .ck-svg .ck-mark-ok {
   fill: var(--st-recovery);
@@ -3077,11 +3311,6 @@ a.pfd-title:hover {
 .ck-svg .ck-mark-false {
   /* the Review "false alarm" slate — muted toward the dark surface, no raw hex */
   fill: color-mix(in srgb, var(--term-text) 55%, var(--term-bg));
-}
-.ck-svg .ck-mark-line {
-  stroke: color-mix(in srgb, var(--term-text) 35%, transparent);
-  stroke-width: 1;
-  stroke-dasharray: 2 3;
 }
 .ck-rail {
   border-left: 1px solid var(--term-border);
@@ -3096,7 +3325,7 @@ a.pfd-title:hover {
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--faint);
+  color: var(--term-dim);
 }
 .ck-knob {
   display: grid;
@@ -3113,69 +3342,156 @@ a.pfd-title:hover {
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 700;
-  color: var(--clay);
+  color: #e58a68;
 }
-.ck-slider {
+.ck-sub {
+  font-size: 13px;
+  color: var(--term-dim);
+}
+.ck-range {
+  --at: 23%;
   grid-column: 1 / -1;
-  position: relative;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: grab;
+}
+.ck-range:active {
+  cursor: grabbing;
+}
+.ck-range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: var(--term-border);
+  background: linear-gradient(to right, var(--clay) var(--at), var(--term-border) var(--at));
 }
-.ck-slider i {
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 12px;
-  height: 12px;
+.ck-range::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--clay) var(--at), var(--term-border) var(--at));
+}
+.ck-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
   border-radius: 50%;
   background: var(--clay);
-  border: 2px solid var(--term-bg);
-  box-shadow: 0 0 0 1px var(--clay);
+  border: 3px solid var(--term-bg);
+  box-shadow: 0 0 0 1.5px var(--clay);
 }
-.ck-knob-tags .ck-tags {
-  display: inline-flex;
-  gap: 6px;
-  justify-self: end;
-}
-.ck-tags b {
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 600;
-  color: color-mix(in srgb, var(--term-text) 70%, transparent);
-  border: 1px solid var(--term-border);
-  border-radius: 999px;
-  padding: 3px 9px;
-}
-.ck-tags b.on {
-  color: #fff;
-  background: color-mix(in srgb, var(--clay) 75%, var(--term-bg));
-  border-color: var(--clay);
-}
-.ck-apply {
-  margin-top: auto;
-  text-align: center;
-  font-family: var(--mono);
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #fff;
+.ck-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
   background: var(--clay);
+  border: 3px solid var(--term-bg);
+  box-shadow: 0 0 0 1.5px var(--clay);
+}
+.ck-range:focus-visible,
+.ck-toggle:focus-visible {
+  outline: 2px solid #e58a68;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+.ck-toggle {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--term-text);
+  background: transparent;
+  border: 1px solid var(--term-dim);
+  border-radius: 999px;
+  padding: 5px 11px;
+  cursor: pointer;
+}
+.ck-toggle[aria-pressed='true'] {
+  color: #fff;
+  background: var(--clay-deep);
+  border-color: var(--clay-deep);
+}
+.ck-verdict {
+  margin: 0;
+  min-height: 4.4em;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--term-text);
+}
+.ck-yaml {
+  margin: auto 0 0;
+  padding: 12px 14px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--term-text);
+  background: color-mix(in srgb, #000 22%, var(--term-bg));
   border-radius: 10px;
-  padding: 10px 12px;
+  white-space: pre-wrap;
 }
-.ck-more {
-  margin: 14px 2px 0;
-  font-size: 15px;
+.phone-only {
+  display: none;
 }
-.ck-more a {
-  color: var(--clay-700);
-  font-weight: 700;
-  text-decoration: none;
+@media (max-width: 1180px) {
+  /* long code scrolls sideways: a shade on the edge that still has more */
+  .landing .term .body,
+  .landing .cfg-config {
+    --code-bg: var(--term-bg);
+    background:
+      linear-gradient(to right, var(--code-bg) 40%, transparent) left / 44px 100% no-repeat local,
+      linear-gradient(to left, var(--code-bg) 40%, transparent) right / 44px 100% no-repeat local,
+      linear-gradient(to right, rgba(0, 0, 0, 0.6), transparent) left / 18px 100% no-repeat scroll,
+      linear-gradient(to left, rgba(0, 0, 0, 0.6), transparent) right / 18px 100% no-repeat scroll,
+      var(--code-bg);
+  }
+  .landing .cfg-out .cfg-config {
+    --code-bg: #191613;
+  }
 }
-.ck-more a:hover {
-  color: var(--clay);
+@media (min-width: 901px) and (max-width: 1180px) {
+  .landing .cfg-config,
+  .landing .term .body {
+    font-size: 11.5px;
+  }
 }
-@media (max-width: 760px) {
+@media (max-width: 560px) {
+  .wide-only {
+    display: none;
+  }
+  .phone-only {
+    display: inline;
+  }
+  /* the last four days, larger, instead of the whole week in miniature */
+  .dx-plot {
+    overflow: hidden;
+  }
+  .dx-plot-in {
+    position: relative;
+    width: 170%;
+    margin-left: -70%;
+  }
+  .landing .pf-yaml,
+  .landing .hy-yaml {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .hero-svg .hc-tick {
+    font-size: 15px;
+  }
+  .ck-chart {
+    padding: 14px 12px 10px;
+  }
+  /* the phone drawing's box; holds the height until the script swaps it in */
+  .ck-svg {
+    aspect-ratio: 360 / 296;
+  }
+}
+@media (max-width: 900px) {
+  .ck-verdict {
+    min-height: 2.9em;
+  }
   .ck-body {
     grid-template-columns: 1fr;
   }
@@ -3189,55 +3505,19 @@ a.pfd-title:hover {
 }
 
 /* ==========================================================================
-   New landing sections: quickstart · dtk mcp · hybrid mode · comparison ·
-   credibility. All token-driven so they render in both light and dark.
+   dtk mcp · hybrid mode · comparison. All token-driven, so they render in
+   both light and dark.
    ========================================================================== */
-
-/* ---------- quickstart ---------- */
-.qs-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-}
-.qs-head h2 {
-  margin: 0;
-}
-.qs-head .sub {
-  max-width: 46ch;
-  margin: 0;
-}
-.qs-term {
-  margin-top: 22px;
-}
-.qs-foot {
-  margin: 14px 0 0;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--faint);
-}
-.qs-foot a {
-  color: var(--clay-700);
-  font-weight: 600;
-  text-decoration: none;
-}
-.qs-foot a:hover {
-  color: var(--clay);
-}
-:root[data-theme='dark'] .qs-foot a {
-  color: var(--clay);
-}
 
 /* ---------- dtk mcp ---------- */
 .mcp-card {
-  margin-top: 24px;
-  max-width: 720px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 24px 60px -40px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--lift);
+  display: flex;
+  flex-direction: column;
 }
 .mcp-head {
   display: flex;
@@ -3262,20 +3542,23 @@ a.pfd-title:hover {
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 600;
-  color: var(--accent-green);
+  color: var(--ok-text);
   background: color-mix(in srgb, var(--accent-green) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent-green) 30%, transparent);
   padding: 4px 10px;
   border-radius: 20px;
 }
 .mcp-body {
-  padding: 18px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
 }
 .mcp-user {
   margin-left: auto;
   width: fit-content;
   max-width: 82%;
-  background: var(--clay);
+  background: var(--clay-deep);
   color: #fbf9f3;
   font-size: 14.5px;
   font-weight: 500;
@@ -3303,7 +3586,7 @@ a.pfd-title:hover {
 .mcp-answer {
   font-size: 14.5px;
   color: var(--muted);
-  margin-bottom: 4px;
+  margin-bottom: 12px;
 }
 .mcp-row {
   display: flex;
@@ -3338,7 +3621,7 @@ a.pfd-title:hover {
   margin-left: 4px;
 }
 .mcp-state.open {
-  color: var(--st-anomaly);
+  color: var(--bad-text);
 }
 .mcp-desc {
   font-size: 13.5px;
@@ -3350,7 +3633,7 @@ a.pfd-title:hover {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: auto;
   padding-top: 13px;
   border-top: 1px solid var(--border);
   font-size: 13px;
@@ -3442,45 +3725,39 @@ a.pfd-title:hover {
   color: #e7b45c;
 }
 .hy-yaml .c {
-  color: #7c766a;
+  color: var(--term-dim);
 }
 
-/* ---------- comparison ---------- */
-.cmp-flag {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
+/* ---------- comparison: one table, a row per kind of tool ---------- */
+.cmp-grid {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.cmp-head,
+.cmp-card {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr 1.15fr;
+}
+.cmp-head span {
+  padding: 13px 24px;
   font-family: var(--mono);
   font-size: 12px;
-  color: var(--muted);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  padding: 8px 13px;
-  border-radius: 9px;
-  margin-bottom: 22px;
+  font-weight: 600;
+  color: var(--faint);
 }
-.cmp-flag-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--st-error);
-}
-.cmp-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
+.cmp-head span:last-child {
+  color: var(--accent-text);
 }
 .cmp-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 20px 22px;
+  border-top: 1px solid var(--border);
 }
 .cmp-top {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 14px;
+  padding: 22px 24px;
 }
 .cmp-ico {
   display: inline-flex;
@@ -3495,101 +3772,88 @@ a.pfd-title:hover {
   color: var(--muted);
 }
 .cmp-name {
-  font-size: 16px;
+  font-size: 16.5px;
   font-weight: 700;
   color: var(--ink);
 }
 .cmp-desc {
-  font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 13px;
+  line-height: 1.45;
   color: var(--faint);
-  margin-top: 2px;
+  margin-top: 3px;
 }
 .cmp-them,
 .cmp-us {
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.5;
-  padding: 11px 14px;
-  border-radius: 10px;
+  padding: 22px 24px;
 }
 .cmp-them {
   color: var(--muted);
-  border: 1px solid var(--border);
-  margin-bottom: 9px;
+}
+.cmp-us,
+.cmp-head span:last-child {
+  background: color-mix(in srgb, var(--clay) 8%, transparent);
 }
 .cmp-us {
   color: var(--ink);
-  border: 1px solid color-mix(in srgb, var(--clay) 30%, transparent);
-  background: color-mix(in srgb, var(--clay) 9%, transparent);
 }
+/* the column heads carry these on wide screens; screen readers still get them */
 .cmp-tag {
-  display: inline-block;
-  font-family: var(--mono);
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  margin-right: 8px;
-  color: var(--faint);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
-.cmp-us .cmp-tag {
-  color: var(--clay-700);
-}
-:root[data-theme='dark'] .cmp-us .cmp-tag {
-  color: var(--clay);
-}
-.cmp-note {
-  margin: 20px 0 0;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  line-height: 1.7;
-  color: var(--faint);
-}
-
-/* ---------- credibility strip ---------- */
-.cred-strip {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 10px 22px;
-  padding: 20px 24px;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  font-size: 13.5px;
-  color: var(--muted);
-}
-.cred-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.cred-item strong {
-  color: var(--ink);
-  font-weight: 700;
-}
-.cred-item + .cred-item::before {
-  content: '·';
-  color: var(--faint);
-  margin-right: 10px;
-}
-
 /* ---------- responsive: new sections ---------- */
 @media (max-width: 820px) {
-  .cmp-grid {
+  .cmp-head {
+    display: none;
+  }
+  .cmp-card {
     grid-template-columns: 1fr;
+  }
+  .cmp-top {
+    padding: 20px 20px 12px;
+  }
+  .cmp-them {
+    padding: 0 20px 16px;
+  }
+  .cmp-us {
+    padding: 14px 20px 18px;
+  }
+  .cmp-tag {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    margin-bottom: 3px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--faint);
+  }
+  .cmp-us .cmp-tag {
+    color: var(--accent-text);
   }
   .hy-flow {
     flex-direction: column;
   }
   .hy-arrow {
+    flex-direction: row;
+    gap: 0;
+  }
+  .hy-arrow svg {
     transform: rotate(90deg);
+    margin-block: 14px;
   }
-  .qs-head {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .qs-head .sub {
-    max-width: none;
+  /* out of the flow, so the arrow itself stays on the axis */
+  .hy-arrow span {
+    width: 0;
+    white-space: nowrap;
+    font-size: 11.5px;
   }
 }
 
@@ -3631,27 +3895,6 @@ a.pfd-title:hover {
   --surface: #fbf9f3;
   --paper: #f5f1e8;
   --border: #e6e0d4;
-}
-
-/* Source-only (hybrid-mode) backends get a small tag so they aren't mistaken
-   for full state backends. Snowflake / BigQuery only; MotherDuck is full. */
-.db-hybrid {
-  margin-left: 6px;
-  font-family: var(--mono);
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--clay-700);
-  background: color-mix(in srgb, var(--clay) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--clay) 28%, transparent);
-  padding: 1px 5px;
-  border-radius: 5px;
-  vertical-align: middle;
-  white-space: nowrap;
-}
-:root[data-theme='dark'] .db-hybrid {
-  color: var(--clay);
 }
 
 /* ---------- channel previews: dark-theme sync ----------
@@ -3696,10 +3939,7 @@ a.pfd-title:hover {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 :root[data-theme='dark'] .att-title {
-  color: #1d9bd1;
-}
-:root[data-theme='dark'] .att-title .ext {
-  color: #9a9b9e;
+  color: #e8e8e8;
 }
 :root[data-theme='dark'] .att-lead {
   color: #d1d2d3;
@@ -3790,8 +4030,8 @@ a.pfd-title:hover {
   background: #2b2d31;
   border-color: transparent;
 }
-:root[data-theme='dark'] a.pfd-title {
-  color: #00a8fc;
+:root[data-theme='dark'] .pfd-title {
+  color: #f2f3f5;
 }
 :root[data-theme='dark'] .pfd-desc {
   color: #dbdee1;

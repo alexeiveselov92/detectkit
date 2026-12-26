@@ -92,6 +92,9 @@ terminal aesthetic.
   draws the chart and counts the alerts; the page calls it at build time and again in
   the browser when the threshold or the seasonality changes (and in a narrow layout on
   phones). It is a sketch on made-up data, not the detector port: that is `/playground/`.
+- **Widths.** The hero stacks and the header folds into the menu at 940px, the detector
+  card and the cockpit stack at 900px, phones start at 560px. Check 320, 390, 820, 900, 1024 and 1440
+  after a layout change.
 - **Fonts.** `Schibsted Fallback` is Arial scaled to the brand font's width, so the page
   doesn't jump when the web font arrives. Re-measure it if the brand font changes.
 - **Screenshots** in `website/public/shots/` are the real `dtk ui` on a synthetic

@@ -105,6 +105,10 @@ const yamlLines = [
   '  <span class="k">mentions</span>: [<span class="s">oncall_engineer</span>, <span class="s">here</span>]',
 ];
 const yamlHtml = yamlLines.map((l) => `<div class="ln">${l}</div>`).join('');
+// the same file as plain text, for the copy button
+const yamlText = `${yamlLines
+  .map((l) => l.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'))
+  .join('\n')}\n`;
 
 // ---- real `dtk run` output (matches run.py + _output.py), batch chatter trimmed ----
 const C = { def: '#C9C2B4', cyan: '#6CC0B6', green: '#6FCB8E', yellow: '#E7B45C' };
@@ -132,6 +136,13 @@ const logLines = [
   sp('  └─ Sent 1/1 alerts', C.green),
   '',
   sp('✓ Pipeline completed successfully', C.green, true),
+  '',
+  '<span class="c"># again a minute later: nothing is done twice</span>',
+  sp('$', C.green) + ' dtk run <span class="s">--select</span> api_error_rate <span class="s">--steps</span> load',
+  sp('  ┌─ LOAD', C.cyan, true),
+  '  │ Resuming from last saved: 2026-06-19 12:00:00',
+  '  │ Next interval at 2026-06-19 12:10:00, now 2026-06-19 12:06:00',
+  sp('  └─ Nothing to load yet, waiting for next interval', C.yellow),
 ];
 const logHtml = logLines.map((l) => `<div class="ln">${l}</div>`).join('');
 
@@ -148,7 +159,7 @@ const agentLines = [
   '  "mcpServers": {',
   '    "detectkit": {',
   '      "command": ' + q('"~/.venv/bin/dtk"') + ',',
-  '      "args": [' + q('"mcp"') + ', ' + q('"--project-dir"') + ', ' + q('"~/monitoring"') + ']',
+  '      "args": [' + q('"mcp"') + ', ' + '<span class="nb">' + q('"--project-dir"') + '</span>' + ', ' + q('"~/monitoring"') + ']',
   '    }',
   '  }',
   '}',
@@ -1122,6 +1133,10 @@ const shots = [
             <div class="cfg-bar">
               <span class="b b-r"></span><span class="b b-y"></span><span class="b b-g"></span>
               <span class="cfg-file">metrics/api_errors.yml</span>
+              <button class="copy-code" type="button" data-copy={yamlText} data-fallback={startHref} aria-label="Copy the metric file">
+                <span class="pip-cmd">copy<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2a1.7 1.7 0 0 0-1.7-1.2H4a2 2 0 0 0-2 2v4.8a1.7 1.7 0 0 0 1.2 1.7"/></svg></span>
+                <span class="pip-done" role="status"></span>
+              </button>
             </div>
             <div class="cfg-config code" set:html={yamlHtml}></div>
           </div>
@@ -1712,7 +1727,7 @@ const shots = [
           </p>
         </div>
         <div>
-          <h4>Docs</h4>
+          <h3>Docs</h3>
           <ul>
             <li><a href={docsHref}>Overview</a></li>
             <li><a href="/getting-started/quickstart/">Quickstart</a></li>
@@ -1722,7 +1737,7 @@ const shots = [
           </ul>
         </div>
         <div>
-          <h4>Reference</h4>
+          <h3>Reference</h3>
           <ul>
             <li><a href="/guides/detectors/">Detectors</a></li>
             <li><a href="/guides/alerting/">Alerting</a></li>
@@ -1732,15 +1747,15 @@ const shots = [
             <li><a href="/guides/hosted-platform/">Hosted platform</a></li>
             <li><a href="/guides/hybrid-mode/">Hybrid mode</a></li>
             <li><a href="/guides/mcp/">MCP server</a></li>
-            <li><a href="/guides/github-action/">GitHub Action</a></li>
-            <li><a href="/changelog/">Changelog</a></li>
           </ul>
         </div>
         <div>
-          <h4>Project</h4>
+          <h3>Project</h3>
           <ul>
             <li><a href={repo}>GitHub</a></li>
             <li><a href={pypi}>PyPI</a></li>
+            <li><a href="/changelog/">Changelog</a></li>
+            <li><a href="/guides/github-action/">GitHub Action</a></li>
             <li><a href={`${repo}/issues`}>Issues</a></li>
             <li><a href={`${repo}/blob/main/LICENSE`}>License (MIT)</a></li>
           </ul>
@@ -1748,7 +1763,7 @@ const shots = [
       </div>
       <div class="legal">
         <span>© 2026 detectkit · MIT License</span>
-        <span>Built with Astro + Starlight</span>
+        <span>The sibling of <a href="https://abkit.pipelab.dev">abkit</a>, A/B test analysis · Built with Astro + Starlight</span>
       </div>
     </footer>
     <script>

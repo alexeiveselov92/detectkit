@@ -208,9 +208,9 @@
   font-family: var(--mono);
   font-size: 13px;
   font-weight: 600;
-  background: var(--surface);
-  color: var(--ink) !important;
-  border: 1px solid var(--border);
+  background: var(--ink);
+  color: var(--paper) !important;
+  border: 1px solid var(--ink);
   padding: 9px 15px;
   border-radius: 9px;
   text-decoration: none;
@@ -218,7 +218,9 @@
   transition: background 0.15s ease;
 }
 .pip:hover {
-  border-color: var(--clay);
+  background: var(--clay-deep);
+  border-color: var(--clay-deep);
+  color: #fff !important;
 }
 button.pip {
   display: inline-grid;
@@ -243,7 +245,7 @@ button.pip {
   stroke-linecap: round;
   opacity: 0.65;
 }
-.pip.is-copied .pip-cmd {
+.is-copied .pip-cmd {
   visibility: hidden;
 }
 
@@ -509,6 +511,10 @@ button.pip {
   font-size: 15.5px;
   color: var(--accent-text) !important;
   text-decoration: none;
+  /* a finger-sized target that takes no extra room */
+  display: inline-block;
+  padding-block: 9px;
+  margin-block: -9px;
 }
 .text-link:hover {
   text-decoration: underline;
@@ -571,6 +577,7 @@ button.pip {
   color: var(--muted);
 }
 .after-note a {
+  white-space: nowrap;
   color: var(--accent-text);
   font-weight: 600;
   text-decoration: none;
@@ -1027,6 +1034,25 @@ button.pip {
   height: 10px;
   border-radius: 50%;
 }
+.copy-code {
+  display: inline-grid;
+  place-items: center;
+  margin-left: auto;
+  margin-right: -10px;
+  padding: 6px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--term-dim);
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.copy-code:hover,
+.copy-code.is-copied {
+  color: var(--term-text);
+  background: color-mix(in srgb, var(--term-border) 60%, transparent);
+}
 .cfg-config {
   padding: 20px 22px 24px;
   overflow-x: auto;
@@ -1168,6 +1194,9 @@ button.pip {
   overflow-wrap: anywhere;
   padding-left: 2ch;
   text-indent: -2ch;
+}
+.duo .term .nb {
+  white-space: nowrap;
 }
 .duo .term .ln:nth-last-child(-n + 3) {
   padding-left: 12ch;
@@ -2920,7 +2949,7 @@ button.pip {
   line-height: 1.5;
   margin: 14px 0 0;
 }
-.footer h4 {
+.footer h3 {
   font-family: var(--mono);
   font-size: 11px;
   letter-spacing: 0.12em;
@@ -2958,6 +2987,15 @@ button.pip {
 }
 
 /* ---------- responsive ---------- */
+/* tablets: one column, so the headings have the whole width to themselves */
+@media (min-width: 600px) and (max-width: 940px) {
+  .hero h1 {
+    font-size: 54px;
+  }
+  .section h2 {
+    font-size: 38px;
+  }
+}
 @media (max-width: 350px) {
   .badge {
     font-size: 10.5px;

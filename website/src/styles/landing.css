@@ -537,7 +537,7 @@ button.pip {
   text-align: center;
 }
 .head-center .sub {
-  margin-top: 18px;
+  margin: 18px auto 0;
 }
 .split {
   display: grid;
@@ -1500,6 +1500,12 @@ button.pip {
   flex: 1;
   min-width: 300px;
   padding: 26px 26px 18px;
+  display: flex;
+  flex-direction: column;
+}
+/* when the text beside it is taller, the spare height goes above and below */
+.dx-plot {
+  margin-top: auto;
 }
 .dx-legend {
   display: flex;
@@ -1637,7 +1643,7 @@ button.pip {
   font-family: var(--mono);
   font-size: 12px;
   color: var(--faint);
-  margin-top: 4px;
+  margin: 4px 0 auto;
 }
 
 /* ----- info side ----- */
@@ -2892,8 +2898,15 @@ button.pip {
 
 /* ---------- footer ---------- */
 .footer {
-  border-top: 1px solid var(--border);
-  padding-block: 48px 64px;
+  padding-block: 0 64px;
+}
+/* the rule sits on the content, not on the wrap with its gutters */
+.footer::before {
+  content: '';
+  display: block;
+  height: 1px;
+  margin-bottom: 48px;
+  background: var(--border);
 }
 .footer-grid {
   display: grid;
@@ -3150,6 +3163,10 @@ button.pip {
   border-radius: 999px;
   white-space: nowrap;
 }
+.ck-chip-bad {
+  color: #f08a80;
+  border-color: color-mix(in srgb, var(--st-anomaly) 60%, transparent);
+}
 .ck-chip-good {
   color: color-mix(in srgb, var(--st-recovery) 65%, #fff);
   border-color: color-mix(in srgb, var(--st-recovery) 45%, var(--term-border));
@@ -3187,6 +3204,11 @@ button.pip {
   stroke: var(--st-recovery);
   stroke-width: 1.4;
 }
+.ck-svg .ck-mini-missed {
+  stroke: var(--st-anomaly);
+  stroke-width: 2;
+  stroke-dasharray: 3 3;
+}
 .ck-svg .ck-mini-false {
   stroke: color-mix(in srgb, var(--term-text) 55%, var(--term-bg));
   stroke-width: 1.4;
@@ -3201,6 +3223,36 @@ button.pip {
   stroke: color-mix(in srgb, var(--st-recovery) 45%, transparent);
   stroke-width: 1.2;
   stroke-dasharray: 4 4;
+}
+.ck-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--term-text);
+}
+.ck-key li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ck-key li::before {
+  content: '';
+  border: 5px solid transparent;
+  border-top: 8px solid var(--st-recovery);
+  border-bottom: 0;
+}
+.ck-key .ck-key-false::before {
+  border-top-color: color-mix(in srgb, var(--term-text) 55%, var(--term-bg));
+}
+.ck-key .ck-key-missed::before {
+  width: 10px;
+  height: 12px;
+  border: 1px dashed color-mix(in srgb, var(--st-anomaly) 80%, transparent);
+  background: color-mix(in srgb, var(--st-anomaly) 24%, transparent);
 }
 .ck-yaml .k {
   color: #6cc0b6;
@@ -3345,6 +3397,20 @@ button.pip {
   display: none;
 }
 @media (max-width: 560px) {
+  /* long code scrolls sideways: a shade on the edge that still has more */
+  .landing .term .body,
+  .landing .cfg-config {
+    --code-bg: var(--term-bg);
+    background:
+      linear-gradient(to right, var(--code-bg) 40%, transparent) left / 44px 100% no-repeat local,
+      linear-gradient(to left, var(--code-bg) 40%, transparent) right / 44px 100% no-repeat local,
+      linear-gradient(to right, rgba(0, 0, 0, 0.6), transparent) left / 18px 100% no-repeat scroll,
+      linear-gradient(to left, rgba(0, 0, 0, 0.6), transparent) right / 18px 100% no-repeat scroll,
+      var(--code-bg);
+  }
+  .landing .cfg-out .cfg-config {
+    --code-bg: #191613;
+  }
   .wide-only {
     display: none;
   }
@@ -3616,23 +3682,36 @@ button.pip {
   color: var(--term-dim);
 }
 
-/* ---------- comparison ---------- */
+/* ---------- comparison: one table, a row per kind of tool ---------- */
 .cmp-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-.cmp-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 20px 22px;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.cmp-head,
+.cmp-card {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr 1.15fr;
+}
+.cmp-head span {
+  padding: 13px 24px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--faint);
+}
+.cmp-head span:last-child {
+  color: var(--accent-text);
+}
+.cmp-card {
+  border-top: 1px solid var(--border);
 }
 .cmp-top {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 14px;
+  padding: 22px 24px;
 }
 .cmp-ico {
   display: inline-flex;
@@ -3647,58 +3726,88 @@ button.pip {
   color: var(--muted);
 }
 .cmp-name {
-  font-size: 16px;
+  font-size: 16.5px;
   font-weight: 700;
   color: var(--ink);
 }
 .cmp-desc {
-  font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 13px;
+  line-height: 1.45;
   color: var(--faint);
-  margin-top: 2px;
+  margin-top: 3px;
 }
 .cmp-them,
 .cmp-us {
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.5;
-  padding: 11px 14px;
-  border-radius: 10px;
+  padding: 22px 24px;
 }
 .cmp-them {
   color: var(--muted);
-  border: 1px solid var(--border);
-  margin-bottom: 9px;
+}
+.cmp-us,
+.cmp-head span:last-child {
+  background: color-mix(in srgb, var(--clay) 8%, transparent);
 }
 .cmp-us {
   color: var(--ink);
-  border: 1px solid color-mix(in srgb, var(--clay) 30%, transparent);
-  background: color-mix(in srgb, var(--clay) 9%, transparent);
 }
+/* the column heads carry these on wide screens; screen readers still get them */
 .cmp-tag {
-  display: inline-block;
-  font-family: var(--mono);
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  margin-right: 8px;
-  color: var(--faint);
-}
-.cmp-us .cmp-tag {
-  color: var(--accent-text);
-}
-:root[data-theme='dark'] .cmp-us .cmp-tag {
-  color: var(--accent-text);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 /* ---------- responsive: new sections ---------- */
 @media (max-width: 820px) {
-  .cmp-grid {
+  .cmp-head {
+    display: none;
+  }
+  .cmp-card {
     grid-template-columns: 1fr;
+  }
+  .cmp-top {
+    padding: 20px 20px 12px;
+  }
+  .cmp-them {
+    padding: 0 20px 16px;
+  }
+  .cmp-us {
+    padding: 14px 20px 18px;
+  }
+  .cmp-tag {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    margin-bottom: 3px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--faint);
+  }
+  .cmp-us .cmp-tag {
+    color: var(--accent-text);
   }
   .hy-flow {
     flex-direction: column;
   }
   .hy-arrow {
+    flex-direction: row;
+    gap: 0;
+  }
+  .hy-arrow svg {
     transform: rotate(90deg);
+    margin-block: 14px;
+  }
+  /* out of the flow, so the arrow itself stays on the axis */
+  .hy-arrow span {
+    width: 0;
+    white-space: nowrap;
+    font-size: 11.5px;
   }
 }
 

@@ -102,6 +102,9 @@ export function cockpit(threshold: number, byHour: boolean, narrow = false): Coc
     alerts
       .map((a) => `<line class="${a.valid ? 'ck-mini-ok' : 'ck-mini-false'}" x1="${r1(MX(a.at))}" y1="${MY0}" x2="${r1(MX(a.at))}" y2="${MY1}"/>`)
       .join('') +
+    INCIDENTS.filter(([at]) => !hits(at).length)
+      .map(([at]) => `<line class="ck-mini-missed" x1="${r1(MX(at))}" y1="${MY0}" x2="${r1(MX(at))}" y2="${MY1}"/>`)
+      .join('') +
     `<rect class="ck-win" x="${r1(MX(from))}" y="${MY0}" width="${r1(x1 - MX(from))}" height="${MY1 - MY0}"/>`;
 
   return {
@@ -148,6 +151,7 @@ export function mountCockpit(root: HTMLElement | null): void {
     at('value').textContent = threshold.toFixed(1);
     at('caught').textContent = catchText(c);
     at('caught').classList.toggle('ck-chip-good', c.caught === c.incidents);
+    at('caught').classList.toggle('ck-chip-bad', c.caught < c.incidents);
     at('false').textContent = falseText(c);
     at('false').classList.toggle('ck-chip-good', c.caught > 0 && c.falseAlerts === 0);
     at('verdict').textContent = verdictText(c, byHour);

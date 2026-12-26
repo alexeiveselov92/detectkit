@@ -77,7 +77,6 @@ const description =
 
 // ---- hero config snippet (verbatim from the brand guide) ----
 const yamlLines = [
-  '<span class="c"># metrics/api_errors.yml</span>',
   '<span class="k">name</span>: <span class="s">api_error_rate</span>',
   '<span class="k">interval</span>: <span class="s">"5min"</span>',
   '',
@@ -94,7 +93,7 @@ const yamlLines = [
   '  - <span class="k">type</span>: <span class="s">mad</span>',
   '    <span class="k">params</span>:',
   '      <span class="k">threshold</span>: <span class="n">3.0</span>',
-  '      <span class="k">window_size</span>: <span class="n">2016</span>          <span class="c"># 7d of 5-min points</span>',
+  '      <span class="k">window_size</span>: <span class="n">2016</span>  <span class="c"># 7d of 5-min points</span>',
   '      <span class="k">window_weights</span>: <span class="s">exponential</span>',
   '      <span class="k">half_life</span>: <span class="s">"1d"</span>',
   '',
@@ -694,7 +693,7 @@ const dxExplainer = (() => {
       code: 'mad',
       name: 'Median absolute deviation',
       desc: 'Measures the typical distance from the median. A handful of wild spikes barely move it, so the band here stays narrow after each one. The most robust default.',
-      formula: 'median ± 3 × MAD',
+      formula: 'median ± 3 × 1.4826 × MAD',
       best: 'Spiky, noisy metrics with outliers in their history.',
       anom: 'N σ',
     },
@@ -1305,6 +1304,11 @@ const shots = [
                 <button class="ck-toggle" type="button" id="ck-hour" aria-pressed="true">hour of day</button>
               </div>
               <p class="ck-verdict" data-ck="verdict" aria-live="polite">{verdictText(ck, true)}</p>
+              <ul class="ck-key">
+                <li class="ck-key-ok">caught</li>
+                <li class="ck-key-false">false alert</li>
+                <li class="ck-key-missed">missed</li>
+              </ul>
               <pre class="ck-yaml" data-ck="yaml" set:html={ckYaml(CK_START, true)} />
             </div>
           </div>
@@ -1573,7 +1577,7 @@ const shots = [
         </div>
         <div class="hy-node hy-state">
           <div class="hy-node-t">State · a cheap local DB</div>
-          <div class="hy-node-b">DuckDB · Postgres · MySQL</div>
+          <div class="hy-node-b">DuckDB · SQLite · Postgres · MySQL</div>
           <div class="hy-node-x">all _dtk_* tables live here</div>
         </div>
       </div>
@@ -1596,6 +1600,7 @@ const shots = [
           </p>
         </div>
       <div class="cmp-grid">
+        <div class="cmp-head" aria-hidden="true"><span></span><span>them</span><span>detectkit</span></div>
         <div class="cmp-card">
           <div class="cmp-top">
             <span class="cmp-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" /><path d="M4 16h16" /></svg></span>
@@ -1638,7 +1643,7 @@ const shots = [
             </div>
           </div>
           <div class="cmp-them"><span class="cmp-tag">them</span>Detector code you wire up, schedule and operate yourself.</div>
-          <div class="cmp-us"><span class="cmp-tag">detectkit</span>The whole pipeline around the detector — scheduling, state, alerting, a UI and tuning.</div>
+          <div class="cmp-us"><span class="cmp-tag">detectkit</span>The whole pipeline around the detector: loading, state, alerting, a UI and tuning.</div>
         </div>
       </div>
       </div>

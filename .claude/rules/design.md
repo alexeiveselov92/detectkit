@@ -73,6 +73,26 @@ chrome and the landing follow. Code blocks stay on a dark theme in both modes
 (`expressiveCode.themes: ['github-dark']` in `astro.config.mjs`) to match the
 terminal aesthetic.
 
+## The landing (`website/src/pages/index.astro` + `styles/landing.css`)
+
+- **Structure.** Full-width `.section` bands with a `.wrap` inside; every second one
+  is `.sec-alt` (`--band`, one step darker than the page in both themes) and one is
+  `.sec-slab` (dark in both; it re-maps the tokens locally). The numbered eyebrows
+  (01 Declare … 06 Ask) follow the user's path; a new feature joins the section it
+  belongs to instead of adding another one.
+- **Small text** uses `--accent-text`, `--ok-text`, `--bad-text`, `--term-dim` and the
+  landing's own `--faint`: each is 4.5:1 or better on its surface. White text sits on
+  `--clay-deep`, not `--clay`. Shadows are `--lift` (black), never mixed from `--ink`,
+  which is near-white in dark.
+- **Charts** (hero, detectors, cockpit) are computed in the frontmatter, so the numbers
+  in the copy, the chart and the messages must agree. The hero loop is CSS only, and
+  `prefers-reduced-motion` shows its last frame.
+- **Screenshots** in `website/public/shots/` are the real `dtk ui` on a synthetic
+  project (1280×760 at 1.5x, WebP, a light and a dark one each). Retake them when the
+  UI changes visibly. Never shoot a real project. `public/og.png` (1200×630) is the
+  dark hero.
+- `landing.css` is also loaded by `/playground/`: check that page after a change.
+
 ## The app pages (`dtk ui`, `dtk tune`, `dtk run --report`)
 
 The self-contained app pages have their **own** token file, derived from

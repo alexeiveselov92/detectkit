@@ -5,12 +5,25 @@ import ChannelBadges from '../components/ChannelBadges.astro';
 import ChannelIcon from '../components/ChannelIcon.astro';
 import '../styles/brand.css';
 import '../styles/landing.css';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const repo = 'https://github.com/alexeiveselov92/detectkit';
 const pypi = 'https://pypi.org/project/detectkit/';
 const pypiStats = 'https://pypistats.org/packages/detectkit';
 const docsHref = '/overview/';
 const startHref = '/getting-started/installation/';
+
+// The latest RELEASED version: the changelog's first dated heading, read at build
+// time (the site rebuilds on every push to main). Omitted if it can't be read.
+const version = (() => {
+  try {
+    const log = readFileSync(resolve(process.cwd(), '../CHANGELOG.md'), 'utf8');
+    return log.match(/^## \[(\d+\.\d+\.\d+)\]/m)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+})();
 
 // ---- live social proof, fetched at build time. No fake fallbacks: if a source
 // is unreachable the stat is simply omitted, so the hero never shows a made-up
@@ -93,32 +106,22 @@ const yamlLines = [
 ];
 const yamlHtml = yamlLines.map((l) => `<div class="ln">${l}</div>`).join('');
 
-// ---- real `dtk run` output (matches run.py + _output.py) ----
+// ---- real `dtk run` output (matches run.py + _output.py), batch chatter trimmed ----
 const C = { def: '#C9C2B4', cyan: '#6CC0B6', green: '#6FCB8E', yellow: '#E7B45C' };
 const sp = (t, color, bold) =>
   `<span style="color:${color || C.def}${bold ? ';font-weight:700' : ''}">${t}</span>`;
 const logLines = [
-  'Project root: ~/monitoring',
-  'Found 1 metric(s) to process',
+  sp('$', C.green) + ' dtk run <span class="s">--select</span> api_error_rate',
   '',
   sp('Processing metric: api_error_rate', C.cyan, true),
-  '  Config file: metrics/api_errors.yml',
-  '  Steps: load, detect, alert',
-  '',
   '',
   sp('  ┌─ LOAD', C.cyan, true),
   '  │ Resuming from last saved: 2026-06-19 11:55:00',
   '  │ Loading from 2026-06-19 12:00:00 to 2026-06-19 12:05:00',
-  '  │ Total points: ~1 | Batch size: 10,000',
-  '  │ Loading in single batch...',
   sp('  └─ Loaded 1 datapoints', C.green),
   '',
   sp('  ┌─ DETECT', C.cyan, true),
-  '  │ Running 1 detector(s)...',
-  '  │',
   '  │ [1/1] Detector: mad',
-  '  │   Detecting from 2026-06-19 12:00:00 to 2026-06-19 12:05:00',
-  '  │   Total points: ~1 | Batch size: 1,000',
   sp('  │   └─ Detected 1 anomalies', C.yellow),
   sp('  └─ Total anomalies: 1', C.yellow),
   '',
@@ -136,7 +139,7 @@ const logHtml = logLines.map((l) => `<div class="ln">${l}</div>`).join('');
 // cli/commands/mcp.py `mcp_server_config`, paths shortened to ~) and the topics
 // `list_guides` serves. Keep both lists equal to detectkit/agent/ (guides/*.md and
 // workflows/*.md) — tests/unit/test_agent_guides.py checks it. ----
-const cm = (t) => sp(t, '#8A8373');
+const cm = (t) => sp(t, 'var(--term-dim)');
 const q = (t) => `<span class="s">${t}</span>`;
 const agentLines = [
   sp('$', C.green) + ' pip install ' + q('"detectkit[mcp]"'),
@@ -150,7 +153,8 @@ const agentLines = [
   '  }',
   '}',
   cm('# paste into .mcp.json · .cursor/mcp.json · .gemini/settings.json'),
-  cm('# or: claude mcp add detectkit -- dtk mcp  ·  codex mcp add detectkit -- dtk mcp'),
+  cm('# or: claude mcp add detectkit -- dtk mcp'),
+  cm('#     codex mcp add detectkit -- dtk mcp'),
   '',
   cm('# what the agent reads — always the version you have installed:'),
   sp('  guides   ', C.cyan, true) + ' overview · cli · project · metrics · detectors · alerting · autotune',
@@ -165,7 +169,7 @@ const agentHtml = agentLines.map((l) => `<div class="ln">${l}</div>`).join('');
 // file with no source table; `dtk run --report` REPLAYS the fired alerts into
 // a self-contained HTML report (no channel dispatched → zero credentials).
 // Delivering a live notification needs a channel on top (ntfy needs no token).
-const cmt = (t) => sp(t, '#8A8373');
+const cmt = (t) => sp(t, 'var(--term-dim)');
 const qsLines = [
   sp('$', C.green) + ' pip install <span class="s">"detectkit[duckdb]"</span>',
   cmt('  Successfully installed detectkit · duckdb · numpy · pydantic'),
@@ -623,12 +627,12 @@ const ntfyPanelHtml = (sev: 'anomaly' | 'recovery') => {
 const dxExplainer = (() => {
   const N = 46;
   const W = 900;
-  const H = 380;
-  const x0 = 70;
-  const x1 = W - 74;
-  const y1 = H - 56;
+  const H = 340;
+  const x0 = 10;
+  const x1 = W - 10;
+  const y1 = H - 10;
   const plotW = x1 - x0;
-  const plotH = y1 - 66;
+  const plotH = y1 - 10;
   const X = (i) => +(x0 + (i / (N - 1)) * plotW).toFixed(1);
   const Yv = (v) => +(y1 - v * plotH).toFixed(1);
   const pct = (v, span) => +((v / span) * 100).toFixed(2);
@@ -814,6 +818,121 @@ const dxExplainer = (() => {
 
   return { list: ['mad', 'zscore', 'iqr', 'autoreg', 'manual'].map(build) };
 })();
+
+// ---- hero chart: one day of a 5xx rate at a 15-minute step, on a 560×270 grid.
+// The corridor follows the daily shape; three anomalies in a row fire the alert,
+// then the value comes back inside. `off1` / `off2` are the share of the line
+// still undrawn at the alert and at the recovery, so the CSS loop pauses exactly there.
+const hero = (() => {
+  const N = 97;
+  const [x0, x1, y0, y1] = [34, 548, 14, 238];
+  const X = (i: number) => +(x0 + (i / (N - 1)) * (x1 - x0)).toFixed(1);
+  const Y = (v: number) => +(y1 - (v / 5) * (y1 - y0)).toFixed(1);
+  const mid = (i: number) => 0.92 + 0.42 * Math.sin((i / 96) * 2 * Math.PI - 0.4);
+  const noise = (i: number) => 0.15 * Math.sin(i * 2.4) + 0.1 * Math.sin(i * 5.3 + 1) + 0.05 * Math.sin(i * 9.1);
+  const values = Array.from({ length: N }, (_, i) => mid(i) + noise(i));
+  const fired = 68;
+  const spike: Record<number, number> = { 66: 2.5, 67: 3.6, 68: 4.2, 69: 3.8, 70: 2.6, 71: 1.6 };
+  for (const [i, v] of Object.entries(spike)) values[+i] = v;
+  const recovered = 72;
+  values[recovered] = 1; // the value the card and the message show
+  const pts = values.map((v, i) => [X(i), Y(v)]);
+  const len = [0];
+  for (let i = 1; i < N; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const line = 'M' + pts.map((p) => p.join(',')).join(' L');
+  const half = 0.5;
+  const upper = Array.from({ length: N }, (_, i) => `${X(i)},${Y(mid(i) + half)}`);
+  const lower = Array.from({ length: N }, (_, i) => `${X(i)},${Y(Math.max(0.05, mid(i) - half))}`);
+  return {
+    line,
+    band: 'M' + upper.join(' L') + ' L' + [...lower].reverse().join(' L') + ' Z',
+    upper: 'M' + upper.join(' L'),
+    lower: 'M' + lower.join(' L'),
+    off1: +(1 - len[fired] / len[N - 1]).toFixed(4),
+    off2: +(1 - len[recovered] / len[N - 1]).toFixed(4),
+    anoms: Object.keys(spike).map((i) => ({ x: pts[+i][0], y: pts[+i][1], late: +i > fired })),
+    peak: { x: pts[fired][0], y: pts[fired][1] },
+    rec: { x: pts[recovered][0], y: pts[recovered][1] },
+    ys: [0, 1, 2, 3, 4, 5].map((v) => ({ v, y: Y(v) })),
+    xs: ['00:00', '06:00', '12:00', '18:00', '24:00'].map((t, i) => ({ t, x: X(i * 24) })),
+    x0,
+    x1,
+  };
+})();
+
+// ---- cockpit chart: 30 days of an hourly metric, the last 7 in view. Six alerts:
+// five real incidents and one lone blip marked as a false alarm (the HUD's numbers).
+const ck = (() => {
+  const N = 720;
+  const from = N - 168;
+  const wave = (i: number) => 2.1 + 1.05 * Math.sin(((i - 8) / 24) * 2 * Math.PI) - (Math.floor(i / 24) % 7 > 4 ? 0.35 : 0);
+  const noise = (i: number) => 0.14 * Math.sin(i * 2.7) + 0.11 * Math.sin(i * 5.9 + 2) + 0.08 * Math.sin(i * 11.3);
+  const half = 0.62;
+  const v = Array.from({ length: N }, (_, i) => wave(i) + noise(i));
+  const incidents = [70, 214, 331, 468, 664].map((at) => ({ at, end: at + 6 }));
+  const bump = [1.5, 2.5, 3.1, 2.8, 2.2, 1.3, 0.8];
+  for (const { at } of incidents) bump.forEach((b, k) => (v[at + k] = wave(at + k) + b));
+  const falseAt = 599;
+  v[falseAt] = wave(falseAt) + 1.15;
+  const [x0, x1, y0, y1] = [30, 628, 26, 222];
+  const X = (i: number) => +(x0 + ((i - from) / 167) * (x1 - x0)).toFixed(1);
+  const Y = (a: number) => +(y1 - (a / 6) * (y1 - y0)).toFixed(1);
+  const view = Array.from({ length: 168 }, (_, k) => from + k);
+  const upper = view.map((i) => `${X(i)},${Y(wave(i) + half)}`);
+  const lower = view.map((i) => `${X(i)},${Y(Math.max(0, wave(i) - half))}`);
+  const [my0, my1] = [256, 288];
+  const MX = (i: number) => +(x0 + (i / (N - 1)) * (x1 - x0)).toFixed(1);
+  const MY = (a: number) => +(my1 - (a / 6) * (my1 - my0)).toFixed(1);
+  const real = incidents[incidents.length - 1];
+  return {
+    line: 'M' + view.map((i) => `${X(i)},${Y(v[i])}`).join(' L'),
+    upper: 'M' + upper.join(' L'),
+    lower: 'M' + lower.join(' L'),
+    band: 'M' + upper.join(' L') + ' L' + [...lower].reverse().join(' L') + ' Z',
+    dots: view.filter((i) => Math.abs(v[i] - wave(i)) > half).map((i) => ({ x: X(i), y: Y(v[i]) })),
+    span: { x: X(real.at - 1), w: +(X(real.end + 1) - X(real.at - 1)).toFixed(1) },
+    okX: X(real.at + 2),
+    okY: Y(v[real.at + 2]),
+    falseX: X(falseAt),
+    falseY: Y(v[falseAt]),
+    ys: [0, 2, 4, 6].map((a) => ({ a, y: Y(a) })),
+    xs: Array.from({ length: 7 }, (_, d) => ({ t: `06-${13 + d}`, x: X(from + d * 24) })),
+    mini: 'M' + v.map((a, i) => `${MX(i)},${MY(a)}`).filter((_, i) => i % 2 === 0).join(' L'),
+    miniMarks: [...incidents.map((e) => ({ x: MX(e.at + 2), ok: true })), { x: MX(falseAt), ok: false }],
+    win: { x: MX(from), w: +(x1 - MX(from)).toFixed(1) },
+    x0,
+    x1,
+    y0,
+    y1,
+    my0,
+    my1,
+  };
+})();
+
+// ---- the web app, as it is: screenshots of `dtk ui` on a synthetic project. ----
+const shots = [
+  {
+    id: 'list',
+    tab: 'Overview',
+    title: 'What is broken right now',
+    text: 'Every metric with its trend, its alerts and one health status: alerting, noisy, stale, quiet or ok.',
+    alt: 'The dtk ui overview: tiles for metrics, alerts a week and what is alerting now, above a table of metrics with a trend, alert count and status each',
+  },
+  {
+    id: 'metric',
+    tab: 'Metric',
+    title: 'What happened to it',
+    text: 'The value, the range it was expected in and the alerts it sent. Tuning, settings and history are a tab away.',
+    alt: 'The page of one metric: its value against the expected range over seven days, with one drop marked as an incident',
+  },
+  {
+    id: 'incidents',
+    tab: 'Incidents',
+    title: 'What broke together',
+    text: 'A log by day: when it started, how long it lasted, what was sent, and which related metrics moved with it.',
+    alt: 'The incidents page: two incidents still going and a list of past ones by day, each with its start, duration and alerts sent',
+  },
+];
 ---
 
 <!doctype html>
@@ -829,6 +948,10 @@ const dxExplainer = (() => {
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content="https://dtk.pipelab.dev/" />
+    <meta property="og:image" content="https://dtk.pipelab.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="detectkit: a metric leaves its expected range, the alert goes out, the recovery follows" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -897,17 +1020,20 @@ const dxExplainer = (() => {
     </header>
 
     <!-- ===== hero ===== -->
+    <div class="hero-bg">
     <section class="wrap hero">
       <div>
-        <div class="badge"><span class="dot"></span>open source · python</div>
-        <h1>Catch the spike<br />before it pages you.</h1>
+        <a class="badge" href="/changelog/">
+          <span class="dot"></span>{version && `v${version} · `}open source<span class="badge-py"> · python</span><span class="badge-more">What's new →</span>
+        </a>
+        <h1>Catch the spike<br /><span class="accent">before it pages you.</span></h1>
         <p class="lede">
           Time-series anomaly detection and alerting with a dbt-like project layout. A metric is a
           SQL query plus a detector in YAML — run it with one command.
         </p>
         <div class="cta-row">
           <a class="btn btn-primary" href={startHref}>Get started</a>
-          <a class="btn btn-ghost btn-code" href={pypi}>pip install detectkit</a>
+          <a class="btn btn-ghost" href="/playground/">Try it in the browser</a>
         </div>
         <div class="hero-stats">
           {
@@ -933,65 +1059,72 @@ const dxExplainer = (() => {
           }
         </div>
       </div>
-      <div class="hero-viz">
-        <div class="hero-chart">
-          <div class="hero-chart-head">
-            <span class="hc-name">api_error_rate</span>
-            <span class="hc-meta">last 24h · 5min</span>
+
+      <!-- a looping live demo: the line draws up to the spike, the alert goes out, the
+           value comes back, the recovery goes out. CSS only, one shared clock. -->
+      <div class="hero-card" style={`--off1:${hero.off1}px;--off2:${hero.off2}px`} aria-hidden="true">
+        <div class="hero-card-head">
+          <div>
+            <div class="hc-name">api_error_rate</div>
+            <div class="hc-now">
+              <span class="hc-state hc-is-ok">0.9%</span>
+              <span class="hc-state hc-is-anom">4.2%</span>
+              <span class="hc-state hc-is-rec">1.0%</span>
+            </div>
           </div>
-          <svg class="hero-svg" viewBox="0 0 520 300" aria-hidden="true">
-            <line class="hc-grid" x1="30" y1="90" x2="500" y2="90" />
-            <line class="hc-grid" x1="30" y1="150" x2="500" y2="150" />
-            <line class="hc-grid" x1="30" y1="210" x2="500" y2="210" />
-            <path
-              class="hc-band"
-              d="M30,150 L80,148 L130,150 L180,147 L230,150 L280,148 L330,151 L380,149 L430,150 L500,149 L500,206 L430,205 L380,206 L330,204 L280,206 L230,205 L180,206 L130,204 L80,206 L30,205 Z"
-            />
-            <path class="hc-bound" d="M30,150 L500,149" />
-            <path class="hc-bound" d="M30,205 L500,206" />
-            <path
-              class="hc-line"
-              pathLength="1"
-              d="M30,178 L60,182 L90,175 L120,184 L150,176 L180,186 L210,178 L240,182 L270,176 L300,184 L330,179 L360,188 L388,182 L405,178 L420,150 L435,96 L450,58 L466,120 L480,168 L500,178"
-            />
-            <!-- each marker is grouped so the looping replay can fade the whole
-                 feature in/out (the <g>) while the halo pulses inside it -->
-            <g class="hc-anom-g">
-              <circle class="hc-halo" cx="450" cy="58" r="6" />
-              <circle class="hc-anom" cx="450" cy="58" r="6" />
-            </g>
-            <!-- recovery: first point back inside the corridor (480,168) — fades
-                 in once the line has drawn past it, then pulses green like the
-                 anomaly, just before the green card -->
-            <g class="hc-rec-g">
-              <circle class="hc-rec-halo" cx="480" cy="168" r="6" />
-              <circle class="hc-rec" cx="480" cy="168" r="5.5" />
-            </g>
-          </svg>
-          <div class="hero-legend">
-            <span><i class="dx-sw dx-sw-line"></i>metric</span>
-            <span><i class="dx-sw dx-sw-band"></i>expected range</span>
-            <span><i class="dx-sw dx-sw-anom"></i>anomaly</span>
-            <span><i class="dx-sw dx-sw-rec"></i>recovery</span>
+          <div class="hc-pills">
+            <span class="hc-state hc-pill hc-is-ok">ok</span>
+            <span class="hc-state hc-pill hc-is-anom">anomaly</span>
+            <span class="hc-state hc-pill hc-is-rec">recovered</span>
           </div>
         </div>
-        <!-- two notifications, arriving like real Slack messages: the anomaly
-             fires first, the recovery clears it a beat later. Both stay on
-             screen so the looping hero tells the whole story at a glance. -->
-        <div class="hero-alerts">
-          <div class="hero-alert ha-anomaly">
-            <Logo size={30} />
-            <div class="ha-body">
-              <div class="ha-title"><span class="ha-dot"></span>Anomaly · api_error_rate</div>
-              <div class="ha-sub">value 4.2 · expected ≤ 1.1 → Slack</div>
+        <svg class="hero-svg" viewBox="0 0 560 262">
+          {hero.ys.map((t) => (
+            <Fragment>
+              <line class="hc-grid" x1={hero.x0} y1={t.y} x2={hero.x1} y2={t.y} />
+              <text class="hc-tick" x={hero.x0 - 8} y={t.y + 3.5} text-anchor="end">{t.v}%</text>
+            </Fragment>
+          ))}
+          {hero.xs.map((t, i) => (
+            <text class="hc-tick" x={t.x} y="256" text-anchor={i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}>{t.t}</text>
+          ))}
+          <path class="hc-band" d={hero.band} />
+          <path class="hc-bound" d={hero.upper} />
+          <path class="hc-bound" d={hero.lower} />
+          <path class="hc-line" pathLength="1" d={hero.line} />
+          <g class="hc-anom-g">
+            <circle class="hc-halo" cx={hero.peak.x} cy={hero.peak.y} r="6" />
+            {hero.anoms.filter((a) => !a.late).map((a) => <circle class="hc-anom" cx={a.x} cy={a.y} r="4" />)}
+          </g>
+          <g class="hc-rec-g">
+            {hero.anoms.filter((a) => a.late).map((a) => <circle class="hc-anom" cx={a.x} cy={a.y} r="4" />)}
+            <circle class="hc-rec-halo" cx={hero.rec.x} cy={hero.rec.y} r="6" />
+            <circle class="hc-rec" cx={hero.rec.x} cy={hero.rec.y} r="5" />
+          </g>
+        </svg>
+        <div class="hero-legend">
+          <span><i class="dx-sw dx-sw-line"></i>metric</span>
+          <span><i class="dx-sw dx-sw-band"></i>expected range</span>
+          <span><i class="dx-sw dx-sw-anom"></i>anomaly</span>
+          <span><i class="dx-sw dx-sw-rec"></i>recovery</span>
+        </div>
+        <div class="hero-feed">
+          <div class="hf-idle hc-is-ok">No alerts so far today</div>
+          <div class="hf-row hf-anom">
+            <Logo size={28} />
+            <div class="hf-body">
+              <div class="hf-title">Alert: api_error_rate</div>
+              <div class="hf-sub">value 4.2 · expected ≤ 1.1 · 3 in a row</div>
             </div>
+            <span class="hf-to"><ChannelIcon name="slack" />17:00</span>
           </div>
-          <div class="hero-alert ha-recovery">
-            <Logo size={30} />
-            <div class="ha-body">
-              <div class="ha-title"><span class="ha-dot ha-dot-rec"></span>Recovered · api_error_rate</div>
-              <div class="ha-sub">value 1.0 · back within range → Slack</div>
+          <div class="hf-row hf-rec">
+            <Logo size={28} />
+            <div class="hf-body">
+              <div class="hf-title">Alert cleared: api_error_rate</div>
+              <div class="hf-sub">value 1.0 · back within range</div>
             </div>
+            <span class="hf-to"><ChannelIcon name="slack" />18:00</span>
           </div>
         </div>
       </div>
@@ -999,648 +1132,486 @@ const dxExplainer = (() => {
 
     <!-- ===== works with (databases → alert channels) ===== -->
     <section class="wrap">
-      <div class="db-strip">
-        <div class="ws-group">
-          <span class="db-strip-label">Works with</span>
-          <DbBadges />
+      <div class="io-strip">
+        <span class="io-label">Runs on</span>
+        <DbBadges group="state" />
+        <span class="io-label">Reads from</span>
+        <DbBadges group="source" />
+        <span class="io-label">Alerts to</span>
+        <ChannelBadges />
+      </div>
+    </section>
+    </div>
+
+    <!-- ===== 01 declare: a query + a detector, and the run it gives ===== -->
+    <section class="section sec-alt">
+      <div class="wrap">
+        <div class="head-split">
+          <div>
+            <div class="eyebrow">01 · Declare</div>
+            <h2>A metric is a SQL query{' '}<br />plus a detector.</h2>
+          </div>
+          <p class="sub">
+            One YAML file in your repository. <code>dtk run</code> loads the new points, scores them
+            and sends the alert. It picks up from the last saved point, so run it from cron, Prefect,
+            Airflow or a GitHub Action.
+          </p>
         </div>
-        <div class="ws-group">
-          <span class="db-strip-label">Alerts to</span>
-          <ChannelBadges />
+        <div class="cfg-term">
+          <div class="cfg-pane">
+            <div class="cfg-bar">
+              <span class="b b-r"></span><span class="b b-y"></span><span class="b b-g"></span>
+              <span class="cfg-file">metrics/api_errors.yml</span>
+            </div>
+            <div class="cfg-config code" set:html={yamlHtml}></div>
+          </div>
+          <div class="cfg-pane cfg-out">
+            <div class="cfg-bar"><span class="cfg-file">~/monitoring</span></div>
+            <div class="cfg-config code" set:html={logHtml}></div>
+          </div>
+        </div>
+        <div class="steps">
+          <div class="step">
+            <div class="step-h"><span class="step-dot step-load"></span>LOAD</div>
+            <p>Run the SQL on your warehouse, in batches, from the last checkpoint.</p>
+          </div>
+          <div class="step-arrow" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          </div>
+          <div class="step">
+            <div class="step-h"><span class="step-dot step-detect"></span>DETECT</div>
+            <p>Each detector scores points against its learned corridor of normal.</p>
+          </div>
+          <div class="step-arrow" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          </div>
+          <div class="step">
+            <div class="step-h"><span class="step-dot step-alert"></span>ALERT</div>
+            <p>Quorum met → post to chat with the rule up top, recovery on the way back.</p>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ===== quickstart: nothing → a caught anomaly, on one local file ===== -->
-    <section class="wrap section">
-      <div class="eyebrow">quickstart</div>
-      <div class="qs-head">
-        <h2>From nothing to a caught anomaly<br />— on one local file.</h2>
-        <p class="sub">
-          DuckDB runs in-process — <strong>zero servers, zero credentials.</strong> Three small
-          files, one command, and <code>--report</code> renders the caught anomaly and the alerts
-          it fires into a self-contained HTML file. Wire a channel (<code>ntfy</code> needs no
-          token) when you want the notification delivered live.
+    <!-- ===== 02 detect ===== -->
+    <section class="section">
+      <div class="wrap">
+        <div class="head-center">
+          <div class="eyebrow">02 · Detect</div>
+          <h2>Robust statistics, not magic.</h2>
+          <p class="sub">
+            Every detector learns a <strong>corridor of normal</strong> from recent history, by hour
+            and weekday if you like, and flags the moment a metric steps outside it. Pick one to see
+            the metric it is built for.
+          </p>
+        </div>
+        <!-- CSS-only detector switcher: hidden radios drive the tab + panel visibility -->
+        <div class="dx-card">
+          <input class="dx-radio" type="radio" name="dx-detector" id="dx-mad" checked />
+          <input class="dx-radio" type="radio" name="dx-detector" id="dx-zscore" />
+          <input class="dx-radio" type="radio" name="dx-detector" id="dx-iqr" />
+          <input class="dx-radio" type="radio" name="dx-detector" id="dx-autoreg" />
+          <input class="dx-radio" type="radio" name="dx-detector" id="dx-manual" />
+
+          <div class="dx-stage">
+            {
+              dxExplainer.list.map((d) => (
+                <div class={`dx-panel dx-panel-${d.id}`}>
+                  <div class="dx-chart">
+                    <div class="dx-legend">
+                      <span><i class="dx-sw dx-sw-line" />metric</span>
+                      <span><i class="dx-sw dx-sw-band" />expected range</span>
+                      <span><i class="dx-sw dx-sw-anom" />anomaly</span>
+                    </div>
+                    <div class="dx-plot">
+                      <Fragment set:html={d.svg} />
+                      <div
+                        class="dx-callout"
+                        style={`left:${d.calloutLeft}%;top:${d.calloutTop}%`}
+                      >
+                        <span class="dx-callout-kw">anomaly</span>
+                        <span class="dx-callout-sep">·</span>
+                        <span class="dx-callout-val">{d.anom}</span>
+                      </div>
+                      {d.bounds.map((b) => (
+                        <span class="dx-bound-tag" style={`top:${b.top}%`}>
+                          {b.label}
+                        </span>
+                      ))}
+                    </div>
+                    <div class="dx-axis-row">
+                      <span>7 days ago</span>
+                      <span>now</span>
+                    </div>
+                  </div>
+
+                  <div class="dx-info">
+                    <div class="dx-info-head">
+                      <div class="dx-glyph-chip" set:html={d.glyph} />
+                      <div>
+                        <div class="dx-code">{d.code}</div>
+                        <div class="dx-subname">{d.name}</div>
+                      </div>
+                    </div>
+                    <p class="dx-desc">{d.desc}</p>
+                    <div class="dx-meta">
+                      <div>
+                        <div class="dx-meta-h">Corridor</div>
+                        <div class="dx-chip">{d.formula}</div>
+                      </div>
+                      <div>
+                        <div class="dx-meta-h">Best for</div>
+                        <div class="dx-best">{d.best}</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))
+            }
+          </div>
+
+          <div class="dx-tabs">
+            <label for="dx-mad"><span class="dx-tab-dot" />mad</label>
+            <label for="dx-zscore"><span class="dx-tab-dot" />zscore</label>
+            <label for="dx-iqr"><span class="dx-tab-dot" />iqr</label>
+            <label for="dx-autoreg"><span class="dx-tab-dot" />autoreg</label>
+            <label for="dx-manual"><span class="dx-tab-dot" />manual_bounds</label>
+          </div>
+        </div>
+        <p class="after-note">
+          Not sure which one fits? <code>dtk autotune</code> searches detectors, windows and
+          seasonality for you. <a href="/guides/detectors/">Compare the detectors →</a>
         </p>
       </div>
-      <div class="term qs-term">
-        <div class="term-bar">
-          <span class="b" style="background:#E5675B"></span>
-          <span class="b" style="background:#E0A23B"></span>
-          <span class="b" style="background:#2E9E73"></span>
-          <span class="title">quickstart — bash</span>
-        </div>
-        <div class="body" set:html={qsHtml}></div>
-      </div>
-      <p class="qs-foot">
-        Runs on a fresh machine with nothing to provision — the full project is in
-        <a href={`${repo}/tree/main/examples/quickstart-duckdb`}>examples/quickstart-duckdb</a>.
-        Swap the profile for ClickHouse, Postgres, MySQL or a
-        <a href="/guides/hybrid-mode/">hybrid warehouse</a> when you're ready — the four commands
-        don't change. <a href="/guides/databases-duckdb/">DuckDB guide →</a>
-      </p>
     </section>
 
-    <!-- ===== AI-native: any agent, over MCP (lead with it — a core differentiator) ===== -->
-    <section class="wrap section">
-      <div class="eyebrow">dtk mcp · any agent</div>
-      <h2>AI-native: your agent already knows detectkit.</h2>
-      <p class="sub">
-        Connect <code>dtk mcp</code> to Claude Code, Codex, Cursor, VS Code / Copilot, Gemini CLI or
-        any <a href="https://modelcontextprotocol.io">MCP</a> client, and the agent reads the
-        detectkit guides for the version you have installed: every config field, detector and
-        command, plus step-by-step workflows to set up a project, write a metric, tune it, autotune
-        it and report a bug. Ask it to set detectkit up for your database and it does, checking each
-        metric with <code>validate_metric</code> before writing it. Nothing is copied into your
-        repository, so nothing goes stale after an upgrade.
-        <a href="/getting-started/ai-agents/">Connect your AI agent →</a>
-      </p>
+    <!-- ===== 03 tune ===== -->
+    <section class="section sec-alt">
+      <div class="wrap">
+        <div class="head-split">
+          <div>
+            <div class="eyebrow">03 · Tune</div>
+            <h2>Turn the knobs{' '}<br />on your own history.</h2>
+          </div>
+          <div>
+            <p class="sub">
+              <code>dtk tune</code> opens a cockpit on the metric's real data. The corridor
+              recomputes as you drag, with the catch rate and false alerts always in view.
+            </p>
+            <div class="cta-row">
+              <a class="btn btn-primary" href="/playground/">Open the live cockpit</a>
+              <a class="text-link" href="/guides/tuning/">Tuning guide →</a>
+            </div>
+          </div>
+        </div>
+        <div class="ck-card">
+          <div class="ck-top">
+            <span class="ck-name">payments_errors</span>
+            <span class="ck-modes" aria-hidden="true">
+              <b class="on">Tune</b><b>Review</b><b>Label</b><b>Autotune</b>
+            </span>
+            <span class="ck-hud" aria-hidden="true">
+              <span class="ck-chip ck-chip-good">catch rate 100%</span>
+              <span class="ck-chip">false alerts 17% · 1 in 6</span>
+              <span class="ck-chip">reviewed 6/6</span>
+            </span>
+          </div>
+          <div class="ck-body">
+            <div class="ck-chart">
+              <svg class="ck-svg" viewBox="0 0 640 296" aria-hidden="true">
+                {ck.ys.map((t) => (
+                  <Fragment>
+                    <line class="hc-grid" x1={ck.x0} y1={t.y} x2={ck.x1} y2={t.y} />
+                    <text class="ck-tick" x={ck.x0 - 8} y={t.y + 3} text-anchor="end">{t.a}%</text>
+                  </Fragment>
+                ))}
+                {ck.xs.map((t) => <text class="ck-tick" x={t.x} y={ck.y1 + 15}>{t.t}</text>)}
+                <!-- the confirmed incident: a valid Review verdict is ground truth -->
+                <rect class="ck-span" x={ck.span.x} y={ck.y0} width={ck.span.w} height={ck.y1 - ck.y0} rx="3" />
+                <path class="hc-band" d={ck.band} />
+                <path class="hc-bound" d={ck.upper} />
+                <path class="hc-bound" d={ck.lower} />
+                <path class="hc-line" d={ck.line} />
+                {ck.dots.map((d) => <circle class="hc-anom" cx={d.x} cy={d.y} r="2.8" />)}
+                <!-- the lone blip, marked as a false alarm -->
+                <line class="ck-mark-line" x1={ck.falseX} y1={ck.y0} x2={ck.falseX} y2={ck.falseY - 5} />
+                <path class="ck-mark-false" d={`M${ck.falseX - 5} ${ck.y0 - 10} h10 l-5 8 z`} />
+                <line class="ck-mark-line" x1={ck.okX} y1={ck.y0} x2={ck.okX} y2={ck.okY - 5} />
+                <path class="ck-mark-ok" d={`M${ck.okX - 5} ${ck.y0 - 10} h10 l-5 8 z`} />
+                <!-- the whole history below, with the week in view -->
+                <rect class="ck-mini-bg" x={ck.x0} y={ck.my0} width={ck.x1 - ck.x0} height={ck.my1 - ck.my0} />
+                <path class="ck-mini" d={ck.mini} />
+                {ck.miniMarks.map((m) => <line class={m.ok ? 'ck-mini-ok' : 'ck-mini-false'} x1={m.x} y1={ck.my0} x2={m.x} y2={ck.my1} />)}
+                <rect class="ck-win" x={ck.win.x} y={ck.my0} width={ck.win.w} height={ck.my1 - ck.my0} />
+              </svg>
+            </div>
+            <div class="ck-rail" aria-hidden="true">
+              <div class="ck-rail-h">detector · mad</div>
+              <div class="ck-knob">
+                <span class="ck-k">threshold</span><span class="ck-v">3.0</span>
+                <span class="ck-slider"><i style="left:50%"></i></span>
+              </div>
+              <div class="ck-knob">
+                <span class="ck-k">window_size</span><span class="ck-v">336 · 14d</span>
+                <span class="ck-slider"><i style="left:72%"></i></span>
+              </div>
+              <div class="ck-knob">
+                <span class="ck-k">half_life</span><span class="ck-v">1d</span>
+                <span class="ck-slider"><i style="left:34%"></i></span>
+              </div>
+              <div class="ck-knob ck-knob-tags">
+                <span class="ck-k">seasonality</span>
+                <span class="ck-tags"><b class="on">hour</b><b>day_of_week</b></span>
+              </div>
+              <div class="ck-apply">Apply → update YAML</div>
+            </div>
+          </div>
+        </div>
+        <div class="quad">
+          <div><b>Tune</b><p>Threshold, window, recency and seasonality, recomputed in the browser.</p></div>
+          <div><b>Review</b><p>Mark each past alert as valid or a false alarm with one click.</p></div>
+          <div><b>Label</b><p>Drag over an incident the detector should have caught.</p></div>
+          <div><b>Autotune</b><p>Search for the best settings against your labels. Apply writes them to the YAML.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 04 alert ===== -->
+    <section class="section">
+      <div class="wrap split split-top">
+        <div>
+          <div class="eyebrow">04 · Alert</div>
+          <h2>Alerts that lead with the rule that fired.</h2>
+          <p class="sub">
+            The rule comes first and the evidence below it, in each channel's own format.
+          </p>
+          <ul class="ticks">
+            <li><strong>Quorum and streaks</strong> — several detectors agree, several points in a row</li>
+            <li><strong>Slow burns</strong> — a share of bad points in a window, without paging on every blip</li>
+            <li><strong>Cooldown and recovery</strong> — no repeats inside the cooldown, a message when it ends</li>
+            <li><strong>No data</strong> — silence from the source is an alert too</li>
+            <li><strong>Webhook</strong> — plain JSON or Alertmanager for everything else</li>
+          </ul>
+          <a class="text-link" href="/guides/alerting/">How alerting works →</a>
+        </div>
+        <div class="alert-wrap platform-demo">
+          <input class="pf-radio" type="radio" name="platform" id="pf-slack" checked />
+          <input class="pf-radio" type="radio" name="platform" id="pf-mattermost" />
+          <input class="pf-radio" type="radio" name="platform" id="pf-telegram" />
+          <input class="pf-radio" type="radio" name="platform" id="pf-email" />
+          <input class="pf-radio" type="radio" name="platform" id="pf-discord" />
+          <input class="pf-radio" type="radio" name="platform" id="pf-teams" />
+          <input class="pf-radio" type="radio" name="platform" id="pf-gchat" />
+          <input class="pf-radio" type="radio" name="platform" id="pf-ntfy" />
+          <input class="pf-radio" type="radio" name="severity" id="sev-anomaly" checked />
+          <input class="pf-radio" type="radio" name="severity" id="sev-recovery" />
+          <div class="pf-controls">
+            <div class="pf-tabs">
+              <label for="pf-slack"><ChannelIcon name="slack" />Slack</label>
+              <label for="pf-mattermost"><ChannelIcon name="mattermost" />Mattermost</label>
+              <label for="pf-telegram"><ChannelIcon name="telegram" />Telegram</label>
+              <label for="pf-email"><ChannelIcon name="email" />Email</label>
+              <label for="pf-discord"><ChannelIcon name="discord" />Discord</label>
+              <label for="pf-teams"><ChannelIcon name="teams" />Teams</label>
+              <label for="pf-gchat"><ChannelIcon name="googlechat" />Google Chat</label>
+              <label for="pf-ntfy"><ChannelIcon name="ntfy" />ntfy</label>
+            </div>
+            <div class="pf-sev">
+              <label for="sev-anomaly">Anomaly</label>
+              <label for="sev-recovery">Recovery</label>
+            </div>
+          </div>
+          <div class="pf-surface">
+            <div class="pf-panels">
+              <!-- Slack — single-card webhook attachment, clickable title, foldable tail -->
+              <div class="pf-panel pf-slack-panel">
+                <div class="sev-anomaly-only" set:html={slackPanelHtml('anomaly')}></div>
+                <div class="sev-recovery-only" set:html={slackPanelHtml('recovery')}></div>
+              </div>
+              <!-- Mattermost — same attachment, circle avatar + BOT tag -->
+              <div class="pf-panel pf-mm-panel">
+                <div class="sev-anomaly-only" set:html={mmPanelHtml('anomaly')}></div>
+                <div class="sev-recovery-only" set:html={mmPanelHtml('recovery')}></div>
+              </div>
+              <!-- Telegram — escaped-HTML message, status dot, no color bar -->
+              <div class="pf-panel pf-tg-panel">
+                <div class="sev-anomaly-only" set:html={tgPanelHtml('anomaly')}></div>
+                <div class="sev-recovery-only" set:html={tgPanelHtml('recovery')}></div>
+              </div>
+              <!-- Email — branded HTML card inside a mail client -->
+              <div class="pf-panel pf-email-panel">
+                <div class="sev-anomaly-only" set:html={emailPanelHtml('anomaly')}></div>
+                <div class="sev-recovery-only" set:html={emailPanelHtml('recovery')}></div>
+              </div>
+              <!-- Discord — one embed, dark chrome, inline field grid instead of a fold -->
+              <div class="pf-panel pf-discord-panel">
+                <div class="sev-anomaly-only" set:html={discordPanelHtml('anomaly')}></div>
+                <div class="sev-recovery-only" set:html={discordPanelHtml('recovery')}></div>
+              </div>
+              <!-- Microsoft Teams — Adaptive Card via Workflows, posts under the flow's identity -->
+              <div class="pf-panel pf-teams-panel">
+                <div class="sev-anomaly-only" set:html={teamsPanelHtml('anomaly')}></div>
+                <div class="sev-recovery-only" set:html={teamsPanelHtml('recovery')}></div>
+              </div>
+              <!-- Google Chat — Cards v2, brand avatar in the header, no color bar -->
+              <div class="pf-panel pf-gchat-panel">
+                <div class="sev-anomaly-only" set:html={gchatPanelHtml('anomaly')}></div>
+                <div class="sev-recovery-only" set:html={gchatPanelHtml('recovery')}></div>
+              </div>
+              <!-- ntfy — a phone push notification, tag emoji as the status cue -->
+              <div class="pf-panel pf-ntfy-panel">
+                <div class="sev-anomaly-only" set:html={ntfyPanelHtml('anomaly')}></div>
+                <div class="sev-recovery-only" set:html={ntfyPanelHtml('recovery')}></div>
+              </div>
+            </div>
+          </div>
+          <pre class="pf-yaml"><span class="k">alerting</span>:
+    <span class="k">channels</span>: [<span class="s">mattermost_ops</span>]
+    <span class="c"># one line → a link on every channel</span>
+    <span class="k">dashboard_url</span>: <span class="s">{dashUrl}</span></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 05 watch: the web app, real screenshots ===== -->
+    <section class="section sec-alt">
+      <div class="wrap">
+        <div class="head-split">
+          <div>
+            <div class="eyebrow">05 · Watch</div>
+            <h2>The whole project{' '}<br />on one screen.</h2>
+          </div>
+          <div>
+            <p class="sub">
+              <code>dtk ui</code> runs it on your laptop, <code>dtk serve</code> hosts it for the
+              team. Set <code>web_url</code> and every alert links to its metric's page.
+            </p>
+            <div class="cta-row">
+              <a class="text-link" href="/guides/project-ui/">Project UI →</a>
+              <a class="text-link" href="/guides/hosted-platform/">Host it for the team →</a>
+            </div>
+          </div>
+        </div>
+        <div class="web-demo">
+          {shots.map((t, i) => <input class="pf-radio" type="radio" name="web-shot" id={`web-${t.id}`} checked={i === 0} />)}
+          <div class="web-tabs">
+            {shots.map((t) => (
+              <label for={`web-${t.id}`}>
+                <span class="web-tab-k">{t.tab}</span>
+                <span class="web-tab-t">{t.title}</span>
+                <span class="web-tab-d">{t.text}</span>
+              </label>
+            ))}
+          </div>
+          <figure class="shot">
+            <div class="shot-bar"><span class="b"></span><span class="b"></span><span class="b"></span><span class="shot-url">dtk ui · shop</span></div>
+            {shots.map((t) => (
+              <div class={`shot-view shot-${t.id}`}>
+                <img class="light-only" src={`/shots/ui-${t.id}-light.webp`} width="1800" height="1069" loading="lazy" alt={t.alt} />
+                <img class="dark-only" src={`/shots/ui-${t.id}-dark.webp`} width="1800" height="1069" loading="lazy" alt={t.alt} />
+              </div>
+            ))}
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 06 ask: agents over MCP ===== -->
+    <section class="section">
+      <div class="wrap">
+        <div class="head-split">
+          <div>
+            <div class="eyebrow">06 · Ask</div>
+            <h2>Your agent already{' '}<br />knows detectkit.</h2>
+          </div>
+          <div>
+            <p class="sub">
+              Connect <code>dtk mcp</code> to Claude Code, Codex, Cursor, VS Code or any
+              <a href="https://modelcontextprotocol.io">MCP</a> client. It answers from your real
+              pipeline and reads the guides for the version you have installed, so it can set up a
+              project or write a metric with you.
+            </p>
+            <div class="cta-row">
+              <a class="text-link" href="/getting-started/ai-agents/">Connect your agent →</a>
+              <a class="text-link" href="/guides/mcp/">MCP guide →</a>
+            </div>
+          </div>
+        </div>
+        <div class="duo">
+        <div class="mcp-card">
+          <div class="mcp-head">
+            <span class="mcp-avatar"><Logo size={22} /></span>
+            <span class="mcp-who">Your AI assistant</span>
+            <span class="mcp-badge">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2" /><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" /></svg>
+              dtk mcp · read-only
+            </span>
+          </div>
+          <div class="mcp-body">
+            <div class="mcp-user">Which metrics fired this week — and why?</div>
+            <div class="mcp-tools">
+              <span class="mcp-tools-label">called</span>
+              <span class="mcp-tool">list_metrics</span>
+              <span class="mcp-tool">replay_alerts</span>
+              <span class="mcp-tool">query_detections</span>
+            </div>
+            <div class="mcp-answer">Three metrics fired in the last 7 days:</div>
+            <div class="mcp-row">
+              <span class="mcp-dot dot-anom"></span>
+              <div>
+                <div class="mcp-metric"><code>signups</code> <span class="mcp-state">down · recovered</span></div>
+                <div class="mcp-desc">Dropped to 812 vs expected ≥ 1,150 on Jul 14, 12:00. <code>mad</code>, 6 intervals; back in range by 13:00.</div>
+              </div>
+            </div>
+            <div class="mcp-row">
+              <span class="mcp-dot dot-anom"></span>
+              <div>
+                <div class="mcp-metric"><code>checkout_error_rate</code> <span class="mcp-state open">up · still open</span></div>
+                <div class="mcp-desc">4.2% vs ≤ 1.1%. <code>autoreg</code> flagged a broken daily shape — wrong for the curve, not just the level.</div>
+              </div>
+            </div>
+            <div class="mcp-row">
+              <span class="mcp-dot dot-nodata"></span>
+              <div>
+                <div class="mcp-metric"><code>daily_active_users</code> <span class="mcp-state">no-data</span></div>
+                <div class="mcp-desc">No rows for 2h on Jul 12 — likely an upstream ETL gap, not a real drop.</div>
+              </div>
+            </div>
+            <div class="mcp-note">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+              Read live from project state — 19 read-only tools, zero write paths. The chat lives in
+              the MCP client you already use.
+            </div>
+          </div>
+        </div>
       <div class="term">
         <div class="term-bar">
-          <span class="b" style="background:#E5675B"></span>
-          <span class="b" style="background:#E0A23B"></span>
-          <span class="b" style="background:#2E9E73"></span>
+          <span class="b b-r"></span><span class="b b-y"></span><span class="b b-g"></span>
           <span class="title">connect your agent — bash</span>
         </div>
         <div class="body" set:html={agentHtml}></div>
       </div>
-    </section>
-
-    <!-- ===== dtk mcp: ask your pipeline what fired ===== -->
-    <section class="wrap section">
-      <div class="eyebrow">dtk mcp · read-only</div>
-      <h2>Ask your pipeline what fired — and why.</h2>
-      <p class="sub">
-        <code>dtk mcp</code> is a strictly read-only <a href="https://modelcontextprotocol.io"
-          >Model Context Protocol</a
-        >
-        server over your <code>_dtk_*</code> state. Point Claude Code, Codex, Cursor or any MCP
-        client at it, and your assistant answers questions from the real pipeline — no writes, no
-        dashboards, no data leaving your infra. <a href="/guides/mcp/">MCP guide →</a>
-      </p>
-      <div class="mcp-card">
-        <div class="mcp-head">
-          <span class="mcp-avatar"><Logo size={22} /></span>
-          <span class="mcp-who">Your AI assistant</span>
-          <span class="mcp-badge">
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2" /><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" /></svg>
-            dtk mcp · read-only
-          </span>
-        </div>
-        <div class="mcp-body">
-          <div class="mcp-user">Which metrics fired this week — and why?</div>
-          <div class="mcp-tools">
-            <span class="mcp-tools-label">called</span>
-            <span class="mcp-tool">list_metrics</span>
-            <span class="mcp-tool">replay_alerts</span>
-            <span class="mcp-tool">query_detections</span>
-          </div>
-          <div class="mcp-answer">Three metrics fired in the last 7 days:</div>
-          <div class="mcp-row">
-            <span class="mcp-dot dot-anom"></span>
-            <div>
-              <div class="mcp-metric"><code>signups</code> <span class="mcp-state">down · recovered</span></div>
-              <div class="mcp-desc">Dropped to 812 vs expected ≥ 1,150 on Jul 14, 12:00. <code>mad</code>, 6 intervals; back in range by 13:00.</div>
-            </div>
-          </div>
-          <div class="mcp-row">
-            <span class="mcp-dot dot-anom"></span>
-            <div>
-              <div class="mcp-metric"><code>checkout_error_rate</code> <span class="mcp-state open">up · still open</span></div>
-              <div class="mcp-desc">4.2% vs ≤ 1.1%. <code>autoreg</code> flagged a broken daily shape — wrong for the curve, not just the level.</div>
-            </div>
-          </div>
-          <div class="mcp-row">
-            <span class="mcp-dot dot-nodata"></span>
-            <div>
-              <div class="mcp-metric"><code>daily_active_users</code> <span class="mcp-state">no-data</span></div>
-              <div class="mcp-desc">No rows for 2h on Jul 12 — likely an upstream ETL gap, not a real drop.</div>
-            </div>
-          </div>
-          <div class="mcp-note">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-            Read live from project state — 19 read-only tools, zero write paths. The chat lives in
-            your MCP client; detectkit ships the server, not a UI.
-          </div>
         </div>
       </div>
     </section>
 
-    <!-- ===== configuration: a SQL query → a caught anomaly ===== -->
-    <section class="wrap section">
-      <div class="eyebrow">configuration</div>
-      <div class="cfg-head">
-        <h2>From a SQL query to a caught anomaly.</h2>
-        <p>
-          A metric is just a query plus a detector in YAML. <code>dtk run</code> handles the
-          corridor, the quorum and the alert — nothing else to wire up.
-        </p>
-      </div>
-
-      <div class="cfg-term">
-        <div class="cfg-bar">
-          <span class="b" style="background:#E5675B"></span>
-          <span class="b" style="background:#E0A23B"></span>
-          <span class="b" style="background:#2E9E73"></span>
-          <span class="cfg-file">metrics/api_errors.yml</span>
-          <span class="cfg-lang">YAML</span>
-        </div>
-
-        <div class="cfg-grid">
-          <div class="cfg-config code" set:html={yamlHtml}></div>
-
-          <div class="cfg-output">
-            <div class="cfg-cmd">
-              <span class="cfg-prompt">$</span> dtk run --select <span class="cfg-arg">api_error_rate</span><span class="cfg-caret">▋</span>
-            </div>
-            <div class="cfg-result">
-              <div><span class="cfg-load">LOAD</span>   12 points · resumed</div>
-              <div><span class="cfg-detect">DETECT</span> 1 anomaly · detector mad</div>
-              <div><span class="cfg-alert">ALERT</span>  ✓ sent to mattermost_ops</div>
-            </div>
-            <div class="cfg-card">
-              <div class="cfg-card-head">
-                <span class="cfg-metric">api_error_rate</span>
-                <span class="cfg-anom"><span class="cfg-anom-dot"></span>anomaly</span>
-              </div>
-              <svg class="cfg-svg" viewBox="0 0 320 96" aria-hidden="true">
-                <path class="cfg-band" d="M8,56 L312,55 L312,72 L8,73 Z" />
-                <path class="cfg-bound" d="M8,56 L312,55" />
-                <path class="cfg-bound" d="M8,73 L312,72" />
-                <path
-                  class="cfg-line"
-                  d="M8,64 L40,66 L72,62 L104,67 L136,63 L168,68 L196,64 L220,62 L240,30 L256,12 L272,52 L296,64 L312,63"
-                />
-                <circle class="cfg-halo" cx="256" cy="12" r="9" />
-                <circle class="cfg-anom-pt" cx="256" cy="12" r="5" />
-              </svg>
-              <div class="cfg-card-foot">
-                value <span class="cfg-val">4.2</span> · expected ≤ 1.1 · severity 3.40
-              </div>
-            </div>
+    <!-- ===== hybrid mode ===== -->
+    <section class="section sec-alt">
+      <div class="wrap">
+        <div class="head-split">
+          <div>
+            <div class="eyebrow">Hybrid mode</div>
+            <h2>SQL on your warehouse,{' '}<br />state in a free local DB.</h2>
+          </div>
+          <div>
+            <p class="sub">
+              Snowflake bills at least 60 seconds each time it resumes, BigQuery at least
+              10&nbsp;MiB per query. detectkit runs only the metric's load query there and keeps its
+              own tables in a cheap database next door.
+            </p>
+            <a class="text-link" href="/guides/hybrid-mode/">Hybrid mode →</a>
           </div>
         </div>
-
-        <div class="cfg-status">
-          <span class="cfg-ok">✓ pipeline completed</span>
-          <span class="cfg-dim">1 metric · 1 detector · 0.4s</span>
-          <span class="cfg-dim cfg-right">idempotent · resumable</span>
-        </div>
-      </div>
-
-      <div class="cfg-chips">
-        <span class="cfg-chip">SQL on your warehouse</span>
-        <span class="cfg-chip">detector in YAML</span>
-        <span class="cfg-chip">one command</span>
-        <span class="cfg-chip">version-controlled</span>
-      </div>
-    </section>
-
-    <!-- ===== run output ===== -->
-    <section class="wrap section">
-      <div class="eyebrow">dtk run</div>
-      <h2>A load → detect → alert run, in one tree.</h2>
-      <p class="sub">
-        The real output of <code>dtk run</code> — a load → detect → alert tree with cyan step
-        headers and colored status lines. Idempotent: it resumes from the last saved point.
-      </p>
-      <div class="steps">
-        <div class="step">
-          <div class="step-h"><span class="step-dot step-load"></span>LOAD</div>
-          <p>Run the SQL on your warehouse, in batches, from the last checkpoint.</p>
-        </div>
-        <div class="step-arrow" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-        </div>
-        <div class="step">
-          <div class="step-h"><span class="step-dot step-detect"></span>DETECT</div>
-          <p>Each detector scores points against its learned corridor of normal.</p>
-        </div>
-        <div class="step-arrow" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-        </div>
-        <div class="step">
-          <div class="step-h"><span class="step-dot step-alert"></span>ALERT</div>
-          <p>Quorum met → post to chat with the rule up top, recovery on the way back.</p>
-        </div>
-      </div>
-      <div class="term">
-        <div class="term-bar">
-          <span class="b" style="background:#E5675B"></span>
-          <span class="b" style="background:#E0A23B"></span>
-          <span class="b" style="background:#2E9E73"></span>
-          <span class="title">dtk run --select api_error_rate</span>
-        </div>
-        <div class="body" set:html={logHtml}></div>
-      </div>
-    </section>
-
-    <!-- ===== detectors ===== -->
-    <section class="wrap section">
-      <div class="eyebrow">detectors</div>
-      <h2>Robust statistics, not magic.</h2>
-      <p class="sub">
-        Every detector learns a <strong>corridor of normal</strong> from recent history, then flags
-        the moment a metric steps outside it. Switch the detector to see the kind of metric it's
-        built for.
-      </p>
-
-      <!-- CSS-only detector switcher: hidden radios drive the tab + panel visibility -->
-      <div class="dx-card">
-        <input class="dx-radio" type="radio" name="dx-detector" id="dx-mad" checked />
-        <input class="dx-radio" type="radio" name="dx-detector" id="dx-zscore" />
-        <input class="dx-radio" type="radio" name="dx-detector" id="dx-iqr" />
-        <input class="dx-radio" type="radio" name="dx-detector" id="dx-autoreg" />
-        <input class="dx-radio" type="radio" name="dx-detector" id="dx-manual" />
-
-        <div class="dx-stage">
-          {
-            dxExplainer.list.map((d) => (
-              <div class={`dx-panel dx-panel-${d.id}`}>
-                <div class="dx-chart">
-                  <div class="dx-legend">
-                    <span><i class="dx-sw dx-sw-line" />metric</span>
-                    <span><i class="dx-sw dx-sw-band" />expected range</span>
-                    <span><i class="dx-sw dx-sw-anom" />anomaly</span>
-                  </div>
-                  <div class="dx-plot">
-                    <Fragment set:html={d.svg} />
-                    <div
-                      class="dx-callout"
-                      style={`left:${d.calloutLeft}%;top:${d.calloutTop}%`}
-                    >
-                      <span class="dx-callout-kw">anomaly</span>
-                      <span class="dx-callout-sep">·</span>
-                      <span class="dx-callout-val">{d.anom}</span>
-                    </div>
-                    {d.bounds.map((b) => (
-                      <span class="dx-bound-tag" style={`top:${b.top}%`}>
-                        {b.label}
-                      </span>
-                    ))}
-                  </div>
-                  <div class="dx-axis-row">
-                    <span>7 days ago</span>
-                    <span>now</span>
-                  </div>
-                </div>
-
-                <div class="dx-info">
-                  <div class="dx-info-head">
-                    <div class="dx-glyph-chip" set:html={d.glyph} />
-                    <div>
-                      <div class="dx-code">{d.code}</div>
-                      <div class="dx-subname">{d.name}</div>
-                    </div>
-                  </div>
-                  <p class="dx-desc">{d.desc}</p>
-                  <div class="dx-meta">
-                    <div>
-                      <div class="dx-meta-h">Corridor</div>
-                      <div class="dx-chip">{d.formula}</div>
-                    </div>
-                    <div>
-                      <div class="dx-meta-h">Best for</div>
-                      <div class="dx-best">{d.best}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))
-          }
-        </div>
-
-        <div class="dx-tabs">
-          <label for="dx-mad"><span class="dx-tab-dot" />mad</label>
-          <label for="dx-zscore"><span class="dx-tab-dot" />zscore</label>
-          <label for="dx-iqr"><span class="dx-tab-dot" />iqr</label>
-          <label for="dx-autoreg"><span class="dx-tab-dot" />autoreg</label>
-          <label for="dx-manual"><span class="dx-tab-dot" />manual_bounds</label>
-        </div>
-      </div>
-
-      <p class="dx-foot">
-        // the statistical corridors are recomputed per window with seasonality grouping &amp;
-        recency weighting — newer points count more; autoreg refits its forecast per point<br />
-        // each detector is shown on the metric shape it handles best — robust, bell-shaped,
-        skewed, pattern-driven or hard-bounded<br />
-        // opt-in stabilization keeps a sustained incident from widening its own corridor and
-        masking its own tail
-      </p>
-    </section>
-
-    <!-- ===== interactive playground teaser =====
-         The full live island now lives on /playground — and it's the REAL `dtk tune`
-         cockpit running on a synthetic metric, not a bespoke demo. The landing keeps
-         only a light teaser + a static decorative chart so the page stays fast. -->
-    <section class="wrap section">
-      <div class="eyebrow">try it · live</div>
-      <h2>Play with the real tuning cockpit.</h2>
-      <p class="sub">
-        The playground <strong>is</strong> <code>dtk tune</code> — the same cockpit the tool ships —
-        running on a synthetic metric you shape in your browser. Turn the detector's real knobs,
-        watch the <strong>corridor of normal</strong> and what gets flagged, confirm alerts, mark
-        incidents, and read the live <strong>catch-rate / false-alert</strong> metrics — nothing is
-        sent anywhere.
-      </p>
-
-      <a class="pg-teaser" href="/playground/">
-        <div class="pg-teaser-chart">
-          <svg class="pg-teaser-svg" viewBox="0 0 520 200" aria-hidden="true">
-            <line class="hc-grid" x1="20" y1="60" x2="500" y2="60" />
-            <line class="hc-grid" x1="20" y1="100" x2="500" y2="100" />
-            <line class="hc-grid" x1="20" y1="140" x2="500" y2="140" />
-            <path
-              class="hc-band"
-              d="M20,96 L90,94 L160,97 L230,93 L300,96 L370,94 L440,97 L500,95 L500,138 L440,139 L370,137 L300,139 L230,137 L160,139 L90,138 L20,137 Z"
-            />
-            <path class="hc-bound" d="M20,96 L500,95" />
-            <path class="hc-bound" d="M20,137 L500,138" />
-            <path
-              class="hc-line"
-              d="M20,118 L55,121 L90,114 L125,123 L160,116 L195,124 L230,117 L265,121 L300,115 L335,123 L360,118 L380,90 L398,44 L416,96 L450,116 L500,118"
-            />
-            <g>
-              <circle class="hc-halo" cx="398" cy="44" r="6" />
-              <circle class="hc-anom" cx="398" cy="44" r="5.5" />
-            </g>
-          </svg>
-        </div>
-        <div class="pg-teaser-cta">
-          <span class="pg-teaser-go">Open the live cockpit →</span>
-          <span class="pg-teaser-sub">the real dtk tune · mad / zscore / iqr / autoreg / manual · tune / review / label · live metrics</span>
-        </div>
-      </a>
-    </section>
-
-
-    <!-- ===== dtk tune · the cockpit ===== -->
-    <section class="wrap section">
-      <div class="eyebrow">dtk tune · cockpit</div>
-      <h2>Dial in a detector on your real data.</h2>
-      <p class="sub">
-        <code>dtk tune --select &lt;metric&gt;</code> opens a browser cockpit on the metric's real
-        history. Turn a knob and the corridor recomputes live, with <strong>catch-rate and
-        false-alert metrics</strong> pinned over the chart. Four modes: <strong>Tune</strong> the
-        band, <strong>Review</strong> fired alerts (one click — valid or false alarm; a confirmed
-        alert becomes ground truth), <strong>Label</strong> incidents (drag a span, lasso the
-        anomaly cloud), and <strong>Autotune</strong> — the real search engine, run server-side on
-        exactly the window you're looking at. <strong>Apply</strong> validates the config and
-        writes it back into the metric YAML, archiving the previous version to
-        <code>metrics/.history/</code>.
-      </p>
-
-      <div class="ck-card">
-        <div class="ck-top">
-          <span class="ck-name">payments_errors</span>
-          <span class="ck-modes" aria-hidden="true">
-            <b class="on">Tune</b><b>Review</b><b>Label</b><b>Autotune</b>
-          </span>
-          <span class="ck-hud" aria-hidden="true">
-            <span class="ck-chip ck-chip-good">catch rate 100%</span>
-            <span class="ck-chip">false alerts 4% · ≈1 in 25</span>
-            <span class="ck-chip">reviewed 6/6</span>
-          </span>
-        </div>
-        <div class="ck-body">
-          <div class="ck-chart">
-            <svg class="pg-teaser-svg ck-svg" viewBox="0 0 640 250" aria-hidden="true">
-              <line class="hc-grid" x1="16" y1="60" x2="624" y2="60" />
-              <line class="hc-grid" x1="16" y1="122" x2="624" y2="122" />
-              <line class="hc-grid" x1="16" y1="184" x2="624" y2="184" />
-              <!-- confirmed incident span (a valid Review verdict = ground truth) -->
-              <rect class="ck-span" x="393" y="38" width="86" height="176" rx="4" />
-              <path
-                class="hc-band"
-                d="M16,124 L200,122 L400,124 L624,122 L624,176 L400,178 L200,176 L16,178 Z"
-              />
-              <path class="hc-bound" d="M16,124 L200,122 L400,124 L624,122" />
-              <path class="hc-bound" d="M16,178 L200,176 L400,178 L624,176" />
-              <path
-                class="hc-line"
-                d="M16,152 L40,148 L64,154 L88,149 L112,155 L136,150 L160,148 L170,112 L180,146
-                   L204,152 L228,148 L252,154 L276,150 L300,155 L324,150 L348,153 L372,149 L390,148
-                   L405,100 L420,72 L435,58 L450,64 L465,88 L480,130 L495,152
-                   L520,150 L560,147 L600,152 L624,150"
-              />
-              <!-- false alarm: a lone blip, marked slate in Review -->
-              <circle class="hc-anom" cx="170" cy="112" r="4" />
-              <line class="ck-mark-line" x1="170" y1="92" x2="170" y2="106" />
-              <path class="ck-mark-false" d="M170 82 l6 10 h-12 z" />
-              <!-- the real incident: streak of anomalies, alert confirmed valid -->
-              <circle class="hc-anom" cx="405" cy="100" r="4" />
-              <circle class="hc-anom" cx="420" cy="72" r="4" />
-              <circle class="hc-halo" cx="435" cy="58" r="8" />
-              <circle class="hc-anom" cx="435" cy="58" r="4.5" />
-              <circle class="hc-anom" cx="450" cy="64" r="4" />
-              <circle class="hc-anom" cx="465" cy="88" r="4" />
-              <line class="ck-mark-line" x1="435" y1="38" x2="435" y2="52" />
-              <path class="ck-mark-ok" d="M435 28 l6 10 h-12 z" />
-            </svg>
-          </div>
-          <div class="ck-rail" aria-hidden="true">
-            <div class="ck-rail-h">detector · mad</div>
-            <div class="ck-knob">
-              <span class="ck-k">threshold</span><span class="ck-v">3.0</span>
-              <span class="ck-slider"><i style="left:50%"></i></span>
-            </div>
-            <div class="ck-knob">
-              <span class="ck-k">window_size</span><span class="ck-v">2016 · 7d</span>
-              <span class="ck-slider"><i style="left:72%"></i></span>
-            </div>
-            <div class="ck-knob">
-              <span class="ck-k">half_life</span><span class="ck-v">1d</span>
-              <span class="ck-slider"><i style="left:34%"></i></span>
-            </div>
-            <div class="ck-knob ck-knob-tags">
-              <span class="ck-k">seasonality</span>
-              <span class="ck-tags"><b class="on">hour</b><b>day_of_week</b></span>
-            </div>
-            <div class="ck-apply">Apply → update YAML</div>
-          </div>
-        </div>
-      </div>
-      <p class="dx-foot">
-        // recompute is client-side — the same detector math as the pipeline; no lock, nothing
-        persists until Apply<br />
-        // labels save to incidents/&lt;metric&gt;/ — the ground truth dtk autotune optimizes
-        against, so a labeling round here feeds the next search
-      </p>
-      <p class="ck-more"><a href="/guides/tuning/">See the tuning cockpit guide →</a></p>
-    </section>
-
-    <!-- ===== dtk ui ===== -->
-    <section class="wrap section">
-      <div class="eyebrow">dtk ui · project cockpit</div>
-      <h2>The whole project on one screen.</h2>
-      <p class="sub">
-        <code>dtk ui</code> opens a localhost cockpit over the project: every metric's alert
-        frequency and freshness at a glance with one health status each (alerting, noisy, stale,
-        quiet, ok), a page per metric with its chart and the tuning cockpit, <strong>run / autotune / tune</strong> driven as real
-        <code>dtk</code> subprocesses — and a built-in editor to <strong>create, edit and
-        delete</strong> metric YAMLs, validated before any write, previous versions archived to
-        <code>metrics/.history/</code>.
-      </p>
-      <a class="pg-teaser pg-teaser-ui" href="/guides/project-ui/">
-        <div class="pg-teaser-chart">
-          <svg class="pg-teaser-svg" viewBox="0 0 520 200" aria-hidden="true">
-            <rect x="20" y="10" width="8" height="8" rx="2" style="fill: var(--clay)"></rect>
-            <text class="ui-txt" x="36" y="19">detectkit · shop-analytics</text>
-            <rect class="ui-btn-fill" x="332" y="5" width="90" height="17" rx="8.5"></rect>
-            <text class="ui-btn-txt" x="342" y="17">Run pipeline</text>
-            <rect class="ui-btn" x="426" y="5" width="74" height="17" rx="8.5"></rect>
-            <text class="ui-btn-txt" x="435" y="17">New metric</text>
-            <line class="hc-grid" x1="20" y1="32" x2="500" y2="32"></line>
-            <text class="ui-head" x="44" y="50">NAME</text>
-            <text class="ui-head" x="228" y="50">TREND</text>
-            <text class="ui-head" x="356" y="50">ALERTS</text>
-            <text class="ui-head" x="412" y="50">STATUS</text>
-            <circle cx="28" cy="68" r="4" style="fill: var(--st-recovery)"></circle>
-            <text class="ui-txt" x="44" y="72">checkout_orders</text>
-            <path class="ui-spark" d="M220,70 L235,68 L250,71 L265,66 L280,69 L295,64 L310,54 L325,50 L340,60"></path>
-            <circle class="hc-halo" cx="325" cy="50" r="6"></circle>
-            <circle class="hc-anom" cx="325" cy="50" r="3"></circle>
-            <text class="ui-alert-n" x="360" y="72">3</text>
-            <text class="ui-mut" x="412" y="72">ok</text>
-            <circle cx="28" cy="100" r="4" style="fill: var(--st-nodata)"></circle>
-            <text class="ui-txt" x="44" y="104">api_latency</text>
-            <path class="ui-spark" d="M220,102 L240,100 L260,103 L280,98 L300,101 L320,96 L340,99"></path>
-            <text class="ui-alert-n" x="360" y="104">1</text>
-            <text class="ui-mut" x="412" y="104" style="fill: var(--st-nodata)">stale</text>
-            <circle cx="28" cy="132" r="4" style="fill: var(--st-recovery)"></circle>
-            <text class="ui-txt" x="44" y="136">signups_daily</text>
-            <path class="ui-spark" d="M220,134 L240,133 L260,134 L280,133 L300,134 L320,133 L340,134"></path>
-            <text class="ui-zero" x="360" y="136">0</text>
-            <text class="ui-mut" x="412" y="136">quiet</text>
-            <circle cx="28" cy="164" r="4" style="fill: var(--st-anomaly)"></circle>
-            <text class="ui-txt" x="44" y="168">payments_errors</text>
-            <path class="ui-spark" d="M220,168 L240,166 L255,167 L270,152 L285,146 L300,152 L320,163 L340,165"></path>
-            <circle class="hc-halo" cx="285" cy="146" r="6"></circle>
-            <circle class="hc-anom" cx="285" cy="146" r="3"></circle>
-            <text class="ui-alert-n" x="360" y="168">5</text>
-            <text class="ui-mut" x="412" y="168" style="fill: var(--st-anomaly)">alerting</text>
-            <text class="ui-mut" x="44" y="192">Chart · Tune · Settings · Incidents — a page per metric</text>
-          </svg>
-        </div>
-        <div class="pg-teaser-cta">
-          <span class="pg-teaser-go">See dtk ui →</span>
-          <span class="pg-teaser-sub">overview · pipeline control · metric editor</span>
-        </div>
-      </a>
-    </section>
-
-    <!-- ===== alerting ===== -->
-    <section class="wrap section">
-      <div class="eyebrow">alerting</div>
-      <h2>Alerts that lead with the rule that fired.</h2>
-      <p class="sub">
-        Direction-aware multi-detector quorum, cooldown, recovery and no-data alerts — posted to
-        chat with the alert and its rule up top, anomaly evidence below. A slow burn that never
-        strings N anomalies in a row? An opt-in window-share rule
-        (<code>anomaly_window</code> + <code>min_anomaly_share</code>) catches it without paging
-        on every blip.
-      </p>
-      <div class="alert-wrap platform-demo">
-        <input class="pf-radio" type="radio" name="platform" id="pf-slack" checked />
-        <input class="pf-radio" type="radio" name="platform" id="pf-mattermost" />
-        <input class="pf-radio" type="radio" name="platform" id="pf-telegram" />
-        <input class="pf-radio" type="radio" name="platform" id="pf-email" />
-        <input class="pf-radio" type="radio" name="platform" id="pf-discord" />
-        <input class="pf-radio" type="radio" name="platform" id="pf-teams" />
-        <input class="pf-radio" type="radio" name="platform" id="pf-gchat" />
-        <input class="pf-radio" type="radio" name="platform" id="pf-ntfy" />
-        <input class="pf-radio" type="radio" name="severity" id="sev-anomaly" checked />
-        <input class="pf-radio" type="radio" name="severity" id="sev-recovery" />
-        <div class="pf-controls">
-          <div class="pf-tabs">
-            <label for="pf-slack"><ChannelIcon name="slack" />Slack</label>
-            <label for="pf-mattermost"><ChannelIcon name="mattermost" />Mattermost</label>
-            <label for="pf-telegram"><ChannelIcon name="telegram" />Telegram</label>
-            <label for="pf-email"><ChannelIcon name="email" />Email</label>
-            <label for="pf-discord"><ChannelIcon name="discord" />Discord</label>
-            <label for="pf-teams"><ChannelIcon name="teams" />Teams</label>
-            <label for="pf-gchat"><ChannelIcon name="googlechat" />Google Chat</label>
-            <label for="pf-ntfy"><ChannelIcon name="ntfy" />ntfy</label>
-          </div>
-          <div class="pf-sev">
-            <label for="sev-anomaly">Anomaly</label>
-            <label for="sev-recovery">Recovery</label>
-          </div>
-        </div>
-        <p class="pf-note">
-          The same alert, posted by detectkit to each channel — rendered as that channel formats it: one
-          folding attachment on Slack/Mattermost (its verbose tail collapses behind “Show more”), escaped
-          HTML on Telegram, a branded card in email, an inline field grid on Discord (embeds don't fold),
-          an Adaptive Card on Microsoft Teams (posted under the flow's own identity — no detectkit
-          branding), a Cards v2 card on Google Chat, and a push notification on ntfy. A generic
-          <strong>webhook</strong> (with an attachments payload Rocket.Chat accepts as-is, plus
-          <code>json</code> / <code>alertmanager</code> formats) covers everything else.
-          Each leads with the project name (<code>[payments]</code>) so several projects can share one
-          channel while keeping the brand bot identity. The <code>dashboard_url</code> below becomes a
-          first-class link on every channel.
-        </p>
-        <div class="pf-surface">
-          <div class="pf-panels">
-            <!-- Slack — single-card webhook attachment, clickable title, foldable tail -->
-            <div class="pf-panel pf-slack-panel">
-              <div class="sev-anomaly-only" set:html={slackPanelHtml('anomaly')}></div>
-              <div class="sev-recovery-only" set:html={slackPanelHtml('recovery')}></div>
-            </div>
-            <!-- Mattermost — same attachment, circle avatar + BOT tag -->
-            <div class="pf-panel pf-mm-panel">
-              <div class="sev-anomaly-only" set:html={mmPanelHtml('anomaly')}></div>
-              <div class="sev-recovery-only" set:html={mmPanelHtml('recovery')}></div>
-            </div>
-            <!-- Telegram — escaped-HTML message, status dot, no color bar -->
-            <div class="pf-panel pf-tg-panel">
-              <div class="sev-anomaly-only" set:html={tgPanelHtml('anomaly')}></div>
-              <div class="sev-recovery-only" set:html={tgPanelHtml('recovery')}></div>
-            </div>
-            <!-- Email — branded HTML card inside a mail client -->
-            <div class="pf-panel pf-email-panel">
-              <div class="sev-anomaly-only" set:html={emailPanelHtml('anomaly')}></div>
-              <div class="sev-recovery-only" set:html={emailPanelHtml('recovery')}></div>
-            </div>
-            <!-- Discord — one embed, dark chrome, inline field grid instead of a fold -->
-            <div class="pf-panel pf-discord-panel">
-              <div class="sev-anomaly-only" set:html={discordPanelHtml('anomaly')}></div>
-              <div class="sev-recovery-only" set:html={discordPanelHtml('recovery')}></div>
-            </div>
-            <!-- Microsoft Teams — Adaptive Card via Workflows, posts under the flow's identity -->
-            <div class="pf-panel pf-teams-panel">
-              <div class="sev-anomaly-only" set:html={teamsPanelHtml('anomaly')}></div>
-              <div class="sev-recovery-only" set:html={teamsPanelHtml('recovery')}></div>
-            </div>
-            <!-- Google Chat — Cards v2, brand avatar in the header, no color bar -->
-            <div class="pf-panel pf-gchat-panel">
-              <div class="sev-anomaly-only" set:html={gchatPanelHtml('anomaly')}></div>
-              <div class="sev-recovery-only" set:html={gchatPanelHtml('recovery')}></div>
-            </div>
-            <!-- ntfy — a phone push notification, tag emoji as the status cue -->
-            <div class="pf-panel pf-ntfy-panel">
-              <div class="sev-anomaly-only" set:html={ntfyPanelHtml('anomaly')}></div>
-              <div class="sev-recovery-only" set:html={ntfyPanelHtml('recovery')}></div>
-            </div>
-          </div>
-        </div>
-        <pre class="pf-yaml"><span class="k">alerting</span>:
-  <span class="k">channels</span>: [<span class="s">mattermost_ops</span>]
-  <span class="k">dashboard_url</span>: <span class="s">{dashUrl}</span>   <span class="c"># one line → a link on every channel</span></pre>
-      </div>
-    </section>
-
-    <!-- ===== hybrid mode: your stack, your bill ===== -->
-    <section class="wrap section">
-      <div class="eyebrow">hybrid mode</div>
-      <h2>Your warehouse runs the SQL. A free local DB keeps the state.</h2>
-      <p class="sub">
-        Warehouses punish frequent small writes — Snowflake bills a 60-second minimum every time it
-        resumes; BigQuery a 10&nbsp;MiB minimum per query. So detectkit runs a metric's
-        <em>load</em> SQL on your warehouse, then keeps every
-        <code>_dtk_*</code> table — detections, alert state, resume cursors — in a cheap local
-        database. You monitor the warehouse without paying warehouse prices for the bookkeeping.
-        <a href="/guides/hybrid-mode/">Hybrid mode →</a>
-      </p>
       <div class="hy-flow">
         <div class="hy-node hy-src">
           <div class="hy-node-t">Source · your warehouse</div>
@@ -1668,21 +1639,22 @@ const dxExplainer = (() => {
       </div>
       <pre class="hy-yaml"><span class="c"># metrics/revenue.yml — one line flips a metric into hybrid mode</span>
 <span class="k">source_profile</span>: <span class="s">snowflake_prod</span>   <span class="c"># load runs here; state stays on your --profile</span></pre>
+      </div>
     </section>
 
     <!-- ===== where detectkit fits (honest comparison) ===== -->
-    <section class="wrap section">
-      <div class="eyebrow">where it fits</div>
-      <h2>What detectkit is — and isn't.</h2>
-      <p class="sub">
-        Deliberately narrow: statistical anomaly detection and alerting for business metrics you
-        define in SQL. Here's how that differs from the neighbors — by <strong
-          >scope and deployment</strong
-        >, the things that actually vary.
-      </p>
-      <div class="cmp-flag">
-        <span class="cmp-flag-dot"></span>Not a data-observability platform — no lineage, catalog or schema-drift claims.
-      </div>
+    <section class="section">
+      <div class="wrap">
+        <div class="head-split">
+          <div>
+            <div class="eyebrow">Where it fits</div>
+            <h2>What detectkit is,{' '}<br />and what it isn't.</h2>
+          </div>
+          <p class="sub">
+            Statistical anomaly detection and alerting for business metrics you define in SQL. It is
+            not a data catalog and does not watch schemas. Compared here on scope and deployment only.
+          </p>
+        </div>
       <div class="cmp-grid">
         <div class="cmp-card">
           <div class="cmp-top">
@@ -1729,34 +1701,51 @@ const dxExplainer = (() => {
           <div class="cmp-us"><span class="cmp-tag">detectkit</span>The whole pipeline around the detector — scheduling, state, alerting, a UI and tuning.</div>
         </div>
       </div>
-      <p class="cmp-note">
-        Compared on scope + deployment only — never maturity, support or star counts. The OSS corner
-        of this space is thin: most alternatives are either heavy platforms or unmaintained.
-      </p>
+      </div>
     </section>
 
-    <!-- ===== credibility strip ===== -->
-    <section class="wrap">
-      <div class="cred-strip">
-        <span class="cred-item"><strong>NAB-benchmarked</strong> detectors</span>
-        <span class="cred-item">MIT licensed</span>
-        <span class="cred-item">numpy-only core · no pandas</span>
-        <span class="cred-item">your data never leaves your infra</span>
-        <span class="cred-item">live stars + pip installs, omitted if a source is down</span>
+    <!-- ===== quickstart: nothing → a caught anomaly, on one local file ===== -->
+    <section class="section sec-slab">
+      <div class="wrap split split-even">
+        <div>
+          <div class="eyebrow">Quickstart</div>
+          <h2>From nothing to a caught anomaly, on one local file.</h2>
+          <p class="sub">
+            DuckDB runs in-process: <strong>no server, no account, no credentials.</strong> Three
+            small files and one command give you an HTML report with the anomaly and the alerts it
+            would send.
+          </p>
+          <ul class="cmds">
+            <li><code>dtk init</code><span>scaffold a project</span></li>
+            <li><code>dtk run</code><span>load, detect, alert</span></li>
+            <li><code>dtk tune</code><span>dial in a detector</span></li>
+            <li><code>dtk autotune</code><span>let it search</span></li>
+            <li><code>dtk ui</code><span>the whole project in a browser</span></li>
+            <li><code>dtk mcp</code><span>hand it to your agent</span></li>
+          </ul>
+          <a class="text-link" href={`${repo}/tree/main/examples/quickstart-duckdb`}>The full example on GitHub →</a>
+        </div>
+      <div class="term">
+        <div class="term-bar">
+          <span class="b b-r"></span><span class="b b-y"></span><span class="b b-g"></span>
+          <span class="title">quickstart — bash</span>
+        </div>
+        <div class="body" set:html={qsHtml}></div>
+      </div>
       </div>
     </section>
 
     <!-- ===== CTA ===== -->
-    <section class="wrap">
+    <section class="wrap cta-wrap">
       <div class="cta-band">
         <div class="grid-bg"></div>
-        <div class="inner">
+        <div class="cta-copy">
           <h2>Ship your first detector in five minutes.</h2>
-          <p>SQL + YAML, one command. No agents, no dashboards to babysit.</p>
-          <div class="cta-row">
-            <a class="btn btn-primary" href={startHref}>Get started</a>
-            <a class="pip" href={pypi}>pip install detectkit</a>
-          </div>
+          <p>Open source, MIT licensed, and your data never leaves your infrastructure.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="pip" href={pypi}>pip install detectkit</a>
+          <a class="cta-ghost" href={startHref}>Get started →</a>
         </div>
       </div>
     </section>
@@ -1790,6 +1779,8 @@ const dxExplainer = (() => {
             <li><a href="/guides/alerting/">Alerting</a></li>
             <li><a href="/reference/autotune/">Auto-tuning</a></li>
             <li><a href="/guides/tuning/">Tuning cockpit</a></li>
+            <li><a href="/guides/project-ui/">Project UI</a></li>
+            <li><a href="/guides/hosted-platform/">Hosted platform</a></li>
             <li><a href="/guides/hybrid-mode/">Hybrid mode</a></li>
             <li><a href="/guides/mcp/">MCP server</a></li>
             <li><a href="/guides/github-action/">GitHub Action</a></li>

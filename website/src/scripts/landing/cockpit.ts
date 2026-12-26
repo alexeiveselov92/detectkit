@@ -126,7 +126,10 @@ export const ckYaml = (threshold: number, byHour: boolean) =>
 
 export function verdictText(c: Cockpit, byHour: boolean): string {
   const missed = c.incidents - c.caught;
-  if (!byHour) return 'Without the hour of day, the daily swing hides the incidents.';
+  if (!byHour && missed) {
+    const which = c.caught ? `${missed} of ${c.incidents} incidents` : 'the incidents';
+    return `Without the hour of day, the daily swing hides ${which}.`;
+  }
   if (missed) return `${missed} ${missed === 1 ? 'incident' : 'incidents'} missed. Lower the threshold.`;
   if (c.falseAlerts) {
     return `Every incident caught, with ${c.falseAlerts} false ${c.falseAlerts === 1 ? 'alert' : 'alerts'}. Raise the threshold.`;

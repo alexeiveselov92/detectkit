@@ -1314,6 +1314,10 @@
   .quad {
     gap: 22px 18px;
   }
+  /* the run output right above already walks through the three stages */
+  .landing .steps {
+    display: none;
+  }
   .landing .alert-wrap {
     padding: 16px;
   }
@@ -2106,19 +2110,10 @@
   flex: 1;
 }
 .att-title {
-  display: inline-block;
   font-weight: 800;
   font-size: 15px;
-  color: #1264a3;
-  text-decoration: none;
+  color: #1d1c1d;
   margin-bottom: 5px;
-}
-.att-title:hover {
-  text-decoration: underline;
-}
-.att-title .ext {
-  color: #8a8a8a;
-  font-weight: 400;
 }
 .att-lead {
   font-size: 13px;
@@ -2405,16 +2400,12 @@
   color: #c9c2b4;
   word-break: break-all;
 }
-.ec-btn {
-  display: inline-block;
-  margin: 0 22px 18px;
-  background: var(--clay);
-  color: #fff;
-  font-size: 13.5px;
-  font-weight: 700;
-  text-decoration: none;
-  padding: 9px 16px;
-  border-radius: 7px;
+.ec-links {
+  padding: 0 22px 16px;
+  font-size: 13px;
+}
+.ec-links a {
+  color: #b4471f;
 }
 .ec-foot {
   padding: 13px 22px;
@@ -2481,16 +2472,11 @@
   min-width: 0;
   flex: 1;
 }
-a.pfd-title {
-  display: inline-block;
+.pfd-title {
   font-weight: 700;
   font-size: 14.5px;
-  color: #006ce7;
-  text-decoration: none;
+  color: #1b1916;
   margin-bottom: 6px;
-}
-a.pfd-title:hover {
-  text-decoration: underline;
 }
 .pfd-desc {
   font-size: 13px;
@@ -2825,6 +2811,21 @@ a.pfd-title:hover {
   white-space: pre-wrap;
   word-break: break-word;
   font-family: var(--sans);
+}
+.pfn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pfn-actions a {
+  color: #2b7a6b;
+  text-decoration: none;
+}
+:root[data-theme='dark'] .pfn-actions a {
+  color: #6cc0b6;
 }
 .pfn-meta {
   margin-top: 8px;
@@ -3643,10 +3644,7 @@ a.pfd-title:hover {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 :root[data-theme='dark'] .att-title {
-  color: #1d9bd1;
-}
-:root[data-theme='dark'] .att-title .ext {
-  color: #9a9b9e;
+  color: #e8e8e8;
 }
 :root[data-theme='dark'] .att-lead {
   color: #d1d2d3;
@@ -3737,8 +3735,8 @@ a.pfd-title:hover {
   background: #2b2d31;
   border-color: transparent;
 }
-:root[data-theme='dark'] a.pfd-title {
-  color: #00a8fc;
+:root[data-theme='dark'] .pfd-title {
+  color: #f2f3f5;
 }
 :root[data-theme='dark'] .pfd-desc {
   color: #dbdee1;

@@ -195,11 +195,12 @@ const qsHtml = qsLines.map((l) => `<div class="ln">${l}</div>`).join('');
 // webhook attachment whose whole body is a single text block ordered
 // essentials-first, so the verbose tail folds behind a "Show more" toggle (one
 // block, one color, like an AlertManager alert); Telegram = an escaped-HTML Bot
-// API message; Email = a branded HTML card. A dashboard_url is surfaced as a
-// first-class action on every channel (clickable title/link, inline link,
-// button) — see the alerting config snippet above the demo. The chrome mirrors
+// API message; Email = a branded HTML card. The project's `web_url` adds one
+// link to every alert, "Open in detectkit" (an inline link or a button, as the
+// channel renders `links`) — see the config snippet under the demo. The chrome mirrors
 // each platform's own UI.
-const dashUrl = 'https://grafana.ops/d/api-errors';
+// where the previews' link leads here: the guide to the page it would open
+const webHref = '/guides/project-ui/';
 const helpUrl = 'https://dtk.pipelab.dev/guides/reading-alerts/';
 
 // detectkit logo as an inline SVG string (the <Logo> component can't be used
@@ -216,7 +217,7 @@ const logoSvg = (size: number, rx: string) =>
 // never raw URLs (a real dashboard URL can be paragraph-long) — kept above the
 // fold. This mirrors the real single-attachment text body order: lead + Rule →
 // Value / Expected → Links → folded tail.
-const linksLine = `<a href="${dashUrl}">Dashboard</a> · <a href="${helpUrl}">How to read this alert</a>`;
+const linksLine = `<a href="${webHref}">Open in detectkit</a> · <a href="${helpUrl}">How to read this alert</a>`;
 const ALERT = {
   anomaly: {
     title: '🔴 [payments] Alert: api_error_rate',
@@ -303,7 +304,7 @@ const attachmentHtml = (sev: 'anomaly' | 'recovery') => {
     '<div class="attachment">' +
     '<div class="bar"></div>' +
     '<div class="content">' +
-    `<a class="att-title" href="${dashUrl}">${d.title}<span class="ext"> ↗</span></a>` +
+    `<div class="att-title">${d.title}</div>` +
     `<div class="att-lead">${ruleLead(sev)}</div>` +
     '<div class="att-body">' +
     d.top.map(bodyLine).join('') +
@@ -362,7 +363,7 @@ const tgTextHtml = (sev: 'anomaly' | 'recovery') => {
   return (
     head +
     evidence +
-    `\n<a href="${dashUrl}">Open dashboard</a> · <a href="${helpUrl}">How to read this alert</a>\n\n` +
+    `\n<a href="${webHref}">Open in detectkit</a> · <a href="${helpUrl}">How to read this alert</a>\n\n` +
     '<span class="ment">@oncall_engineer</span>'
   );
 };
@@ -405,7 +406,7 @@ const emailCardHtml = (sev: 'anomaly' | 'recovery') => {
     `<div class="ec-lead">${ruleLead(sev)}</div>` +
     emailStatsHtml(d.emailStats) +
     paramsBlock +
-    `<a class="ec-btn" href="${dashUrl}">Open dashboard →</a>` +
+    `<div class="ec-links"><a href="${webHref}">Open in detectkit</a></div>` +
     '<div class="ec-foot">Sent by detectkit · payments · CC: oncall_engineer · ' +
     `<a class="ec-foot-link" href="${helpUrl}">How to read this alert →</a></div>` +
     '</div>'
@@ -456,7 +457,7 @@ const discordEmbedHtml = (sev: 'anomaly' | 'recovery') => {
     '<div class="pfd-embed">' +
     '<div class="pfd-bar"></div>' +
     '<div class="pfd-content">' +
-    `<a class="pfd-title" href="${dashUrl}">${d.title}</a>` +
+    `<div class="pfd-title">${d.title}</div>` +
     `<div class="pfd-desc">${ruleLead(sev)}</div>` +
     `<div class="pfd-desc">${valueLine}</div>` +
     `<div class="pfd-desc"><strong>Links</strong> ${d.links}</div>` +
@@ -512,7 +513,7 @@ const teamsPanelHtml = (sev: 'anomaly' | 'recovery') => {
     teamsFactsHtml(sev) +
     (sev === 'anomaly' ? `<div class="pft-params">${d.params}</div>` : '') +
     '<div class="pft-actions">' +
-    `<a class="pft-btn" href="${dashUrl}">Dashboard</a>` +
+    `<a class="pft-btn" href="${webHref}">Open in detectkit</a>` +
     `<a class="pft-btn" href="${helpUrl}">How to read this alert</a>` +
     '</div>' +
     '<div class="pft-foot">detectkit · payments</div>' +
@@ -558,7 +559,7 @@ const gchatPanelHtml = (sev: 'anomaly' | 'recovery') => {
       : '') +
     '</div>' +
     '<div class="pfg-sec pfg-actions">' +
-    `<a class="pfg-btn" href="${dashUrl}">Dashboard</a>` +
+    `<a class="pfg-btn" href="${webHref}">Open in detectkit</a>` +
     `<a class="pfg-btn" href="${helpUrl}">How to read this alert</a>` +
     '</div>' +
     '</div>'
@@ -594,7 +595,7 @@ const ntfyBodyText = (sev: 'anomaly' | 'recovery') => {
     );
     lines.push(`Detectors: ${val('Detectors')}`);
   }
-  lines.push('', `Dashboard: ${dashUrl}`, `How to read this alert: ${helpUrl}`, '', '@oncall_engineer');
+  lines.push('', `How to read this alert: ${helpUrl}`, '', '@oncall_engineer');
   return lines.join('\n');
 };
 
@@ -611,6 +612,7 @@ const ntfyPanelHtml = (sev: 'anomaly' | 'recovery') => {
     '</div>' +
     `<div class="pfn-title">${ntfyTagEmoji[sev]} ${title}</div>` +
     `<div class="pfn-body">${ntfyBodyText(sev)}</div>` +
+    `<div class="pfn-actions"><a href="${webHref}">Open in detectkit</a><a href="${helpUrl}">How to read this alert</a></div>` +
     `<div class="pfn-meta">${priority}</div>` +
     '</div>'
   );
@@ -1465,10 +1467,8 @@ const shots = [
               </div>
             </div>
           </div>
-          <pre class="pf-yaml"><span class="k">alerting</span>:
-    <span class="k">channels</span>: [<span class="s">mattermost_ops</span>]
-    <span class="c"># one line → a link on every channel</span>
-    <span class="k">dashboard_url</span>: <span class="s">{dashUrl}</span></pre>
+          <pre class="pf-yaml"><span class="c"># detectkit_project.yml: every alert links to its metric</span>
+<span class="k">web_url</span>: <span class="s">https://detectkit.example.com</span></pre>
         </div>
       </div>
     </section>

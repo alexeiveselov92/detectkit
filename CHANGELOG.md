@@ -11,8 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The landing page is redesigned** (website only, nothing in the package changes): six
   numbered steps from declaring a metric to asking an agent about it, real screenshots
-  of the `dtk ui` web app in both themes, higher contrast for small text, and a preview
-  image for shared links.
+  of the `dtk ui` web app in both themes, a small live cockpit (drag the threshold and
+  see what it would have caught), higher contrast for small text, and a preview image
+  for shared links.
 
 ## [0.104.4] - 2026-12-15
 

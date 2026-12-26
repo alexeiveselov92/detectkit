@@ -1,7 +1,28 @@
 /* Marketing landing — bespoke layout, brand tokens from brand.css. */
 
+/* Arial scaled to Schibsted Grotesk's width, so the page doesn't jump when the web
+   font arrives (measured on this page's own text). */
+@font-face {
+  font-family: 'Schibsted Fallback';
+  font-weight: 400 500;
+  src: local('Arial'), local('Liberation Sans');
+  size-adjust: 104.3%;
+}
+@font-face {
+  font-family: 'Schibsted Fallback';
+  font-weight: 600 700;
+  src: local('Arial Bold'), local('Liberation Sans Bold');
+  size-adjust: 102%;
+}
+@font-face {
+  font-family: 'Schibsted Fallback';
+  font-weight: 800;
+  src: local('Arial Bold'), local('Liberation Sans Bold');
+  size-adjust: 102.5%;
+}
+
 .landing {
-  --sans: 'Schibsted Grotesk', system-ui, -apple-system, sans-serif;
+  --sans: 'Schibsted Grotesk', 'Schibsted Fallback', system-ui, -apple-system, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   margin: 0;
   font-family: var(--sans);
@@ -122,6 +143,7 @@
   top: 0;
   z-index: 30;
   background: color-mix(in srgb, var(--paper) 85%, transparent);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
 }
@@ -137,6 +159,9 @@
   display: contents;
 }
 /* hamburger toggle — hidden on desktop, shown via the mobile media query */
+.nav-toggle {
+  display: none;
+}
 .hamburger {
   display: none;
 }
@@ -194,6 +219,32 @@
 }
 .pip:hover {
   border-color: var(--clay);
+}
+button.pip {
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+.pip-cmd,
+.pip-done {
+  grid-area: 1 / 1;
+}
+.pip-cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.pip-cmd svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.65;
+}
+.pip.is-copied .pip-cmd {
+  visibility: hidden;
 }
 
 /* ---------- hero ---------- */
@@ -1433,7 +1484,7 @@
   --dx-pulse: dx-pulse;
 }
 /* side by side, all panels share one cell: the card keeps its height between tabs */
-@media (min-width: 721px) {
+@media (min-width: 901px) {
   .dx-stage {
     display: grid;
   }
@@ -1746,9 +1797,13 @@
 }
 
 /* tablet/phone: stack the info panel under the chart */
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   .dx-panel {
     flex-direction: column;
+    flex-wrap: nowrap;
+  }
+  .dx-chart {
+    flex: none;
   }
   .dx-info {
     width: auto;
@@ -2890,8 +2945,24 @@
 }
 
 /* ---------- responsive ---------- */
-@media (max-width: 880px) {
+@media (max-width: 350px) {
+  .badge {
+    font-size: 10.5px;
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 940px) {
   /* ----- mobile nav: brand + hamburger, links/CTA collapse into a panel ----- */
+  .nav-toggle {
+    display: block;
+    position: absolute;
+    right: 24px;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
   .hamburger {
     display: flex;
     flex-direction: column;
@@ -2913,6 +2984,11 @@
     transition:
       transform 0.2s ease,
       opacity 0.15s ease;
+  }
+  .nav-toggle:focus-visible ~ .hamburger {
+    outline: 2px solid var(--clay);
+    outline-offset: 0;
+    border-radius: 8px;
   }
   .nav-toggle:checked ~ .hamburger span:nth-child(1) {
     transform: translateY(7px) rotate(45deg);
@@ -2973,6 +3049,11 @@
     gap: 32px;
     padding-block: 48px;
   }
+  .footer-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 520px) {
   .hero .cta-row {
     flex-direction: column;
     align-items: stretch;
@@ -2980,11 +3061,6 @@
   .hero .cta-row .btn {
     text-align: center;
   }
-  .footer-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-@media (max-width: 520px) {
   .section {
     padding-block: 48px;
   }
@@ -3057,26 +3133,6 @@
   font-weight: 700;
   color: var(--term-text);
 }
-.ck-modes {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  background: color-mix(in srgb, var(--term-border) 55%, transparent);
-  border: 1px solid var(--term-border);
-  border-radius: 9px;
-}
-.ck-modes b {
-  font-family: var(--mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  color: color-mix(in srgb, var(--term-text) 75%, transparent);
-  padding: 4px 10px;
-  border-radius: 6px;
-}
-.ck-modes b.on {
-  background: var(--clay-deep);
-  color: #fff;
-}
 .ck-hud {
   display: inline-flex;
   flex-wrap: wrap;
@@ -3100,7 +3156,7 @@
 }
 .ck-body {
   display: grid;
-  grid-template-columns: 1fr 250px;
+  grid-template-columns: 1fr 296px;
 }
 .ck-chart {
   padding: 18px 20px 14px;
@@ -3146,17 +3202,25 @@
   stroke-width: 1.2;
   stroke-dasharray: 4 4;
 }
+.ck-yaml .k {
+  color: #6cc0b6;
+}
+.ck-yaml .s {
+  color: #e2b05f;
+}
+.ck-yaml .n {
+  color: #e58a68;
+}
+.ck-svg .ck-span-missed {
+  fill: color-mix(in srgb, var(--st-anomaly) 14%, transparent);
+  stroke: color-mix(in srgb, var(--st-anomaly) 65%, transparent);
+}
 .ck-svg .ck-mark-ok {
   fill: var(--st-recovery);
 }
 .ck-svg .ck-mark-false {
   /* the Review "false alarm" slate — muted toward the dark surface, no raw hex */
   fill: color-mix(in srgb, var(--term-text) 55%, var(--term-bg));
-}
-.ck-svg .ck-mark-line {
-  stroke: color-mix(in srgb, var(--term-text) 35%, transparent);
-  stroke-width: 1;
-  stroke-dasharray: 2 3;
 }
 .ck-rail {
   border-left: 1px solid var(--term-border);
@@ -3190,56 +3254,132 @@
   font-weight: 700;
   color: #e58a68;
 }
-.ck-slider {
+.ck-sub {
+  font-size: 13px;
+  color: var(--term-dim);
+}
+.ck-range {
+  --at: 23%;
   grid-column: 1 / -1;
-  position: relative;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: grab;
+}
+.ck-range:active {
+  cursor: grabbing;
+}
+.ck-range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: var(--term-border);
+  background: linear-gradient(to right, var(--clay) var(--at), var(--term-border) var(--at));
 }
-.ck-slider i {
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 12px;
-  height: 12px;
+.ck-range::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--clay) var(--at), var(--term-border) var(--at));
+}
+.ck-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
   border-radius: 50%;
   background: var(--clay);
-  border: 2px solid var(--term-bg);
-  box-shadow: 0 0 0 1px var(--clay);
+  border: 3px solid var(--term-bg);
+  box-shadow: 0 0 0 1.5px var(--clay);
 }
-.ck-knob-tags .ck-tags {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.ck-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--clay);
+  border: 3px solid var(--term-bg);
+  box-shadow: 0 0 0 1.5px var(--clay);
 }
-.ck-tags b {
+.ck-range:focus-visible,
+.ck-toggle:focus-visible {
+  outline: 2px solid #e58a68;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+.ck-toggle {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
-  color: color-mix(in srgb, var(--term-text) 70%, transparent);
-  border: 1px solid var(--term-border);
+  color: var(--term-text);
+  background: transparent;
+  border: 1px solid var(--term-dim);
   border-radius: 999px;
-  padding: 3px 9px;
+  padding: 5px 11px;
+  cursor: pointer;
 }
-.ck-tags b.on {
-  color: #fff;
-  background: color-mix(in srgb, var(--clay) 75%, var(--term-bg));
-  border-color: var(--clay);
-}
-.ck-apply {
-  margin-top: auto;
-  text-align: center;
-  font-family: var(--mono);
-  font-size: 12.5px;
-  font-weight: 700;
+.ck-toggle[aria-pressed='true'] {
   color: #fff;
   background: var(--clay-deep);
-  border-radius: 10px;
-  padding: 10px 12px;
+  border-color: var(--clay-deep);
 }
-@media (max-width: 760px) {
+.ck-verdict {
+  margin: 0;
+  min-height: 4.4em;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--term-text);
+}
+.ck-yaml {
+  margin: auto 0 0;
+  padding: 12px 14px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--term-text);
+  background: color-mix(in srgb, #000 22%, var(--term-bg));
+  border-radius: 10px;
+  white-space: pre-wrap;
+}
+.phone-only {
+  display: none;
+}
+@media (max-width: 560px) {
+  .wide-only {
+    display: none;
+  }
+  .phone-only {
+    display: inline;
+  }
+  /* the last four days, larger, instead of the whole week in miniature */
+  .dx-plot {
+    overflow: hidden;
+  }
+  .dx-plot-in {
+    position: relative;
+    width: 170%;
+    margin-left: -70%;
+  }
+  .landing .pf-yaml,
+  .landing .hy-yaml {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .hero-svg .hc-tick {
+    font-size: 15px;
+  }
+  .ck-chart {
+    padding: 14px 12px 10px;
+  }
+  /* the phone drawing's box; holds the height until the script swaps it in */
+  .ck-svg {
+    aspect-ratio: 360 / 296;
+  }
+}
+@media (max-width: 900px) {
+  .ck-verdict {
+    min-height: 2.9em;
+  }
   .ck-body {
     grid-template-columns: 1fr;
   }

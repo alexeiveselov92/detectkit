@@ -84,9 +84,16 @@ terminal aesthetic.
   landing's own `--faint`: each is 4.5:1 or better on its surface. White text sits on
   `--clay-deep`, not `--clay`. Shadows are `--lift` (black), never mixed from `--ink`,
   which is near-white in dark.
-- **Charts** (hero, detectors, cockpit) are computed in the frontmatter, so the numbers
-  in the copy, the chart and the messages must agree. The hero loop is CSS only, and
+- **Charts** (hero, detectors) are computed in the frontmatter, so the numbers in the
+  copy, the chart and the messages must agree. The detector corridors use each
+  detector's own statistic over a trailing window. The hero loop is CSS only, and
   `prefers-reduced-motion` shows its last frame.
+- **The cockpit is live.** `src/scripts/landing/cockpit.ts` is one pure function that
+  draws the chart and counts the alerts; the page calls it at build time and again in
+  the browser when the threshold or the seasonality changes (and in a narrow layout on
+  phones). It is a sketch on made-up data, not the detector port: that is `/playground/`.
+- **Fonts.** `Schibsted Fallback` is Arial scaled to the brand font's width, so the page
+  doesn't jump when the web font arrives. Re-measure it if the brand font changes.
 - **Screenshots** in `website/public/shots/` are the real `dtk ui` on a synthetic
   project (1280×760 at 1.5x, WebP, a light and a dark one each). Retake them when the
   UI changes visibly. Never shoot a real project. `public/og.png` (1200×630) is the

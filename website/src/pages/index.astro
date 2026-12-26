@@ -1,5 +1,6 @@
 ---
 import Logo from '../components/Logo.astro';
+import { catchText, ckYaml, cockpit, falseText, verdictText } from '../scripts/landing/cockpit';
 import DbBadges from '../components/DbBadges.astro';
 import ChannelBadges from '../components/ChannelBadges.astro';
 import ChannelIcon from '../components/ChannelIcon.astro';
@@ -618,16 +619,13 @@ const ntfyPanelHtml = (sev: 'anomaly' | 'recovery') => {
   );
 };
 
-// ---- Detectors explainer: five "corridors of normal", each shown on the
-// metric shape it is built for (mad = noisy, zscore = clean bell, iqr = skewed,
-// autoreg = patterned, manual = hard-bounded). A rolling-median corridor is
-// recomputed per series (fixed for manual_bounds; the AR forecast for autoreg)
-// on a 900×380 grid. The SVG holds only graphics;
-// every text annotation (legend, axis, anomaly callout, max/min) is an HTML
-// overlay so it stays legible when the chart scales down on mobile. Colors are
-// .dx-* tokens in landing.css (no hardcoded hex). Geometry mirrors the brand guide.
+// ---- Detectors explainer: five "corridors of normal", each on the metric shape it
+// is built for and computed with that detector's own statistic (autoreg follows the
+// known wave instead of a fitted forecast). The SVG holds only graphics; every text
+// annotation is an HTML overlay, so it stays legible on a phone.
 const dxExplainer = (() => {
-  const N = 46;
+  const N = 97; // points shown
+  const WIN = 48; // history before them: the corridor's trailing window
   const W = 900;
   const H = 340;
   const x0 = 10;
@@ -648,52 +646,35 @@ const dxExplainer = (() => {
     .map((v) => `<line class="dx-grid" x1="${x0}" y1="${Yv(v)}" x2="${x1}" y2="${Yv(v)}"/>`)
     .join('');
 
-  // Each detector's series is the kind of metric it handles best.
-  const SERIES = {
-    // mad — messy, jittery signal with a sharp final spike (robust default)
-    mad: [
-      0.45, 0.4, 0.48, 0.42, 0.38, 0.46, 0.41, 0.49, 0.43, 0.39, 0.47, 0.42,
-      0.5, 0.44, 0.4, 0.48, 0.43, 0.51, 0.45, 0.41, 0.49, 0.44, 0.42, 0.48,
-      0.45, 0.4, 0.47, 0.5, 0.44, 0.42, 0.48, 0.54, 0.9, 0.58, 0.46, 0.42,
-      0.49, 0.44, 0.4, 0.47, 0.42, 0.5, 0.45, 0.41, 0.48, 0.44,
-    ],
-    // iqr — skewed signal: low baseline with occasional upward tails
-    iqr: [
-      0.34, 0.31, 0.36, 0.33, 0.3, 0.35, 0.32, 0.5, 0.37, 0.33, 0.31, 0.36,
-      0.34, 0.49, 0.33, 0.3, 0.35, 0.32, 0.38, 0.34, 0.31, 0.48, 0.35, 0.33,
-      0.3, 0.36, 0.34, 0.32, 0.5, 0.33, 0.31, 0.36, 0.9, 0.42, 0.34, 0.31,
-      0.35, 0.33, 0.3, 0.47, 0.34, 0.32, 0.36, 0.33, 0.31, 0.35,
-    ],
-    // manual_bounds — steady signal that briefly breaches a hard ceiling
-    manual: [
-      0.48, 0.45, 0.5, 0.47, 0.44, 0.49, 0.46, 0.51, 0.47, 0.45, 0.5, 0.46,
-      0.52, 0.48, 0.45, 0.49, 0.47, 0.51, 0.48, 0.46, 0.5, 0.47, 0.45, 0.49,
-      0.47, 0.44, 0.48, 0.51, 0.47, 0.45, 0.49, 0.56, 0.86, 0.59, 0.48, 0.45,
-      0.5, 0.46, 0.44, 0.49, 0.46, 0.51, 0.47, 0.45, 0.49, 0.46,
-    ],
+  // Each detector's series is the kind of metric it handles best. Seeded noise, so
+  // every build draws the same page.
+  const random = (seed: number) => () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
   };
-  // zscore — clean, smooth, bell-shaped signal with a single tail event
-  const zscoreSeries = () => {
-    const a = [];
-    for (let i = 0; i < N; i++) {
-      a.push(+(0.5 + 0.085 * Math.sin(i * 0.46) + 0.015 * Math.cos(i * 1.1)).toFixed(3));
-    }
-    a[32] = 0.9;
+  const series = (seed: number, f: (i: number, u: () => number, g: () => number) => number) => {
+    const u = random(seed);
+    const g = () => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u());
+    return Array.from({ length: WIN + N }, (_, i) => f(i - WIN, u, g));
+  };
+  const put = (a: number[], at: number, vals: number[]) => {
+    vals.forEach((v, k) => (a[WIN + at + k] = v));
     return a;
   };
-  // autoreg — a smooth, strongly-patterned wave. The anomaly sits mid-range (a
-  // level detector would call it normal) but breaks the wave's rhythm: the
-  // forecast says "peak", the value says "flat". The corridor follows the AR
-  // prediction (the clean pattern), not a rolling location statistic.
-  const AR = (() => {
-    const clean = [];
-    for (let i = 0; i < N; i++) {
-      clean.push(+(0.5 + 0.16 * Math.sin(i * 0.55) + 0.03 * Math.sin(i * 0.23)).toFixed(3));
-    }
-    const values = [...clean];
-    values[37] = 0.5; // dead-center of the range — wrong only for the shape
-    return { clean, values, anomIdx: 37 };
-  })();
+  const AT = 82;
+  const wave = (i: number) => 0.5 + 0.17 * Math.sin(i * 0.36 - 2.82) + 0.04 * Math.sin(i * 0.12);
+  const SERIES: Record<string, number[]> = {
+    // noisy, with two old spikes that a mean would remember
+    mad: put(put(put(series(10, (_, __, g) => 0.42 + 0.034 * g()), 24, [0.74]), 51, [0.7]), AT, [0.72, 0.88, 0.76]),
+    // clean and bell-shaped
+    zscore: put(series(4, (_, __, g) => 0.48 + 0.036 * g()), AT, [0.68, 0.86, 0.71]),
+    // skewed: a low floor with a tail upwards
+    iqr: put(series(6, (_, u) => 0.24 - 0.062 * Math.log(1 - 0.84 * u())), AT, [0.66, 0.87, 0.7]),
+    // a wave; the anomaly is an ordinary value at the wrong moment
+    autoreg: put(series(5, (i, __, g) => wave(i) + 0.008 * g()), AT, [0.5]),
+    // steady, briefly over a hard ceiling
+    manual: put(series(31, (_, __, g) => 0.47 + 0.032 * g()), AT, [0.74, 0.85, 0.77]),
+  };
 
   const GLYPH = {
     mad:
@@ -712,20 +693,18 @@ const dxExplainer = (() => {
     mad: {
       code: 'mad',
       name: 'Median absolute deviation',
-      desc: 'Measures the typical distance from the median. A handful of wild spikes barely move it — the most robust default.',
+      desc: 'Measures the typical distance from the median. A handful of wild spikes barely move it, so the band here stays narrow after each one. The most robust default.',
       formula: 'median ± 3 × MAD',
       best: 'Spiky, noisy metrics with outliers in their history.',
-      anom: '3.40 σ',
-      cfg: { hUp: 0.135, hDn: 0.135 },
+      anom: 'N σ',
     },
     zscore: {
       code: 'zscore',
       name: 'Z-score',
-      desc: 'Classic mean ± k standard deviations. Fast and simple, but one big outlier inflates the band — keep it for clean data.',
+      desc: 'Classic mean ± k standard deviations. Fast and simple, but one big outlier inflates the band, as it does right after this spike. Keep it for clean data.',
       formula: 'mean ± 3 × σ',
       best: 'Clean, roughly bell-shaped metrics.',
-      anom: 'z = 4.1',
-      cfg: { hUp: 0.13, hDn: 0.13 },
+      anom: 'z = N',
     },
     iqr: {
       code: 'iqr',
@@ -734,7 +713,6 @@ const dxExplainer = (() => {
       formula: '[ Q1 − 1.5·IQR , Q3 + 1.5·IQR ]',
       best: 'Skewed distributions and one-sided outliers.',
       anom: 'beyond fence',
-      cfg: { hUp: 0.21, hDn: 0.1 },
     },
     autoreg: {
       code: 'autoreg',
@@ -742,8 +720,7 @@ const dxExplainer = (() => {
       desc: 'Predicts each point from the few just before it, then flags what misses the forecast. Catches values that are normal in absolute terms but wrong for the shape of the curve — dips, stalls, broken rhythm.',
       formula: 'ŷ ± 3 × σ_residual',
       best: 'Smooth, strongly-patterned metrics where dynamics matter, not just level.',
-      anom: '6.9 σ_r',
-      cfg: { hUp: 0.08, hDn: 0.08 },
+      anom: 'N σ',
     },
     manual: {
       code: 'manual_bounds',
@@ -752,28 +729,43 @@ const dxExplainer = (() => {
       formula: 'value < min  or  value > max',
       best: 'Known SLAs and hard business limits.',
       anom: '> max',
-      cfg: null,
     },
+  };
+
+  // the corridor at each point, from the points before it (as the detectors do), and
+  // the distance that counts as one unit of severity
+  const quantile = (a: number[], q: number) => {
+    const b = [...a].sort((x, y) => x - y);
+    const k = (b.length - 1) * q;
+    return b[Math.floor(k)] + (b[Math.ceil(k)] - b[Math.floor(k)]) * (k % 1);
+  };
+  const corridor = (id: string, a: number[], i: number): [number, number, number, number] => {
+    if (id === 'manual') return [0.45, 0.2, 0.68, 1];
+    if (id === 'autoreg') return [wave(i), wave(i) - 0.045, wave(i) + 0.045, 0.015];
+    const w = a.slice(i, i + WIN);
+    if (id === 'mad') {
+      const m = median(w);
+      const s = 1.4826 * median(w.map((v) => Math.abs(v - m)));
+      return [m, m - 3 * s, m + 3 * s, s];
+    }
+    if (id === 'iqr') {
+      const [q1, q3] = [quantile(w, 0.25), quantile(w, 0.75)];
+      return [median(w), q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1), q3 - q1];
+    }
+    const mean = w.reduce((x, y) => x + y, 0) / w.length;
+    const sd = Math.sqrt(w.reduce((x, y) => x + (y - mean) ** 2, 0) / w.length);
+    return [mean, mean - 3 * sd, mean + 3 * sd, sd];
   };
 
   const build = (id) => {
     const m = META[id];
     const manual = id === 'manual';
-    const autoreg = id === 'autoreg';
-    const values = id === 'zscore' ? zscoreSeries() : autoreg ? AR.values : SERIES[id];
-    // autoreg's dashed center IS the prediction ŷ — the corridor tracks the
-    // expected pattern, so the mid-range dot falls outside it.
-    const center = autoreg
-      ? AR.clean
-      : values.map((_, i) => median(values.slice(Math.max(0, i - 4), Math.min(N, i + 5))));
-    let upper, lower;
-    if (manual) {
-      upper = values.map(() => 0.7);
-      lower = values.map(() => 0.2);
-    } else {
-      upper = center.map((c) => clamp(c + m.cfg.hUp));
-      lower = center.map((c) => clamp(c - m.cfg.hDn));
-    }
+    const values = SERIES[id].slice(WIN);
+    const band = values.map((_, i) => corridor(id, SERIES[id], i));
+    const center = band.map((b) => b[0]);
+    const lower = band.map((b) => clamp(b[1]));
+    const upper = band.map((b) => clamp(b[2]));
+    const flagged = values.map((v, i) => i).filter((i) => values[i] > band[i][2] || values[i] < band[i][1]);
     const lineP = 'M' + values.map((v, i) => X(i) + ',' + Yv(v)).join(' L');
     const bandP =
       'M' +
@@ -782,7 +774,9 @@ const dxExplainer = (() => {
       lower.map((v, i) => X(i) + ',' + Yv(v)).reverse().join(' L') +
       ' Z';
     const centerP = manual ? '' : 'M' + center.map((v, i) => X(i) + ',' + Yv(v)).join(' L');
-    const ai = autoreg ? AR.anomIdx : values.indexOf(Math.max(...values));
+    const ai = id === 'autoreg' ? AT : AT + 1;
+    const away = Math.abs(values[ai] - band[ai][0]) / band[ai][3];
+    const anom = m.anom.replace('N', away.toFixed(1));
     const ax = X(ai);
     const ay = Yv(values[ai]);
 
@@ -792,17 +786,21 @@ const dxExplainer = (() => {
       `<line class="dx-axisline" x1="${x0}" y1="${y1 + 1}" x2="${x1}" y2="${y1 + 1}" stroke-width="1.4"/>` +
       `<path class="dx-band" d="${bandP}" fill-opacity="0.12"/>` +
       (manual
-        ? `<line class="dx-bound" x1="${x0}" y1="${Yv(0.7)}" x2="${x1}" y2="${Yv(0.7)}" stroke-width="2.2" stroke-dasharray="9 6"/>` +
+        ? `<line class="dx-bound" x1="${x0}" y1="${Yv(0.68)}" x2="${x1}" y2="${Yv(0.68)}" stroke-width="2.2" stroke-dasharray="9 6"/>` +
           `<line class="dx-bound" x1="${x0}" y1="${Yv(0.2)}" x2="${x1}" y2="${Yv(0.2)}" stroke-width="2.2" stroke-dasharray="9 6"/>`
         : `<path class="dx-center" d="${centerP}" fill="none" stroke-width="1.4" stroke-dasharray="2 6" stroke-opacity="0.55"/>`) +
-      `<path class="dx-line" d="${lineP}" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/>` +
+      `<path class="dx-line" d="${lineP}" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/>` +
+      flagged
+        .filter((i) => i !== ai)
+        .map((i) => `<circle class="dx-anom dx-anom-s" cx="${X(i)}" cy="${Yv(values[i])}" r="4" stroke-width="2"/>`)
+        .join('') +
       `<circle class="dx-anom-halo" cx="${ax}" cy="${ay}" r="9"/>` +
       `<circle class="dx-anom" cx="${ax}" cy="${ay}" r="6" stroke-width="2.5"/>` +
       `</svg>`;
 
     const bounds = manual
       ? [
-          { label: 'max', top: pct(Yv(0.7), H) },
+          { label: 'max', top: pct(Yv(0.68), H) },
           { label: 'min', top: pct(Yv(0.2), H) },
         ]
       : [];
@@ -810,6 +808,7 @@ const dxExplainer = (() => {
     return {
       id,
       ...m,
+      anom,
       svg,
       glyph: GLYPH[id],
       bounds,
@@ -862,54 +861,10 @@ const hero = (() => {
   };
 })();
 
-// ---- cockpit chart: 30 days of an hourly metric, the last 7 in view. Six alerts:
-// five real incidents and one lone blip marked as a false alarm (the HUD's numbers).
-const ck = (() => {
-  const N = 720;
-  const from = N - 168;
-  const wave = (i: number) => 2.1 + 1.05 * Math.sin(((i - 8) / 24) * 2 * Math.PI) - (Math.floor(i / 24) % 7 > 4 ? 0.35 : 0);
-  const noise = (i: number) => 0.14 * Math.sin(i * 2.7) + 0.11 * Math.sin(i * 5.9 + 2) + 0.08 * Math.sin(i * 11.3);
-  const half = 0.62;
-  const v = Array.from({ length: N }, (_, i) => wave(i) + noise(i));
-  const incidents = [70, 214, 331, 468, 664].map((at) => ({ at, end: at + 6 }));
-  const bump = [1.5, 2.5, 3.1, 2.8, 2.2, 1.3, 0.8];
-  for (const { at } of incidents) bump.forEach((b, k) => (v[at + k] = wave(at + k) + b));
-  const falseAt = 599;
-  v[falseAt] = wave(falseAt) + 1.15;
-  const [x0, x1, y0, y1] = [30, 628, 26, 222];
-  const X = (i: number) => +(x0 + ((i - from) / 167) * (x1 - x0)).toFixed(1);
-  const Y = (a: number) => +(y1 - (a / 6) * (y1 - y0)).toFixed(1);
-  const view = Array.from({ length: 168 }, (_, k) => from + k);
-  const upper = view.map((i) => `${X(i)},${Y(wave(i) + half)}`);
-  const lower = view.map((i) => `${X(i)},${Y(Math.max(0, wave(i) - half))}`);
-  const [my0, my1] = [256, 288];
-  const MX = (i: number) => +(x0 + (i / (N - 1)) * (x1 - x0)).toFixed(1);
-  const MY = (a: number) => +(my1 - (a / 6) * (my1 - my0)).toFixed(1);
-  const real = incidents[incidents.length - 1];
-  return {
-    line: 'M' + view.map((i) => `${X(i)},${Y(v[i])}`).join(' L'),
-    upper: 'M' + upper.join(' L'),
-    lower: 'M' + lower.join(' L'),
-    band: 'M' + upper.join(' L') + ' L' + [...lower].reverse().join(' L') + ' Z',
-    dots: view.filter((i) => Math.abs(v[i] - wave(i)) > half).map((i) => ({ x: X(i), y: Y(v[i]) })),
-    span: { x: X(real.at - 1), w: +(X(real.end + 1) - X(real.at - 1)).toFixed(1) },
-    okX: X(real.at + 2),
-    okY: Y(v[real.at + 2]),
-    falseX: X(falseAt),
-    falseY: Y(v[falseAt]),
-    ys: [0, 2, 4, 6].map((a) => ({ a, y: Y(a) })),
-    xs: Array.from({ length: 7 }, (_, d) => ({ t: `06-${13 + d}`, x: X(from + d * 24) })),
-    mini: 'M' + v.map((a, i) => `${MX(i)},${MY(a)}`).filter((_, i) => i % 2 === 0).join(' L'),
-    miniMarks: [...incidents.map((e) => ({ x: MX(e.at + 2), ok: true })), { x: MX(falseAt), ok: false }],
-    win: { x: MX(from), w: +(x1 - MX(from)).toFixed(1) },
-    x0,
-    x1,
-    y0,
-    y1,
-    my0,
-    my1,
-  };
-})();
+// ---- cockpit: drawn here for the first paint, then redrawn in the browser by the
+// same function when the threshold or the seasonality changes (scripts/landing/).
+const CK_START = 3;
+const ck = cockpit(CK_START, true);
 
 // ---- the web app, as it is: screenshots of `dtk ui` on a synthetic project. ----
 const shots = [
@@ -988,8 +943,8 @@ const shots = [
           <Logo size={30} />
           <span>detectkit</span>
         </a>
-        <input type="checkbox" id="nav-toggle" class="nav-toggle" hidden />
-        <label for="nav-toggle" class="hamburger" aria-label="Toggle navigation">
+        <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Menu" />
+        <label for="nav-toggle" class="hamburger" aria-hidden="true">
           <span></span><span></span><span></span>
         </label>
         <div class="nav-panel">
@@ -1015,11 +970,15 @@ const shots = [
               </svg>
             </button>
             <a class="ghost-link" href={repo}>GitHub</a>
-            <a class="pip" href={pypi}>pip install detectkit</a>
+            <button class="pip" type="button" data-copy="pip install detectkit" data-fallback={pypi}>
+              <span class="pip-cmd">pip install detectkit<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2a1.7 1.7 0 0 0-1.7-1.2H4a2 2 0 0 0-2 2v4.8a1.7 1.7 0 0 0 1.2 1.7"/></svg></span>
+              <span class="pip-done" role="status"></span>
+            </button>
           </div>
         </div>
       </nav>
     </header>
+    <main>
 
     <!-- ===== hero ===== -->
     <div class="hero-bg">
@@ -1225,7 +1184,7 @@ const shots = [
                       <span><i class="dx-sw dx-sw-band" />expected range</span>
                       <span><i class="dx-sw dx-sw-anom" />anomaly</span>
                     </div>
-                    <div class="dx-plot">
+                    <div class="dx-plot"><div class="dx-plot-in">
                       <Fragment set:html={d.svg} />
                       <div
                         class="dx-callout"
@@ -1240,9 +1199,9 @@ const shots = [
                           {b.label}
                         </span>
                       ))}
-                    </div>
+                    </div></div>
                     <div class="dx-axis-row">
-                      <span>7 days ago</span>
+                      <span><span class="wide-only">7</span><span class="phone-only">4</span> days ago</span>
                       <span>now</span>
                     </div>
                   </div>
@@ -1297,8 +1256,8 @@ const shots = [
           </div>
           <div>
             <p class="sub">
-              <code>dtk tune</code> opens a cockpit on the metric's real data. The corridor
-              recomputes as you drag, with the catch rate and false alerts always in view.
+              <code>dtk tune</code> opens a cockpit on the metric's real data and counts what
+              each setting would have caught. Try it here: drag the threshold.
             </p>
             <div class="cta-row">
               <a class="btn btn-primary" href="/playground/">Open the live cockpit</a>
@@ -1306,66 +1265,47 @@ const shots = [
             </div>
           </div>
         </div>
-        <div class="ck-card">
+        <div class="ck-card" id="ck">
           <div class="ck-top">
             <span class="ck-name">payments_errors</span>
-            <span class="ck-modes" aria-hidden="true">
-              <b class="on">Tune</b><b>Review</b><b>Label</b><b>Autotune</b>
-            </span>
-            <span class="ck-hud" aria-hidden="true">
-              <span class="ck-chip ck-chip-good">catch rate 100%</span>
-              <span class="ck-chip">false alerts 17% · 1 in 6</span>
-              <span class="ck-chip">reviewed 6/6</span>
+            <span class="ck-sub">30 days, hourly</span>
+            <span class="ck-hud">
+              <span class="ck-chip ck-chip-good" data-ck="caught">{catchText(ck)}</span>
+              <span class="ck-chip" data-ck="false">{falseText(ck)}</span>
             </span>
           </div>
           <div class="ck-body">
             <div class="ck-chart">
-              <svg class="ck-svg" viewBox="0 0 640 296" aria-hidden="true">
-                {ck.ys.map((t) => (
-                  <Fragment>
-                    <line class="hc-grid" x1={ck.x0} y1={t.y} x2={ck.x1} y2={t.y} />
-                    <text class="ck-tick" x={ck.x0 - 8} y={t.y + 3} text-anchor="end">{t.a}%</text>
-                  </Fragment>
-                ))}
-                {ck.xs.map((t) => <text class="ck-tick" x={t.x} y={ck.y1 + 15}>{t.t}</text>)}
-                <!-- the confirmed incident: a valid Review verdict is ground truth -->
-                <rect class="ck-span" x={ck.span.x} y={ck.y0} width={ck.span.w} height={ck.y1 - ck.y0} rx="3" />
-                <path class="hc-band" d={ck.band} />
-                <path class="hc-bound" d={ck.upper} />
-                <path class="hc-bound" d={ck.lower} />
-                <path class="hc-line" d={ck.line} />
-                {ck.dots.map((d) => <circle class="hc-anom" cx={d.x} cy={d.y} r="2.8" />)}
-                <!-- the lone blip, marked as a false alarm -->
-                <line class="ck-mark-line" x1={ck.falseX} y1={ck.y0} x2={ck.falseX} y2={ck.falseY - 5} />
-                <path class="ck-mark-false" d={`M${ck.falseX - 5} ${ck.y0 - 10} h10 l-5 8 z`} />
-                <line class="ck-mark-line" x1={ck.okX} y1={ck.y0} x2={ck.okX} y2={ck.okY - 5} />
-                <path class="ck-mark-ok" d={`M${ck.okX - 5} ${ck.y0 - 10} h10 l-5 8 z`} />
-                <!-- the whole history below, with the week in view -->
-                <rect class="ck-mini-bg" x={ck.x0} y={ck.my0} width={ck.x1 - ck.x0} height={ck.my1 - ck.my0} />
-                <path class="ck-mini" d={ck.mini} />
-                {ck.miniMarks.map((m) => <line class={m.ok ? 'ck-mini-ok' : 'ck-mini-false'} x1={m.x} y1={ck.my0} x2={m.x} y2={ck.my1} />)}
-                <rect class="ck-win" x={ck.win.x} y={ck.my0} width={ck.win.w} height={ck.my1 - ck.my0} />
-              </svg>
+              <svg
+                class="ck-svg"
+                viewBox="0 0 640 296"
+                role="img"
+                aria-label="A week of an hourly error rate inside its expected range, with the whole month below"
+                data-ck="svg"
+                set:html={ck.svg}
+              />
             </div>
-            <div class="ck-rail" aria-hidden="true">
+            <div class="ck-rail">
               <div class="ck-rail-h">detector · mad</div>
               <div class="ck-knob">
-                <span class="ck-k">threshold</span><span class="ck-v">3.0</span>
-                <span class="ck-slider"><i style="left:50%"></i></span>
-              </div>
-              <div class="ck-knob">
-                <span class="ck-k">window_size</span><span class="ck-v">336 · 14d</span>
-                <span class="ck-slider"><i style="left:72%"></i></span>
-              </div>
-              <div class="ck-knob">
-                <span class="ck-k">half_life</span><span class="ck-v">1d</span>
-                <span class="ck-slider"><i style="left:34%"></i></span>
+                <label class="ck-k" for="ck-threshold">threshold</label>
+                <output class="ck-v" for="ck-threshold" data-ck="value">{CK_START.toFixed(1)}</output>
+                <input
+                  class="ck-range"
+                  id="ck-threshold"
+                  type="range"
+                  min="1.5"
+                  max="8"
+                  step="0.1"
+                  value={CK_START}
+                />
               </div>
               <div class="ck-knob ck-knob-tags">
                 <span class="ck-k">seasonality</span>
-                <span class="ck-tags"><b class="on">hour</b><b>day_of_week</b></span>
+                <button class="ck-toggle" type="button" id="ck-hour" aria-pressed="true">hour of day</button>
               </div>
-              <div class="ck-apply">Apply → update YAML</div>
+              <p class="ck-verdict" data-ck="verdict" aria-live="polite">{verdictText(ck, true)}</p>
+              <pre class="ck-yaml" data-ck="yaml" set:html={ckYaml(CK_START, true)} />
             </div>
           </div>
         </div>
@@ -1637,8 +1577,8 @@ const shots = [
           <div class="hy-node-x">all _dtk_* tables live here</div>
         </div>
       </div>
-      <pre class="hy-yaml"><span class="c"># metrics/revenue.yml — one line flips a metric into hybrid mode</span>
-<span class="k">source_profile</span>: <span class="s">snowflake_prod</span>   <span class="c"># load runs here; state stays on your --profile</span></pre>
+      <pre class="hy-yaml"><span class="c"># metrics/revenue.yml: the load query runs here, the state stays on your profile</span>
+<span class="k">source_profile</span>: <span class="s">snowflake_prod</span></pre>
       </div>
     </section>
 
@@ -1744,13 +1684,17 @@ const shots = [
           <p>Open source, MIT licensed, and your data never leaves your infrastructure.</p>
         </div>
         <div class="cta-actions">
-          <a class="pip" href={pypi}>pip install detectkit</a>
+          <button class="pip" type="button" data-copy="pip install detectkit" data-fallback={pypi}>
+              <span class="pip-cmd">pip install detectkit<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2a1.7 1.7 0 0 0-1.7-1.2H4a2 2 0 0 0-2 2v4.8a1.7 1.7 0 0 0 1.2 1.7"/></svg></span>
+              <span class="pip-done" role="status"></span>
+            </button>
           <a class="cta-ghost" href={startHref}>Get started →</a>
         </div>
       </div>
     </section>
 
     <!-- ===== footer ===== -->
+    </main>
     <footer class="wrap footer">
       <div class="footer-grid">
         <div>
@@ -1802,6 +1746,31 @@ const shots = [
         <span>Built with Astro + Starlight</span>
       </div>
     </footer>
+    <script>
+      import { mountCockpit } from '../scripts/landing/cockpit';
+      mountCockpit(document.getElementById('ck'));
+
+      // click to copy; without clipboard access the button opens PyPI instead
+      document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((button) => {
+        const done = button.querySelector('.pip-done')!;
+        let timer = 0;
+        button.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(button.dataset.copy!);
+          } catch {
+            window.open(button.dataset.fallback, '_self');
+            return;
+          }
+          done.textContent = 'copied';
+          button.classList.add('is-copied');
+          clearTimeout(timer);
+          timer = window.setTimeout(() => {
+            button.classList.remove('is-copied');
+            done.textContent = '';
+          }, 1600);
+        });
+      });
+    </script>
     <script is:inline>
       (function () {
         var btn = document.getElementById('theme-toggle');

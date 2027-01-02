@@ -486,3 +486,29 @@ live and replay.
   plus 8 similar real metrics; guessing which gaps matter would build the wrong things.
 - **Rejected for now:** a stress audit on synthetic "bad" shapes; holidays in the
   baseline; a project-level alert budget; `--threads`. Each stays a candidate.
+
+## 2026-12-14 · `dtk serve` shares computed answers; the operator sets what stays warm
+
+- **What:** charts, Incidents and overview rows are computed once per project and reused by
+  every viewer until a run touches the metric (at most 5 minutes for a range ending now).
+  Any range is cached once opened. `--overview-windows` (default `7d`), `--overview-idle`,
+  `--overview-max-windows` and `--read-cache-mb` (default 256) are the knobs.
+- **Why:** every visit recomputed everything, and a hardcoded preset list missed the ranges
+  people really used. The first version was capped by entry count (256) and reached
+  1.05 GB on 14 metrics, so the cap is by memory and a newer version replaces the older one.
+- **Rejected:** warming every range (each one recomputes all rows about every 5 minutes);
+  raising the pod's memory limit instead of bounding the cache.
+
+## 2026-12-15 · The web app has no service worker
+
+- **What:** installing works through the manifest alone, fetched with credentials so that a
+  cookie sign-in proxy lets it through.
+- **Why:** Chrome no longer needs a service worker to install, and an offline copy of live
+  monitoring data would mislead.
+
+## 2026-12-26 · The landing's cockpit is a sketch, not the detector port
+
+- **What:** the landing's interactive cockpit is one small pure function on made-up data
+  (`website/src/scripts/landing/cockpit.ts`), rendered at build time and again in the browser.
+- **Why:** it has to load with the page and teach one idea (threshold against false alerts).
+  `/playground/` stays the real thing, with the parity-checked port.

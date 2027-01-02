@@ -597,6 +597,38 @@ def _learned_for(project: ProjectHandle, name: str) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 _EVENTS_DEFAULT_LIMIT = 50
 _EVENTS_HARD_CAP = 500
+#: About how many stored rows a project-wide read holds in memory at once. A detection
+#: row is a dict with its metadata, 1-2 KiB in Python, so this keeps one read near
+#: 100 MiB however many metrics the project has and however long the range is.
+_SCAN_MAX_ROWS = 50_000
+
+
+def _read_chunks(
+    configs: list[Any], window: str, now: datetime, with_detections: bool = True
+) -> list[list[Any]]:
+    """*configs* in order, split so that each part reads about ``_SCAN_MAX_ROWS`` rows.
+
+    The estimate is the range over the metric's interval, times its detectors: an
+    upper bound (gaps and a shorter history only make it smaller). A metric that is
+    over the limit alone is a part of its own. Without a start (``all``) the reads are
+    per metric anyway (:func:`_batched_window_reads`), so each metric is its own part.
+    """
+    parsed = parse_window(window, now)
+    if parsed.start is None:
+        return [[c] for c in configs]
+    seconds = max(0.0, ((parsed.end or now) - parsed.start).total_seconds())
+    chunks: list[list[Any]] = []
+    held = 0.0
+    for config in configs:
+        rows = seconds / config.get_interval().seconds
+        if with_detections:
+            rows *= max(1, len(config.detectors or []))
+        if not chunks or held + rows > _SCAN_MAX_ROWS:
+            chunks.append([])
+            held = 0.0
+        chunks[-1].append(config)
+        held += rows
+    return chunks
 
 
 def _event_episodes(
@@ -609,6 +641,40 @@ def _event_episodes(
 
     *spans*, when given, is filled with each scanned metric's
     ``(window start, window end, interval seconds)``.
+
+    The stored rows are read and turned into episodes one part of the project at a
+    time (:func:`_read_chunks`), so the memory a scan takes doesn't grow with the
+    number of metrics; only the episodes are kept.
+    """
+    project.require_internal()
+    _require_window(window)
+    try:
+        matched = select_metrics(selector, project.project_root)
+    except ValueError as exc:
+        raise InvalidRequestError(f"Error in selector {selector!r}: {exc}") from exc
+    chosen = {c.name for _p, c in matched if c.name in project.metric_names}
+    configs = [config for _p, config in project.metrics]
+    now = now_utc_naive()
+    scan = [c for c in configs if c.name in chosen and c.enabled]
+    episodes: list[Any] = []
+    scanned = 0
+    for chunk in _read_chunks(scan, window, now):
+        found, read = _chunk_episodes(project, chunk, window, now, spans)
+        episodes.extend(found)
+        scanned += read
+    return episodes, configs, scanned
+
+
+def _chunk_episodes(
+    project: ProjectHandle,
+    scan: list[Any],
+    window: str,
+    now: datetime,
+    spans: dict[str, tuple[datetime, datetime, int]] | None,
+) -> tuple[list[Any], int]:
+    """The episodes of the metrics in *scan* and how many of them had data.
+
+    A function of its own so that its rows are freed before the next part is read.
     """
     from detectkit.control.events import metric_episodes  # noqa: PLC0415
     from detectkit.control.overview import (  # noqa: PLC0415
@@ -618,16 +684,7 @@ def _event_episodes(
     )
 
     internal = project.require_internal()
-    _require_window(window)
-    try:
-        matched = select_metrics(selector, project.project_root)
-    except ValueError as exc:
-        raise InvalidRequestError(f"Error in selector {selector!r}: {exc}") from exc
-    chosen = {c.name for _p, c in matched if c.name in project.metric_names}
-    configs = [config for _p, config in project.metrics]
-    now = now_utc_naive()
     range_end = parse_window(window, now).end
-    scan = [c for c in configs if c.name in chosen and c.enabled]
     with project.lock:
         batched = _batched_window_reads(internal, scan, window, now)
     episodes: list[Any] = []
@@ -635,7 +692,7 @@ def _event_episodes(
     for config in scan:
         interval = config.get_interval().seconds
         if batched is not None:
-            read = batched.get(config.name)
+            read = batched.pop(config.name, None)
             if read is None:
                 continue
             start, end, dp, rows = read
@@ -690,7 +747,7 @@ def _event_episodes(
                 quorums=quorums,
             )
         )
-    return episodes, configs, scanned
+    return episodes, scanned
 
 
 def _batched_window_reads(
@@ -700,21 +757,21 @@ def _batched_window_reads(
     now: datetime,
     with_detections: bool = True,
 ) -> dict[str, tuple[datetime, datetime, dict[str, Any], list[dict[str, Any]]]] | None:
-    """Every metric's window datapoints and detections in three queries, not 2-3 per metric.
+    """These metrics' window datapoints and detections in three queries, not 2-3 per metric.
 
     Answers exactly what the per-metric path reads (``_resolve_metric_window``, then
     ``load_datapoints`` / ``_load_window_detections`` over ``[start, end + interval)``,
     the current config's detector ids only): ``{metric: (start, end, datapoints,
     detection rows)}``, a metric with no datapoints left out. On a remote state
     database the per-metric round trips were most of an incidents page's wait.
-    ``None`` for ``all`` (each metric's own lookback) or a single metric: the caller
-    then reads per metric. ``with_detections=False`` skips the detections read (the
+    ``None`` for ``all`` (each metric's own lookback): the caller then reads per metric.
+    Callers pass one part of the project at a time (:func:`_read_chunks`). ``with_detections=False`` skips the detections read (the
     rows come back empty), for a read that needs only the values.
     """
     from detectkit.control.overview import _configured_detector_ids  # noqa: PLC0415
 
     parsed = parse_window(window, now)
-    if parsed.start is None or len(configs) < 2:
+    if parsed.start is None or not configs:
         return None
     if not all(
         hasattr(internal, attr)
@@ -1087,12 +1144,13 @@ def _derived_series(
             return hit[1]
     now = now_utc_naive()
     reads: dict[str, tuple[Any, Any, dict[str, Any]]] = {}
-    with project.lock:
-        batched = _batched_window_reads(internal, configs, window, now, with_detections=False)
-        if batched is not None:
-            reads = {n: (s, e, dp) for n, (s, e, dp, _rows) in batched.items()}
-        else:
-            for config in configs:
+    for chunk in _read_chunks(configs, window, now, with_detections=False):
+        with project.lock:
+            batched = _batched_window_reads(internal, chunk, window, now, with_detections=False)
+            if batched is not None:
+                reads.update({n: (s, e, dp) for n, (s, e, dp, _rows) in batched.items()})
+                continue
+            for config in chunk:
                 interval = config.get_interval().seconds
                 start, end = _resolve_metric_window(internal, config.name, interval, window, now)
                 if start is None or end is None:

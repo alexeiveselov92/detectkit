@@ -332,7 +332,8 @@ server keeps the rows itself:
   incidents. The first viewer after a run gets them ready instead of waiting.
 - What those pages take is bounded by `--read-cache-mb` (default 256 MiB per project;
   the least recently used go first). A newer version of a chart replaces the older one
-  at once. Give the pod about this plus 300 MiB of memory.
+  at once. Give the pod about this plus 300 MiB of memory. Since 0.104.5 that doesn't
+  depend on the number of metrics: the incidents read the project in parts.
 
 The cache answers the same rows as `/api/v1/…/metrics/{metric}/status`, read through
 `/api/v1/…/overview?window=&since=` (the `cursor` of one answer is the `since` of the

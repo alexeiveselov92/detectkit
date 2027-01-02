@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.104.5] - 2027-01-02
+
+### Fixed
+
+- **`dtk serve` ran out of memory on a project with many metrics.** The anomaly events
+  (the Incidents page, `list_anomaly_events`, the warm-up of `--overview-windows`) read
+  every metric's detections for the whole range at once, so the memory grew with the
+  number of metrics times the range. With `30d` kept warm the server also computes the
+  events over 90 days. The project is now read in parts of about 50,000 rows, and each
+  part is freed before the next one. On a synthetic project of 47 ten-minute metrics the
+  warm-up of `24h,7d,30d` peaks at 349 MiB instead of 1,041, in the same time. The
+  answers don't change. The series behind the "looks derived" hints are read the same way.
+
 ### Changed
 
 - **The landing page is redesigned** (website only, nothing in the package changes): six

@@ -92,7 +92,13 @@ validates every metric and prints the families. Exit 0 / 1 / 2.
   metric's own ids and `[start, end + interval)` picked in Python) instead of 2–3 per
   metric; the answer is identical (test-locked against the per-metric path). On a remote
   ClickHouse state of 14 metrics: 6.2 s → 1.7 s for 7 days, 7.6 s → 3.4 s for 21 days.
-  `all` (a per-metric lookback) and a single metric keep the per-metric path.
+  `all` (a per-metric lookback) keeps the per-metric path.
+- **Read in parts (v0.104.5).** `_read_chunks` splits the scan so that each
+  `_batched_window_reads` holds about `_SCAN_MAX_ROWS` (50 000) estimated rows (range /
+  interval × detectors), and `_chunk_episodes` is its own function so a part's rows are
+  freed before the next read. One read for everything took 1 GB at 47 metrics × 90 days
+  (what a warm `30d` computes) and OOM-killed a 768 MiB pod in a loop. The project lock
+  is released between parts. `_derived_series` uses the same split.
 - **Cached (v0.103.0).** `_anomaly_events` keeps each scan 60 s keyed by (handle id,
   the config objects' ids, window, selector) — an edit replaces a config object, so it
   misses; `clear_events_cache()` resets it (an autouse fixture in

@@ -494,9 +494,56 @@ def test_the_batched_project_read_answers_what_the_per_metric_read_does(
     )
     queries.clear_events_cache()
     per_metric = queries.list_anomaly_events(h, window, include_unalerted=True)
-    assert calls == ["batched"]
+    assert set(calls) == {"batched"}  # one call per part of the project
     assert batched == per_metric
-    assert real(h.internal, [], window, queries.now_utc_naive()) is None  # one metric or none: per metric
+    assert real(h.internal, [], window, queries.now_utc_naive()) is None  # nothing to read
+
+
+@pytest.mark.parametrize("limit", [1, 30, 60])
+def test_a_scan_in_parts_answers_what_one_read_does(tmp_path: Path, monkeypatch, limit: int) -> None:
+    """The project is read in parts bounded by rows; the events don't depend on the split."""
+    from detectkit.control import queries
+
+    h = _project(tmp_path)
+    window = "2026-01-01T00:00:00Z..2026-01-01T04:00:00Z"
+    whole = queries.list_anomaly_events(h, window, include_unalerted=True)
+    configs = [c for _p, c in h.metrics]
+    series = queries._derived_series(h, h.internal, configs, window)
+    assert whole["events_total"] and len(series) == 3
+
+    parts: list[int] = []
+    real = queries._batched_window_reads
+    monkeypatch.setattr(
+        queries,
+        "_batched_window_reads",
+        lambda internal, chunk, *a, **k: parts.append(len(chunk)) or real(internal, chunk, *a, **k),
+    )
+    monkeypatch.setattr(queries, "_SCAN_MAX_ROWS", limit)
+    queries.clear_events_cache()
+    h.memo.clear()
+    assert queries.list_anomaly_events(h, window, include_unalerted=True) == whole
+    assert sum(parts) == 3 and len(parts) > 1  # every metric once, in more than one read
+    again = queries._derived_series(h, h.internal, configs, window)
+    assert set(again) == set(series)
+    for name, one in series.items():
+        assert np.array_equal(again[name].ts, one.ts)
+        assert np.array_equal(again[name].values, one.values, equal_nan=True)
+
+
+def test_read_parts_are_bounded_by_rows_and_keep_the_order(tmp_path: Path, monkeypatch) -> None:
+    from detectkit.control import queries
+
+    configs = [c for _p, c in _project(tmp_path).metrics] * 4
+    now = datetime(2026, 2, 1)
+    day = 86400 // STEP
+    monkeypatch.setattr(queries, "_SCAN_MAX_ROWS", 5 * day)
+    sizes = [len(p) for p in queries._read_chunks(configs, "24h", now)]
+    assert sizes == [5, 5, 2]
+    assert [c for p in queries._read_chunks(configs, "24h", now) for c in p] == configs
+    # a metric over the limit alone is still read, by itself
+    assert {len(p) for p in queries._read_chunks(configs, "30d", now)} == {1}
+    assert queries._read_chunks([], "24h", now) == []
+    assert {len(p) for p in queries._read_chunks(configs, "all", now)} == {1}
 
 
 def test_the_batched_read_keeps_each_metrics_own_detector_ids(tmp_path: Path) -> None:
